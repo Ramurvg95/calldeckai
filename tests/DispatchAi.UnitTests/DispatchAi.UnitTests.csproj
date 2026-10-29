@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DispatchAi.Domain\DispatchAi.Domain.csproj" />
+    <ProjectReference Include="..\..\src\DispatchAi.Application\DispatchAi.Application.csproj" />
+  </ItemGroup>
+
+</Project>

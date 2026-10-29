@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <!-- Identifies this project's local secret store (%APPDATA%\Microsoft\UserSecrets\<id>). Not a secret itself. -->
+    <UserSecretsId>f0cd30d9-d79e-46a2-b13e-f43d888d6a77</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Amazon.Lambda.AspNetCoreServer.Hosting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DispatchAi.Application\DispatchAi.Application.csproj" />
+    <ProjectReference Include="..\DispatchAi.Infrastructure\DispatchAi.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

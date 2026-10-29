@@ -1,0 +1,59 @@
+schema: spec-driven
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+# Example:
+#   context: |
+#     Designs and tasks must cover Windows, macOS, and Linux
+#     Write all artifacts in Spanish
+context: |
+  Product: multi-tenant AI voice/SMS dispatcher SaaS for local service businesses: plumbing, HVAC, and electrical,
+  each with its own data-driven intake workflow; new trades must be addable as data, not orchestration code.
+  Cloud is AWS. The Azure/Cosmos DB design in gemini-code-*.md is superseded; use it only for intent.
+  Priority: minimal fixed monthly cost (no customers yet) without sacrificing security or booking correctness.
+  Hosting stages: local -> AWS Lambda + API Gateway pilot -> re-evaluate on measured data. No ECS/EC2, NAT gateways,
+  load balancers, or provisioned concurrency in the pilot without a documented requirement.
+  Backend: C# / .NET 10 LTS, ASP.NET Core (Lambda-hostable), xUnit. Modular monolith; no microservices.
+  Database: the one chosen in the approved design (see the active change's design.md), behind aggregate-specific ports.
+  Frontend: React + TypeScript + Vite + Tailwind CSS.
+  Voice: Vapi is the voice platform only; business data, safety rules, validation, and booking logic live in the backend.
+  No Twilio until a documented requirement justifies it. Safety rules are platform-owned and not tenant-overridable.
+  Tenant identity must come from authenticated context (user membership or the Vapi phone-number mapping),
+  never from a tenant id in a request body, query string, or LLM-generated tool arguments.
+  Core business rules must be testable offline; tests must not depend on paid external APIs.
+  No AWS resources are created, deployed, or exposed publicly without explicit owner approval.
+  The owner is an intermediate developer learning the stack: designs explain the why and trade-offs.
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+rules:
+  proposal:
+    - Always state what is out of scope
+  specs:
+    - Use Given/When/Then scenarios; include tenant-isolation and failure scenarios where relevant
+  design:
+    - Mark facts about external services (Vapi, AWS, Twilio, Stripe) with the source and date verified, or as unverified
+  tasks:
+    - Each task must be independently verifiable; name the test or command that proves it
+    - Group tasks into small milestones that each leave the build green
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing

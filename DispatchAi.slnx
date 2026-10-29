@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DispatchAi.Api/DispatchAi.Api.csproj" />
+    <Project Path="src/DispatchAi.Application/DispatchAi.Application.csproj" />
+    <Project Path="src/DispatchAi.Domain/DispatchAi.Domain.csproj" />
+    <Project Path="src/DispatchAi.Infrastructure/DispatchAi.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DispatchAi.IntegrationTests/DispatchAi.IntegrationTests.csproj" />
+    <Project Path="tests/DispatchAi.LambdaTests/DispatchAi.LambdaTests.csproj" />
+    <Project Path="tests/DispatchAi.UnitTests/DispatchAi.UnitTests.csproj" />
+  </Folder>
+</Solution>

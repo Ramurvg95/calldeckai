@@ -1,0 +1,40 @@
+{
+  // Demo business for local development. Contains NO secrets.
+  // Apply with:  dotnet run --project src/DispatchAi.Api -- seed seed/demo-tenant.json
+  // Safe to run repeatedly: the fixed tenantId makes every write an update of the same records.
+
+  "tenantId": "d3e0a000-0000-4000-8000-00000000d3e0",
+  "name": "Demo Home Services",
+
+  "profile": {
+    "businessName": "Demo Home Services",
+    "timeZoneId": "America/Chicago",
+    "weeklyHours": [
+      { "day": "Monday",    "opens": "08:00:00", "closes": "17:00:00" },
+      { "day": "Tuesday",   "opens": "08:00:00", "closes": "17:00:00" },
+      { "day": "Wednesday", "opens": "08:00:00", "closes": "17:00:00" },
+      { "day": "Thursday",  "opens": "08:00:00", "closes": "17:00:00" },
+      { "day": "Friday",    "opens": "08:00:00", "closes": "17:00:00" },
+      { "day": "Saturday",  "opens": "09:00:00", "closes": "13:00:00" }
+    ],
+    "serviceAreaDescription": "Springfield, Illinois and surrounding towns",
+    "servicedPostalCodes": ["62701", "62702", "62703", "62704"],
+    "enabledTrades": ["plumbing", "hvac", "electrical"],
+    "greeting": "Thanks for calling Demo Home Services.",
+    "approvedGuidance": "",
+    "additionalInstructions": ""
+  },
+
+  // PLACEHOLDER until task 6.1: replace with the real Vapi phone number and its Vapi id.
+  // +1555555 01xx numbers are reserved for fiction and never reach a real person.
+  "phoneNumber": {
+    "provider": "vapi",
+    "providerNumberId": "replace-with-vapi-phone-number-id",
+    "e164": "+15555550100"
+  },
+
+  // Dashboard users. Locally, create a matching sign-in token with: dotnet user-jwts create --name dev-owner (task 8.3).
+  "members": [
+    { "identitySubject": "dev-owner", "role": "Owner" }
+  ]
+}

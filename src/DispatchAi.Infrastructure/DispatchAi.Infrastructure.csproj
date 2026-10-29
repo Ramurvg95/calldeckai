@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- Configuration, options, logging and DI abstractions; this library is only ever hosted by ASP.NET Core. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AWSSDK.DynamoDBv2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DispatchAi.Application\DispatchAi.Application.csproj" />
+    <ProjectReference Include="..\DispatchAi.Domain\DispatchAi.Domain.csproj" />
+  </ItemGroup>
+
+</Project>
