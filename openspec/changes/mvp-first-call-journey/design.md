@@ -129,12 +129,50 @@ The project boundaries enforce the separation the owner asked for. The Lambda ho
 - A tool response is HTTP 200 with `{ "results": [ { "toolCallId", "result" | "error" } ] }`. The values are flat strings.
 - `end-of-call-report` carries `endedReason`, `call` and `artifact`.
 
-**Unverified.** M5 captures real payloads before any code relies on these:
+**Verified 2026-10-30 from real calls** (task 6.4). Test calls to the Vapi number were captured; the sanitised
+payloads are in `tests/DispatchAi.IntegrationTests/Fixtures/vapi/` (`default-server-messages/`: no `serverMessages`
+list; `tool-call-and-end-call/`: one tool call, then `endCall`; `tool-timeout/`: a tool reply held past Vapi's
+timeout). `scripts/vapi-fixtures/sanitize.ts` makes them and
+`scripts/vapi-fixtures/check-pii.sh` must pass before any fixture is committed.
 
-- the paths of the phone-number id, call id and customer number;
-- whether tool arguments arrive as an object or as a string;
-- the default tool timeout;
-- the shape of a transient assistant, including `serverMessages`, the `endCall` tool and `server.headers`.
+- **Field paths.** Call id: `message.call.id`. Phone-number id: `message.call.phoneNumberId`, and the same value in
+  `message.phoneNumber.id`; it equals the number's id in the Vapi dashboard (the seed's `providerNumberId`). Caller:
+  `message.customer.number` (E.164), also `message.call.customer.number`. Inbound calls have
+  `message.call.type = "inboundPhoneCall"`. Every message type carries `call`, `phoneNumber` and `customer`.
+- **Tool arguments.** In the `tool-calls` message, `function.arguments` is a JSON **object**. Vapi sends the calls three
+  times: `toolCallList[]` and `toolCalls[]` (`{id, type, function: {name, arguments}}`) and `toolWithToolCallList[]`
+  (the tool definition plus `toolCall`). The handler reads `toolCallList`. In `end-of-call-report`,
+  `artifact.messages[]` has `role: "tool_calls"` entries whose `arguments` is a JSON **string**, followed by
+  `role: "tool_call_result"` entries (`{name, result, toolCallId}`); anything reading the transcript must handle both
+  encodings.
+- **Tool response.** `{ "results": [ { "toolCallId", "result" } ] }` with HTTP 200 worked: the assistant read the result
+  aloud. The test tool's round trip (Vapi to our API and back, through the tunnel) was about 1 s.
+- **`endCall`.** `{ "type": "endCall" }` in `model.tools` works. Vapi handles it itself and sends **no** `tool-calls`
+  message for it; the call then ends with `endedReason: "assistant-ended-call"` (the caller hanging up gives
+  `"customer-ended-call"`). The model only uses it when the prompt says so explicitly.
+- **`serverMessages`.** Honoured. With `["tool-calls", "status-update", "end-of-call-report"]` Vapi sent only those
+  (one call: 5 requests). Without the list it also sent `assistant.started` and a `speech-update` and
+  `conversation-update` for every turn (one 35-second call: 27 requests).
+- **`server.headers` on a tool works, and Vapi echoes it back.** Vapi sends the tool's headers (our webhook secret) in
+  plain text inside `message.assistant` of every later message and in `message.toolWithToolCallList[]`. It masks the
+  value only in `message.call.assistant`. So **raw webhook bodies must never be logged or stored**; ingestion keeps
+  only the transcript fields (`artifact.messages`, `artifact.transcript`), which do not contain it. Vapi credentials
+  (the org-level Bearer credential used by the phone number, `server.credentialId`) may avoid the echo; whether a
+  transient tool's `server` accepts `credentialId` is unverified and is decided in task 7.x.
+- **Recording.** `artifactPlan.recordingEnabled: false` was respected: the report has no recording URL
+  (`artifact.recording: { "mono": {} }`).
+- **Other sensitive data in payloads.** The raw SIP message (`call.phoneCallProviderDetails`), carrier call ids,
+  presigned log and packet-capture URLs, and `call.monitor.listenUrl`/`controlUrl` (which can listen to or control a
+  live call). Another reason never to log or store bodies.
+- **Tool timeout: 20 s, no retry** (measured on a call with the test tool's reply held for 60 s). Vapi dropped the
+  request 19.1 s after our API received it and recorded the tool result as "Your server rejected `tool-calls`
+  webhook. Error: timeout of 20000ms exceeded"; it sent the request once only. The model receives that text as the
+  tool's result and carries on (it apologised and offered the test line's fallback). Neither the payloads (Vapi adds no
+  `timeoutSeconds` to the echoed tool) nor the documentation (checked 2026-10-30) state it for `function` tools. Our
+  internal tool budget of 4 s with a callback fallback (D11) stays far inside it, so the model never sees Vapi's
+  error text, and the warm p95 target is 300 ms (D15).
+- **Silence.** Without `silenceTimeoutSeconds`, Vapi ended a call with no caller speech after about 30 s
+  (`endedReason: "silence-timed-out"`). The production assistant must not keep the caller waiting silently that long.
 
 The transient assistant subscribes only to the `serverMessages` the backend uses. This avoids paying for Lambda invocations on informational events we would ignore.
 

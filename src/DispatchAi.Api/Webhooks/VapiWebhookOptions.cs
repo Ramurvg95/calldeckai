@@ -33,6 +33,18 @@ public sealed class VapiWebhookOptions
     /// <summary>Where captures go; relative paths are under the API's content root. The folder is git-ignored.</summary>
     public string CaptureDirectory { get; set; } = "captures";
 
+    /// <summary>
+    /// The public base URL Vapi reaches this API at (the tunnel), for the test assistant's tool. Without it the test
+    /// assistant has no tools (capture mode only).
+    /// </summary>
+    public string? CapturePublicUrl { get; set; }
+
+    /// <summary>
+    /// Holds each tool reply this long, to measure when Vapi gives up on a slow tool (capture mode only; 0 = answer at
+    /// once).
+    /// </summary>
+    public int CaptureToolDelaySeconds { get; set; }
+
     /// <summary>The test assistant's model provider and model (capture mode only).</summary>
     public string CaptureModelProvider { get; set; } = "openai";
 

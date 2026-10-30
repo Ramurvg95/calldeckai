@@ -52,6 +52,63 @@ public sealed class VapiCaptureTests(WebApplicationFactory<Program> factory) : I
         Assert.Equal("openai", assistant.GetProperty("model").GetProperty("provider").GetString());
         Assert.Equal("system", assistant.GetProperty("model").GetProperty("messages")[0].GetProperty("role").GetString());
         Assert.False(assistant.GetProperty("artifactPlan").GetProperty("recordingEnabled").GetBoolean());
+        Assert.False(assistant.TryGetProperty("silenceTimeoutSeconds", out _));
+    }
+
+    [Fact]
+    public async Task With_a_public_url_the_test_assistant_has_a_tool_carrying_the_secret_and_end_call()
+    {
+        var client = factory.WithWebHostBuilder(host =>
+        {
+            host.UseSetting("Vapi:WebhookSecret", Secret);
+            host.UseSetting("Vapi:CaptureMode", "true");
+            host.UseSetting("Vapi:CaptureDirectory", _captures);
+            host.UseSetting("Vapi:CapturePublicUrl", "https://example-tunnel.trycloudflare.com/");
+        }).CreateClient();
+
+        using var response = await client.SendAsync(Post(AssistantRequest), Ct);
+
+        var assistant = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct)).RootElement.GetProperty("assistant");
+        var tools = assistant.GetProperty("model").GetProperty("tools");
+        Assert.Equal(["function", "endCall"], tools.EnumerateArray().Select(t => t.GetProperty("type").GetString()));
+        var server = tools[0].GetProperty("server");
+        Assert.Equal("https://example-tunnel.trycloudflare.com/webhooks/vapi", server.GetProperty("url").GetString());
+        Assert.Equal(Secret, server.GetProperty("headers").GetProperty(VapiWebhookOptions.SecretHeaderName).GetString());
+        Assert.Equal(["tool-calls", "status-update", "end-of-call-report"], assistant.GetProperty("serverMessages").EnumerateArray().Select(m => m.GetString()));
+    }
+
+    [Theory]
+    [InlineData("""{ "message": { "type": "tool-calls", "toolCallList": [ { "id": "tc1" }, { "id": "tc2" } ] } }""")]
+    [InlineData("""{ "message": { "type": "tool-calls", "toolWithToolCallList": [ { "toolCall": { "id": "tc1" } }, { "toolCall": { "id": "tc2" } } ] } }""")]
+    public async Task Tool_calls_get_one_result_per_call(string body)
+    {
+        using var response = await Client(captureMode: true).SendAsync(Post(body), Ct);
+
+        var results = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct)).RootElement.GetProperty("results");
+        Assert.Equal(["tc1", "tc2"], results.EnumerateArray().Select(r => r.GetProperty("toolCallId").GetString()));
+        Assert.All(results.EnumerateArray(), r => Assert.False(r.TryGetProperty("error", out _)));
+    }
+
+    [Fact]
+    public async Task A_capture_tool_delay_holds_the_reply()
+    {
+        var client = factory.WithWebHostBuilder(host =>
+        {
+            host.UseSetting("Vapi:WebhookSecret", Secret);
+            host.UseSetting("Vapi:CaptureMode", "true");
+            host.UseSetting("Vapi:CaptureDirectory", _captures);
+            host.UseSetting("Vapi:CaptureToolDelaySeconds", "1");
+        }).CreateClient();
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+
+        using var response = await client.SendAsync(Post("""{ "message": { "type": "tool-calls", "toolCallList": [ { "id": "tc1" } ] } }"""), Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(waited.Elapsed >= TimeSpan.FromSeconds(0.9), $"Answered after {waited.Elapsed}.");
+
+        using var assistant = await client.SendAsync(Post(AssistantRequest), Ct);
+        var silence = JsonDocument.Parse(await assistant.Content.ReadAsStringAsync(Ct)).RootElement.GetProperty("assistant").GetProperty("silenceTimeoutSeconds");
+        Assert.Equal(61, silence.GetInt32());
     }
 
     [Fact]

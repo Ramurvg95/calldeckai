@@ -1,0 +1,223 @@
+{
+  "message": {
+    "timestamp": 1793382652503,
+    "type": "speech-update",
+    "status": "started",
+    "role": "assistant",
+    "turn": 0,
+    "artifact": {
+      "messages": [
+        {
+          "role": "system",
+          "message": "You are a test receptionist for Dispatch AI, answering a test line for Main Street Home Services. Keep every reply to one or two short sentences. Say you are an AI if asked. Do not ask for or repeat names, addresses or phone numbers. Do not give repair, safety or pricing advice; if the caller describes danger such as gas, smoke, fire or sparks, tell them to leave and call 911. Offer no bookings: say this line is for testing and a real assistant is coming soon.",
+          "time": 1793382651948,
+          "secondsFromStart": 0
+        }
+      ],
+      "messagesOpenAIFormatted": [
+        {
+          "role": "system",
+          "content": "You are a test receptionist for Dispatch AI, answering a test line for Main Street Home Services. Keep every reply to one or two short sentences. Say you are an AI if asked. Do not ask for or repeat names, addresses or phone numbers. Do not give repair, safety or pricing advice; if the caller describes danger such as gas, smoke, fire or sparks, tell them to leave and call 911. Offer no bookings: say this line is for testing and a real assistant is coming soon."
+        }
+      ],
+      "variables": {
+        "now": "Oct 30, 2026, 5:50 PM UTC",
+        "currentDateTime": "Friday, October 30, 2026 at 5:50 PM UTC",
+        "date": "Oct 30, 2026 UTC",
+        "time": "5:50 PM UTC",
+        "year": "2026",
+        "month": "October",
+        "day": "30",
+        "customer": {
+          "number": "+15555550123",
+          "sipUri": "sip:+15555550123@192.0.2.1:5060"
+        },
+        "phoneNumber": {
+          "id": "bafddeb0-34b2-4521-b1cc-e4f35b91a8ac",
+          "orgId": "00000000-0000-4000-8000-000000000002",
+          "number": "+14016846065",
+          "createdAt": "2026-10-30T16:51:37.005Z",
+          "updatedAt": "2026-10-30T17:25:25.443Z",
+          "provider": "vapi",
+          "server": {
+            "url": "https://example-tunnel.trycloudflare.com/webhooks/vapi",
+            "credentialId": "00000000-0000-4000-8000-000000000007",
+            "timeoutSeconds": 20
+          },
+          "status": "active",
+          "providerResourceId": "00000000-0000-4000-8000-000000000008"
+        },
+        "transport": {
+          "conversationType": "voice",
+          "provider": "vapi.sip",
+          "callSid": "00000000-0000-4000-8000-000000000003",
+          "sbcCallSid": "redacted-carrier-call-id"
+        },
+        "call": {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "type": "inboundPhoneCall",
+          "status": "ringing",
+          "createdAt": "2026-10-30T17:50:51.557Z",
+          "phoneCallProvider": "vapi",
+          "transport": {
+            "conversationType": "voice",
+            "provider": "vapi.sip",
+            "callSid": "00000000-0000-4000-8000-000000000003",
+            "sbcCallSid": "redacted-carrier-call-id"
+          }
+        },
+        "cid": "redacted-carrier-call-id",
+        "account-sid": "00000000-0000-4000-8000-000000000004",
+        "forwarded-for": "192.0.2.2",
+        "application-sid": "00000000-0000-4000-8000-000000000005",
+        "voip-carrier-sid": "00000000-0000-4000-8000-000000000006",
+        "originating-carrier": "382com"
+      },
+      "variableValues": {
+        "now": "Oct 30, 2026, 5:50 PM UTC",
+        "currentDateTime": "Friday, October 30, 2026 at 5:50 PM UTC",
+        "date": "Oct 30, 2026 UTC",
+        "time": "5:50 PM UTC",
+        "year": "2026",
+        "month": "October",
+        "day": "30",
+        "customer": {
+          "number": "+15555550123",
+          "sipUri": "sip:+15555550123@192.0.2.1:5060"
+        },
+        "phoneNumber": {
+          "id": "bafddeb0-34b2-4521-b1cc-e4f35b91a8ac",
+          "orgId": "00000000-0000-4000-8000-000000000002",
+          "number": "+14016846065",
+          "createdAt": "2026-10-30T16:51:37.005Z",
+          "updatedAt": "2026-10-30T17:25:25.443Z",
+          "provider": "vapi",
+          "server": {
+            "url": "https://example-tunnel.trycloudflare.com/webhooks/vapi",
+            "credentialId": "00000000-0000-4000-8000-000000000007",
+            "timeoutSeconds": 20
+          },
+          "status": "active",
+          "providerResourceId": "00000000-0000-4000-8000-000000000008"
+        },
+        "transport": {
+          "conversationType": "voice",
+          "provider": "vapi.sip",
+          "callSid": "00000000-0000-4000-8000-000000000003",
+          "sbcCallSid": "redacted-carrier-call-id"
+        },
+        "call": {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "type": "inboundPhoneCall",
+          "status": "ringing",
+          "createdAt": "2026-10-30T17:50:51.557Z",
+          "phoneCallProvider": "vapi",
+          "transport": {
+            "conversationType": "voice",
+            "provider": "vapi.sip",
+            "callSid": "00000000-0000-4000-8000-000000000003",
+            "sbcCallSid": "redacted-carrier-call-id"
+          }
+        },
+        "cid": "redacted-carrier-call-id",
+        "account-sid": "00000000-0000-4000-8000-000000000004",
+        "forwarded-for": "192.0.2.2",
+        "application-sid": "00000000-0000-4000-8000-000000000005",
+        "voip-carrier-sid": "00000000-0000-4000-8000-000000000006",
+        "originating-carrier": "382com"
+      }
+    },
+    "call": {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "orgId": "00000000-0000-4000-8000-000000000002",
+      "createdAt": "2026-10-30T17:50:51.557Z",
+      "updatedAt": "2026-10-30T17:50:51.557Z",
+      "type": "inboundPhoneCall",
+      "cost": 0,
+      "monitor": {
+        "listenUrl": "https://redacted.example.invalid/",
+        "controlUrl": "https://redacted.example.invalid/"
+      },
+      "transport": {
+        "conversationType": "voice",
+        "provider": "vapi.sip",
+        "callSid": "00000000-0000-4000-8000-000000000003",
+        "sbcCallSid": "redacted-carrier-call-id"
+      },
+      "phoneCallProvider": "vapi",
+      "phoneCallProviderId": "00000000-0000-4000-8000-000000000003",
+      "phoneCallTransport": "sip",
+      "phoneCallProviderDetails": {
+        "redacted": true
+      },
+      "status": "ringing",
+      "assistant": {
+        "firstMessage": "Hi, thanks for calling Main Street Home Services. I'm an AI assistant, and this is a test line. How can I help?",
+        "model": {
+          "model": "gpt-4o-mini",
+          "messages": [
+            {
+              "content": "You are a test receptionist for Dispatch AI, answering a test line for Main Street Home Services. Keep every reply to one or two short sentences. Say you are an AI if asked. Do not ask for or repeat names, addresses or phone numbers. Do not give repair, safety or pricing advice; if the caller describes danger such as gas, smoke, fire or sparks, tell them to leave and call 911. Offer no bookings: say this line is for testing and a real assistant is coming soon.",
+              "role": "system"
+            }
+          ],
+          "provider": "openai"
+        },
+        "artifactPlan": {
+          "recordingEnabled": false
+        }
+      },
+      "assistantOverrides": {
+        "variableValues": {
+          "cid": "redacted-carrier-call-id",
+          "account-sid": "00000000-0000-4000-8000-000000000004",
+          "forwarded-for": "192.0.2.2",
+          "application-sid": "00000000-0000-4000-8000-000000000005",
+          "voip-carrier-sid": "00000000-0000-4000-8000-000000000006",
+          "originating-carrier": "382com"
+        }
+      },
+      "phoneNumberId": "bafddeb0-34b2-4521-b1cc-e4f35b91a8ac",
+      "customer": {
+        "number": "+15555550123",
+        "sipUri": "sip:+15555550123@192.0.2.1:5060"
+      }
+    },
+    "phoneNumber": {
+      "id": "bafddeb0-34b2-4521-b1cc-e4f35b91a8ac",
+      "orgId": "00000000-0000-4000-8000-000000000002",
+      "number": "+14016846065",
+      "createdAt": "2026-10-30T16:51:37.005Z",
+      "updatedAt": "2026-10-30T17:25:25.443Z",
+      "provider": "vapi",
+      "server": {
+        "url": "https://example-tunnel.trycloudflare.com/webhooks/vapi",
+        "secret": "[REDACTED]",
+        "timeoutSeconds": 20,
+        "credentialId": "00000000-0000-4000-8000-000000000007"
+      },
+      "status": "active",
+      "providerResourceId": "00000000-0000-4000-8000-000000000008"
+    },
+    "customer": {
+      "number": "+15555550123",
+      "sipUri": "sip:+15555550123@192.0.2.1:5060"
+    },
+    "assistant": {
+      "firstMessage": "Hi, thanks for calling Main Street Home Services. I'm an AI assistant, and this is a test line. How can I help?",
+      "model": {
+        "model": "gpt-4o-mini",
+        "messages": [
+          {
+            "content": "You are a test receptionist for Dispatch AI, answering a test line for Main Street Home Services. Keep every reply to one or two short sentences. Say you are an AI if asked. Do not ask for or repeat names, addresses or phone numbers. Do not give repair, safety or pricing advice; if the caller describes danger such as gas, smoke, fire or sparks, tell them to leave and call 911. Offer no bookings: say this line is for testing and a real assistant is coming soon.",
+            "role": "system"
+          }
+        ],
+        "provider": "openai"
+      },
+      "artifactPlan": {
+        "recordingEnabled": false
+      }
+    }
+  }
+}

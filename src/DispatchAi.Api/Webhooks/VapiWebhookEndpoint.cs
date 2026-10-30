@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -64,21 +65,23 @@ public static class VapiWebhookEndpoint
             return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
         }
 
-        string? messageType;
+        JsonDocument document;
         try
         {
-            using var document = JsonDocument.Parse(body);
-            if (document.RootElement.ValueKind != JsonValueKind.Object)
-            {
-                return Results.BadRequest();
-            }
-
-            messageType = MessageType(document.RootElement);
+            document = JsonDocument.Parse(body);
         }
         catch (JsonException)
         {
             return Results.BadRequest();
         }
+
+        using var parsed = document;
+        if (parsed.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            return Results.BadRequest();
+        }
+
+        var messageType = MessageType(parsed.RootElement);
 
         // TEMPORARY (task 6.3, removed in 6.6): Development-only capture of real payloads and a fixed test assistant.
         if (capture.IsActive)
@@ -88,7 +91,30 @@ public static class VapiWebhookEndpoint
 
             if (messageType == "assistant-request")
             {
-                return Results.Json(capture.TestAssistant());
+                return Results.Json(capture.TestAssistant(), VapiCapture.JsonOptions);
+            }
+
+            if (messageType == "tool-calls")
+            {
+                var results = VapiCapture.TestToolResults(parsed.RootElement.GetProperty("message"));
+                var delay = options.Value.CaptureToolDelaySeconds;
+                if (delay > 0)
+                {
+                    var waited = Stopwatch.StartNew();
+                    try
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(delay), http.RequestAborted);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        logger.LogWarning("Vapi gave up on the tool call after {Seconds:F1} s.", waited.Elapsed.TotalSeconds);
+                        return Results.Empty;
+                    }
+
+                    logger.LogInformation("Answered the tool call after the {Seconds} s capture delay.", delay);
+                }
+
+                return Results.Json(results);
             }
         }
 

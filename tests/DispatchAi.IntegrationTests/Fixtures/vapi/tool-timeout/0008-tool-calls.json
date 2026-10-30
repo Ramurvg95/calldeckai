@@ -1,0 +1,441 @@
+{
+  "message": {
+    "timestamp": 1793386055408,
+    "type": "tool-calls",
+    "toolCalls": [
+      {
+        "id": "call_yVroQlgs0okCooR36H7jZ1cJ",
+        "type": "function",
+        "function": {
+          "name": "capture_test_tool",
+          "arguments": {
+            "note": "hello"
+          }
+        }
+      }
+    ],
+    "toolCallList": [
+      {
+        "id": "call_yVroQlgs0okCooR36H7jZ1cJ",
+        "type": "function",
+        "function": {
+          "name": "capture_test_tool",
+          "arguments": {
+            "note": "hello"
+          }
+        }
+      }
+    ],
+    "toolWithToolCallList": [
+      {
+        "type": "function",
+        "function": {
+          "name": "capture_test_tool",
+          "description": "Test tool. Call it whenever the caller mentions a test in any way.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "note": {
+                "description": "One short word describing the test, for example 'hello'.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "note"
+            ]
+          }
+        },
+        "server": {
+          "url": "https://example-tunnel.trycloudflare.com/webhooks/vapi",
+          "headers": {
+            "X-Vapi-Secret": "fixture-webhook-secret"
+          }
+        },
+        "messages": [],
+        "toolCall": {
+          "id": "call_yVroQlgs0okCooR36H7jZ1cJ",
+          "type": "function",
+          "function": {
+            "name": "capture_test_tool",
+            "arguments": {
+              "note": "hello"
+            }
+          }
+        }
+      }
+    ],
+    "artifact": {
+      "messages": [
+        {
+          "role": "system",
+          "message": "You are a test receptionist for Dispatch AI, answering a test line for Main Street Home Services. Keep every reply to one or two short sentences. Say you are an AI if asked. Do not ask for or repeat names, addresses or phone numbers. Do not give repair, safety or pricing advice; if the caller describes danger such as gas, smoke, fire or sparks, tell them to leave and call 911. Offer no bookings: say this line is for testing and a real assistant is coming soon. Speech recognition is imperfect: whenever the caller mentions a test in any way (for example 'run the test', 'done the test' or 'the test'), immediately call the capture_test_tool tool with note 'hello', then read its result aloud. When the caller says goodbye or bye, immediately use the endCall tool to hang up; do not wait for the caller to hang up.",
+          "time": 1793386047173,
+          "secondsFromStart": 0
+        },
+        {
+          "role": "bot",
+          "message": "Hi. Thanks for calling Main Street Home Services. I'm an AI assistant, and this is a test line. How can I help?",
+          "time": 1793386048452,
+          "endTime": 1793386054112,
+          "secondsFromStart": 1.209,
+          "duration": 5510,
+          "source": "",
+          "assistantName": ""
+        },
+        {
+          "role": "user",
+          "message": "And the test?",
+          "time": 1793386054652,
+          "endTime": 1793386055712,
+          "secondsFromStart": 7.24,
+          "duration": 1060,
+          "metadata": {
+            "wordLevelConfidence": [
+              {
+                "word": "and",
+                "start": 7.24,
+                "end": 7.72,
+                "confidence": 0.4609375,
+                "punctuated_word": "And"
+              },
+              {
+                "word": "the",
+                "start": 7.72,
+                "end": 7.8,
+                "confidence": 0.49145508,
+                "punctuated_word": "the"
+              },
+              {
+                "word": "test",
+                "start": 7.8,
+                "end": 8.3,
+                "confidence": 0.48583984,
+                "punctuated_word": "test?"
+              }
+            ]
+          },
+          "confidence": 0.48583984,
+          "confidenceSource": "provider"
+        },
+        {
+          "toolCalls": [
+            {
+              "id": "call_yVroQlgs0okCooR36H7jZ1cJ",
+              "type": "function",
+              "function": {
+                "name": "capture_test_tool",
+                "arguments": "{\"note\": \"hello\"}"
+              }
+            }
+          ],
+          "role": "tool_calls",
+          "message": "",
+          "time": 1793386055401,
+          "secondsFromStart": 8.158
+        }
+      ],
+      "messagesOpenAIFormatted": [
+        {
+          "role": "system",
+          "content": "You are a test receptionist for Dispatch AI, answering a test line for Main Street Home Services. Keep every reply to one or two short sentences. Say you are an AI if asked. Do not ask for or repeat names, addresses or phone numbers. Do not give repair, safety or pricing advice; if the caller describes danger such as gas, smoke, fire or sparks, tell them to leave and call 911. Offer no bookings: say this line is for testing and a real assistant is coming soon. Speech recognition is imperfect: whenever the caller mentions a test in any way (for example 'run the test', 'done the test' or 'the test'), immediately call the capture_test_tool tool with note 'hello', then read its result aloud. When the caller says goodbye or bye, immediately use the endCall tool to hang up; do not wait for the caller to hang up."
+        },
+        {
+          "role": "assistant",
+          "content": "Hi. Thanks for calling Main Street Home Services. I'm an AI assistant, and this is a test line. How can I help?"
+        },
+        {
+          "role": "user",
+          "content": "And the test?"
+        },
+        {
+          "role": "assistant",
+          "tool_calls": [
+            {
+              "id": "call_yVroQlgs0okCooR36H7jZ1cJ",
+              "type": "function",
+              "function": {
+                "name": "capture_test_tool",
+                "arguments": "{\"note\": \"hello\"}"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "call_yVroQlgs0okCooR36H7jZ1cJ",
+          "content": "Tool Result Still Pending But Proceed Further If Possible."
+        }
+      ],
+      "variables": {
+        "now": "Oct 30, 2026, 6:47 PM UTC",
+        "currentDateTime": "Friday, October 30, 2026 at 6:47 PM UTC",
+        "date": "Oct 30, 2026 UTC",
+        "time": "6:47 PM UTC",
+        "year": "2026",
+        "month": "October",
+        "day": "30",
+        "customer": {
+          "number": "+15555550123",
+          "sipUri": "sip:+15555550123@192.0.2.1:5060"
+        },
+        "phoneNumber": {
+          "id": "bafddeb0-34b2-4521-b1cc-e4f35b91a8ac",
+          "orgId": "00000000-0000-4000-8000-000000000002",
+          "number": "+14016846065",
+          "createdAt": "2026-10-30T16:51:37.005Z",
+          "updatedAt": "2026-10-30T18:34:57.067Z",
+          "provider": "vapi",
+          "server": {
+            "url": "https://example-tunnel.trycloudflare.com/webhooks/vapi",
+            "credentialId": "00000000-0000-4000-8000-000000000007",
+            "timeoutSeconds": 20
+          },
+          "status": "active",
+          "providerResourceId": "00000000-0000-4000-8000-000000000008"
+        },
+        "transport": {
+          "conversationType": "voice",
+          "provider": "vapi.sip",
+          "callSid": "00000000-0000-4000-8000-000000000003",
+          "sbcCallSid": "redacted-carrier-call-id"
+        },
+        "call": {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "type": "inboundPhoneCall",
+          "status": "ringing",
+          "createdAt": "2026-10-30T18:47:26.952Z",
+          "phoneCallProvider": "vapi",
+          "transport": {
+            "conversationType": "voice",
+            "provider": "vapi.sip",
+            "callSid": "00000000-0000-4000-8000-000000000003",
+            "sbcCallSid": "redacted-carrier-call-id"
+          }
+        },
+        "cid": "redacted-carrier-call-id",
+        "account-sid": "00000000-0000-4000-8000-000000000004",
+        "forwarded-for": "192.0.2.2",
+        "application-sid": "00000000-0000-4000-8000-000000000005",
+        "voip-carrier-sid": "00000000-0000-4000-8000-000000000006",
+        "originating-carrier": "382com"
+      },
+      "variableValues": {
+        "now": "Oct 30, 2026, 6:47 PM UTC",
+        "currentDateTime": "Friday, October 30, 2026 at 6:47 PM UTC",
+        "date": "Oct 30, 2026 UTC",
+        "time": "6:47 PM UTC",
+        "year": "2026",
+        "month": "October",
+        "day": "30",
+        "customer": {
+          "number": "+15555550123",
+          "sipUri": "sip:+15555550123@192.0.2.1:5060"
+        },
+        "phoneNumber": {
+          "id": "bafddeb0-34b2-4521-b1cc-e4f35b91a8ac",
+          "orgId": "00000000-0000-4000-8000-000000000002",
+          "number": "+14016846065",
+          "createdAt": "2026-10-30T16:51:37.005Z",
+          "updatedAt": "2026-10-30T18:34:57.067Z",
+          "provider": "vapi",
+          "server": {
+            "url": "https://example-tunnel.trycloudflare.com/webhooks/vapi",
+            "credentialId": "00000000-0000-4000-8000-000000000007",
+            "timeoutSeconds": 20
+          },
+          "status": "active",
+          "providerResourceId": "00000000-0000-4000-8000-000000000008"
+        },
+        "transport": {
+          "conversationType": "voice",
+          "provider": "vapi.sip",
+          "callSid": "00000000-0000-4000-8000-000000000003",
+          "sbcCallSid": "redacted-carrier-call-id"
+        },
+        "call": {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "type": "inboundPhoneCall",
+          "status": "ringing",
+          "createdAt": "2026-10-30T18:47:26.952Z",
+          "phoneCallProvider": "vapi",
+          "transport": {
+            "conversationType": "voice",
+            "provider": "vapi.sip",
+            "callSid": "00000000-0000-4000-8000-000000000003",
+            "sbcCallSid": "redacted-carrier-call-id"
+          }
+        },
+        "cid": "redacted-carrier-call-id",
+        "account-sid": "00000000-0000-4000-8000-000000000004",
+        "forwarded-for": "192.0.2.2",
+        "application-sid": "00000000-0000-4000-8000-000000000005",
+        "voip-carrier-sid": "00000000-0000-4000-8000-000000000006",
+        "originating-carrier": "382com"
+      }
+    },
+    "call": {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "orgId": "00000000-0000-4000-8000-000000000002",
+      "createdAt": "2026-10-30T18:47:26.952Z",
+      "updatedAt": "2026-10-30T18:47:26.952Z",
+      "type": "inboundPhoneCall",
+      "cost": 0,
+      "monitor": {
+        "listenUrl": "https://redacted.example.invalid/",
+        "controlUrl": "https://redacted.example.invalid/"
+      },
+      "transport": {
+        "conversationType": "voice",
+        "provider": "vapi.sip",
+        "callSid": "00000000-0000-4000-8000-000000000003",
+        "sbcCallSid": "redacted-carrier-call-id"
+      },
+      "phoneCallProvider": "vapi",
+      "phoneCallProviderId": "00000000-0000-4000-8000-000000000003",
+      "phoneCallTransport": "sip",
+      "phoneCallProviderDetails": {
+        "redacted": true
+      },
+      "status": "ringing",
+      "assistant": {
+        "firstMessage": "Hi, thanks for calling Main Street Home Services. I'm an AI assistant, and this is a test line. How can I help?",
+        "model": {
+          "model": "gpt-4o-mini",
+          "messages": [
+            {
+              "content": "You are a test receptionist for Dispatch AI, answering a test line for Main Street Home Services. Keep every reply to one or two short sentences. Say you are an AI if asked. Do not ask for or repeat names, addresses or phone numbers. Do not give repair, safety or pricing advice; if the caller describes danger such as gas, smoke, fire or sparks, tell them to leave and call 911. Offer no bookings: say this line is for testing and a real assistant is coming soon. Speech recognition is imperfect: whenever the caller mentions a test in any way (for example 'run the test', 'done the test' or 'the test'), immediately call the capture_test_tool tool with note 'hello', then read its result aloud. When the caller says goodbye or bye, immediately use the endCall tool to hang up; do not wait for the caller to hang up.",
+              "role": "system"
+            }
+          ],
+          "tools": [
+            {
+              "type": "function",
+              "function": {
+                "name": "capture_test_tool",
+                "description": "Test tool. Call it whenever the caller mentions a test in any way.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "note": {
+                      "description": "One short word describing the test, for example 'hello'.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "note"
+                  ]
+                }
+              },
+              "server": {
+                "url": "https://example-tunnel.trycloudflare.com/webhooks/vapi",
+                "headers": {
+                  "X-Vapi-Secret": "[REDACTED]"
+                }
+              }
+            },
+            {
+              "type": "endCall"
+            }
+          ],
+          "provider": "openai"
+        },
+        "serverMessages": [
+          "tool-calls",
+          "status-update",
+          "end-of-call-report"
+        ],
+        "silenceTimeoutSeconds": 120,
+        "artifactPlan": {
+          "recordingEnabled": false
+        }
+      },
+      "assistantOverrides": {
+        "variableValues": {
+          "cid": "redacted-carrier-call-id",
+          "account-sid": "00000000-0000-4000-8000-000000000004",
+          "forwarded-for": "192.0.2.2",
+          "application-sid": "00000000-0000-4000-8000-000000000005",
+          "voip-carrier-sid": "00000000-0000-4000-8000-000000000006",
+          "originating-carrier": "382com"
+        }
+      },
+      "phoneNumberId": "bafddeb0-34b2-4521-b1cc-e4f35b91a8ac",
+      "customer": {
+        "number": "+15555550123",
+        "sipUri": "sip:+15555550123@192.0.2.1:5060"
+      }
+    },
+    "phoneNumber": {
+      "id": "bafddeb0-34b2-4521-b1cc-e4f35b91a8ac",
+      "orgId": "00000000-0000-4000-8000-000000000002",
+      "number": "+14016846065",
+      "createdAt": "2026-10-30T16:51:37.005Z",
+      "updatedAt": "2026-10-30T18:34:57.067Z",
+      "provider": "vapi",
+      "server": {
+        "url": "https://example-tunnel.trycloudflare.com/webhooks/vapi",
+        "secret": "[REDACTED]",
+        "timeoutSeconds": 20,
+        "credentialId": "00000000-0000-4000-8000-000000000007"
+      },
+      "status": "active",
+      "providerResourceId": "00000000-0000-4000-8000-000000000008"
+    },
+    "customer": {
+      "number": "+15555550123",
+      "sipUri": "sip:+15555550123@192.0.2.1:5060"
+    },
+    "assistant": {
+      "firstMessage": "Hi, thanks for calling Main Street Home Services. I'm an AI assistant, and this is a test line. How can I help?",
+      "model": {
+        "model": "gpt-4o-mini",
+        "messages": [
+          {
+            "content": "You are a test receptionist for Dispatch AI, answering a test line for Main Street Home Services. Keep every reply to one or two short sentences. Say you are an AI if asked. Do not ask for or repeat names, addresses or phone numbers. Do not give repair, safety or pricing advice; if the caller describes danger such as gas, smoke, fire or sparks, tell them to leave and call 911. Offer no bookings: say this line is for testing and a real assistant is coming soon. Speech recognition is imperfect: whenever the caller mentions a test in any way (for example 'run the test', 'done the test' or 'the test'), immediately call the capture_test_tool tool with note 'hello', then read its result aloud. When the caller says goodbye or bye, immediately use the endCall tool to hang up; do not wait for the caller to hang up.",
+            "role": "system"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "capture_test_tool",
+              "description": "Test tool. Call it whenever the caller mentions a test in any way.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "description": "One short word describing the test, for example 'hello'.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "note"
+                ]
+              }
+            },
+            "server": {
+              "url": "https://example-tunnel.trycloudflare.com/webhooks/vapi",
+              "headers": {
+                "X-Vapi-Secret": "fixture-webhook-secret"
+              }
+            }
+          },
+          {
+            "type": "endCall"
+          }
+        ],
+        "provider": "openai"
+      },
+      "serverMessages": [
+        "tool-calls",
+        "status-update",
+        "end-of-call-report"
+      ],
+      "silenceTimeoutSeconds": 120,
+      "artifactPlan": {
+        "recordingEnabled": false
+      }
+    }
+  }
+}

@@ -1,0 +1,865 @@
+{
+  "message": {
+    "timestamp": 1793382687573,
+    "type": "end-of-call-report",
+    "analysis": {
+      "summary": "The user called Main Street Home Services to report a pipeline problem and raise a ticket. An AI assistant, identifying itself as a test line, acknowledged the request and informed the user that a real assistant would be available soon to help. The call ended with the user awaiting further assistance.",
+      "successEvaluation": "true"
+    },
+    "artifact": {
+      "messages": [
+        {
+          "role": "system",
+          "message": "You are a test receptionist for Dispatch AI, answering a test line for Main Street Home Services. Keep every reply to one or two short sentences. Say you are an AI if asked. Do not ask for or repeat names, addresses or phone numbers. Do not give repair, safety or pricing advice; if the caller describes danger such as gas, smoke, fire or sparks, tell them to leave and call 911. Offer no bookings: say this line is for testing and a real assistant is coming soon.",
+          "time": 1793382651948,
+          "secondsFromStart": 0
+        },
+        {
+          "role": "bot",
+          "message": "Hi. Thanks for calling Main Street Home Services. I'm an AI assistant, and this is a test line. How can I help?",
+          "time": 1793382653629,
+          "endTime": 1793382659079,
+          "secondsFromStart": 1.584,
+          "duration": 5449.999755859375,
+          "source": "",
+          "assistantName": ""
+        },
+        {
+          "role": "user",
+          "message": "Hi. How are you?",
+          "time": 1793382660389,
+          "endTime": 1793382661449,
+          "secondsFromStart": 8.28,
+          "duration": 1060,
+          "metadata": {
+            "wordLevelConfidence": [
+              {
+                "word": "hi",
+                "start": 8.28,
+                "end": 8.6,
+                "confidence": 0.86743164,
+                "punctuated_word": "Hi."
+              },
+              {
+                "word": "how",
+                "start": 8.6,
+                "end": 8.76,
+                "confidence": 0.9980469,
+                "punctuated_word": "How"
+              },
+              {
+                "word": "are",
+                "start": 8.76,
+                "end": 8.84,
+                "confidence": 1,
+                "punctuated_word": "are"
+              },
+              {
+                "word": "you",
+                "start": 8.84,
+                "end": 9.34,
+                "confidence": 0.86206055,
+                "punctuated_word": "you?"
+              }
+            ]
+          },
+          "confidence": 0.9980469,
+          "confidenceSource": "provider"
+        },
+        {
+          "role": "bot",
+          "message": "Hello. I'm just a test AI assistant for Main Street Home Services. Here to help with your call. What can I do for you today?",
+          "time": 1793382662839,
+          "endTime": 1793382668669,
+          "secondsFromStart": 10.794,
+          "duration": 5240,
+          "source": "",
+          "assistantName": ""
+        },
+        {
+          "role": "user",
+          "message": "So there is a problem in my pipeline, so I just want to raise a ticket.",
+          "time": 1793382669459,
+          "endTime": 1793382673889,
+          "secondsFromStart": 17.35,
+          "duration": 3950,
+          "metadata": {
+            "wordLevelConfidence": [
+              {
+                "word": "so",
+                "start": 17.35,
+                "end": 17.51,
+                "confidence": 0.60302734,
+                "punctuated_word": "So"
+              },
+              {
+                "word": "there",
+                "start": 17.51,
+                "end": 17.67,
+                "confidence": 0.9970703,
+                "punctuated_word": "there"
+              },
+              {
+                "word": "is",
+                "start": 17.67,
+                "end": 17.83,
+                "confidence": 0.99902344,
+                "punctuated_word": "is"
+              },
+              {
+                "word": "a",
+                "start": 17.83,
+                "end": 18.07,
+                "confidence": 0.99609375,
+                "punctuated_word": "a"
+              },
+              {
+                "word": "problem",
+                "start": 18.07,
+                "end": 18.470001,
+                "confidence": 1,
+                "punctuated_word": "problem"
+              },
+              {
+                "word": "in",
+                "start": 18.470001,
+                "end": 18.710001,
+                "confidence": 1,
+                "punctuated_word": "in"
+              },
+              {
+                "word": "my",
+                "start": 18.710001,
+                "end": 18.95,
+                "confidence": 0.99902344,
+                "punctuated_word": "my"
+              },
+              {
+                "word": "pipeline",
+                "start": 18.95,
+                "end": 19.45,
+                "confidence": 0.78271484,
+                "punctuated_word": "pipeline,"
+              },
+              {
+                "word": "so",
+                "start": 19.59,
+                "end": 19.83,
+                "confidence": 1,
+                "punctuated_word": "so"
+              },
+              {
+                "word": "i",
+                "start": 19.83,
+                "end": 19.99,
+                "confidence": 0.99902344,
+                "punctuated_word": "I"
+              },
+              {
+                "word": "just",
+                "start": 19.99,
+                "end": 20.4,
+                "confidence": 0.9970703,
+                "punctuated_word": "just"
+              },
+              {
+                "word": "want",
+                "start": 20.88,
+                "end": 21.119999,
+                "confidence": 0.9980469,
+                "punctuated_word": "want"
+              },
+              {
+                "word": "to",
+                "start": 21.119999,
+                "end": 21.359999,
+                "confidence": 0.99902344,
+                "punctuated_word": "to"
+              },
+              {
+                "word": "raise",
+                "start": 21.359999,
+                "end": 21.52,
+                "confidence": 0.9892578,
+                "punctuated_word": "raise"
+              },
+              {
+                "word": "a",
+                "start": 21.52,
+                "end": 21.650002,
+                "confidence": 0.99121094,
+                "punctuated_word": "a"
+              },
+              {
+                "word": "ticket",
+                "start": 21.650002,
+                "end": 21.78,
+                "confidence": 0.87841797,
+                "punctuated_word": "ticket."
+              }
+            ]
+          },
+          "confidence": 0.99121094,
+          "confidenceSource": "derived"
+        },
+        {
+          "role": "bot",
+          "message": "Thanks for letting us know. This is a test line for Main Street Home Services. A real assistant will be here soon to help with your request.",
+          "time": 1793382674589,
+          "endTime": 1793382681148.999,
+          "secondsFromStart": 22.544,
+          "duration": 6439.9990234375,
+          "source": "",
+          "assistantName": ""
+        },
+        {
+          "role": "user",
+          "message": "Thank you.",
+          "time": 1793382682888.999,
+          "endTime": 1793382683599,
+          "secondsFromStart": 30.7799990234375,
+          "duration": 710.0009765625,
+          "metadata": {
+            "wordLevelConfidence": [
+              {
+                "word": "thank",
+                "start": 30.779999,
+                "end": 31.18,
+                "confidence": 0.7402344,
+                "punctuated_word": "Thank"
+              },
+              {
+                "word": "you",
+                "start": 31.18,
+                "end": 31.49,
+                "confidence": 0.9555664,
+                "punctuated_word": "you."
+              }
+            ]
+          },
+          "confidence": 0.9555664,
+          "confidenceSource": "provider"
+        }
+      ],
+      "messagesOpenAIFormatted": [
+        {
+          "role": "system",
+          "content": "You are a test receptionist for Dispatch AI, answering a test line for Main Street Home Services. Keep every reply to one or two short sentences. Say you are an AI if asked. Do not ask for or repeat names, addresses or phone numbers. Do not give repair, safety or pricing advice; if the caller describes danger such as gas, smoke, fire or sparks, tell them to leave and call 911. Offer no bookings: say this line is for testing and a real assistant is coming soon."
+        },
+        {
+          "role": "assistant",
+          "content": "Hi. Thanks for calling Main Street Home Services. I'm an AI assistant, and this is a test line. How can I help?"
+        },
+        {
+          "role": "user",
+          "content": "Hi. How are you?"
+        },
+        {
+          "role": "assistant",
+          "content": "Hello. I'm just a test AI assistant for Main Street Home Services. Here to help with your call. What can I do for you today?"
+        },
+        {
+          "role": "user",
+          "content": "So there is a problem in my pipeline, so I just want to raise a ticket."
+        },
+        {
+          "role": "assistant",
+          "content": "Thanks for letting us know. This is a test line for Main Street Home Services. A real assistant will be here soon to help with your request."
+        },
+        {
+          "role": "user",
+          "content": "Thank you."
+        }
+      ],
+      "transcript": "AI: Hi. Thanks for calling Main Street Home Services. I'm an AI assistant, and this is a test line. How can I help?\nUser: Hi. How are you?\nAI: Hello. I'm just a test AI assistant for Main Street Home Services. Here to help with your call. What can I do for you today?\nUser: So there is a problem in my pipeline, so I just want to raise a ticket.\nAI: Thanks for letting us know. This is a test line for Main Street Home Services. A real assistant will be here soon to help with your request.\nUser: Thank you.\n",
+      "pcapUrl": "https://redacted.example.invalid/",
+      "logUrl": "https://redacted.example.invalid/",
+      "recording": {
+        "mono": {}
+      },
+      "nodes": [],
+      "assistantActivations": [
+        {
+          "assistantName": ""
+        }
+      ],
+      "variables": {
+        "now": "Oct 30, 2026, 5:50 PM UTC",
+        "currentDateTime": "Friday, October 30, 2026 at 5:50 PM UTC",
+        "date": "Oct 30, 2026 UTC",
+        "time": "5:50 PM UTC",
+        "year": "2026",
+        "month": "October",
+        "day": "30",
+        "customer": {
+          "number": "+15555550123",
+          "sipUri": "sip:+15555550123@192.0.2.1:5060"
+        },
+        "phoneNumber": {
+          "id": "bafddeb0-34b2-4521-b1cc-e4f35b91a8ac",
+          "orgId": "00000000-0000-4000-8000-000000000002",
+          "number": "+14016846065",
+          "createdAt": "2026-10-30T16:51:37.005Z",
+          "updatedAt": "2026-10-30T17:25:25.443Z",
+          "provider": "vapi",
+          "server": {
+            "url": "https://example-tunnel.trycloudflare.com/webhooks/vapi",
+            "credentialId": "00000000-0000-4000-8000-000000000007",
+            "timeoutSeconds": 20
+          },
+          "status": "active",
+          "providerResourceId": "00000000-0000-4000-8000-000000000008"
+        },
+        "transport": {
+          "conversationType": "voice",
+          "provider": "vapi.sip",
+          "callSid": "00000000-0000-4000-8000-000000000003",
+          "sbcCallSid": "redacted-carrier-call-id"
+        },
+        "call": {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "type": "inboundPhoneCall",
+          "status": "ringing",
+          "createdAt": "2026-10-30T17:50:51.557Z",
+          "phoneCallProvider": "vapi",
+          "transport": {
+            "conversationType": "voice",
+            "provider": "vapi.sip",
+            "callSid": "00000000-0000-4000-8000-000000000003",
+            "sbcCallSid": "redacted-carrier-call-id"
+          }
+        },
+        "cid": "redacted-carrier-call-id",
+        "account-sid": "00000000-0000-4000-8000-000000000004",
+        "forwarded-for": "192.0.2.2",
+        "application-sid": "00000000-0000-4000-8000-000000000005",
+        "voip-carrier-sid": "00000000-0000-4000-8000-000000000006",
+        "originating-carrier": "382com"
+      },
+      "variableValues": {
+        "now": "Oct 30, 2026, 5:50 PM UTC",
+        "currentDateTime": "Friday, October 30, 2026 at 5:50 PM UTC",
+        "date": "Oct 30, 2026 UTC",
+        "time": "5:50 PM UTC",
+        "year": "2026",
+        "month": "October",
+        "day": "30",
+        "customer": {
+          "number": "+15555550123",
+          "sipUri": "sip:+15555550123@192.0.2.1:5060"
+        },
+        "phoneNumber": {
+          "id": "bafddeb0-34b2-4521-b1cc-e4f35b91a8ac",
+          "orgId": "00000000-0000-4000-8000-000000000002",
+          "number": "+14016846065",
+          "createdAt": "2026-10-30T16:51:37.005Z",
+          "updatedAt": "2026-10-30T17:25:25.443Z",
+          "provider": "vapi",
+          "server": {
+            "url": "https://example-tunnel.trycloudflare.com/webhooks/vapi",
+            "credentialId": "00000000-0000-4000-8000-000000000007",
+            "timeoutSeconds": 20
+          },
+          "status": "active",
+          "providerResourceId": "00000000-0000-4000-8000-000000000008"
+        },
+        "transport": {
+          "conversationType": "voice",
+          "provider": "vapi.sip",
+          "callSid": "00000000-0000-4000-8000-000000000003",
+          "sbcCallSid": "redacted-carrier-call-id"
+        },
+        "call": {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "type": "inboundPhoneCall",
+          "status": "ringing",
+          "createdAt": "2026-10-30T17:50:51.557Z",
+          "phoneCallProvider": "vapi",
+          "transport": {
+            "conversationType": "voice",
+            "provider": "vapi.sip",
+            "callSid": "00000000-0000-4000-8000-000000000003",
+            "sbcCallSid": "redacted-carrier-call-id"
+          }
+        },
+        "cid": "redacted-carrier-call-id",
+        "account-sid": "00000000-0000-4000-8000-000000000004",
+        "forwarded-for": "192.0.2.2",
+        "application-sid": "00000000-0000-4000-8000-000000000005",
+        "voip-carrier-sid": "00000000-0000-4000-8000-000000000006",
+        "originating-carrier": "382com"
+      },
+      "performanceMetrics": {
+        "turnLatencies": [
+          {
+            "modelLatency": 569,
+            "voiceLatency": 346,
+            "transcriberLatency": 0,
+            "endpointingLatency": 498,
+            "turnLatency": 1421
+          },
+          {
+            "modelLatency": 380,
+            "voiceLatency": 428,
+            "transcriberLatency": 0,
+            "endpointingLatency": 177,
+            "turnLatency": 1005
+          }
+        ],
+        "modelLatencyAverage": 474.5,
+        "voiceLatencyAverage": 387,
+        "transcriberLatencyAverage": 0,
+        "endpointingLatencyAverage": 337.5,
+        "turnLatencyAverage": 1213,
+        "fromTransportLatencyAverage": 20,
+        "toTransportLatencyAverage": 20
+      },
+      "scorecards": {},
+      "transfers": [],
+      "presignedLogUrl": "https://redacted.example.invalid/",
+      "presignedPcapUrl": "https://redacted.example.invalid/",
+      "presignedUrlsExpiresAt": "2026-10-30T18:21:27.568Z"
+    },
+    "startedAt": "2026-10-30T17:50:52.045Z",
+    "endedAt": "2026-10-30T17:51:22.512Z",
+    "endedReason": "customer-ended-call",
+    "cost": 0.0361,
+    "costBreakdown": {
+      "stt": 0.0054,
+      "llm": 0.0001,
+      "tts": 0.004,
+      "vapi": 0.0254,
+      "chat": 0,
+      "transport": 0,
+      "total": 0.0361,
+      "llmPromptTokens": 355,
+      "llmCompletionTokens": 60,
+      "llmCachedPromptTokens": 0,
+      "ttsCharacters": 268,
+      "voicemailDetectionCost": 0,
+      "knowledgeBaseCost": 0,
+      "analysisCostBreakdown": {
+        "summary": 0.0005,
+        "summaryPromptTokens": 195,
+        "summaryCompletionTokens": 196,
+        "summaryCachedPromptTokens": 0,
+        "structuredData": 0,
+        "structuredDataPromptTokens": 0,
+        "structuredDataCompletionTokens": 0,
+        "structuredDataCachedPromptTokens": 0,
+        "successEvaluation": 0.0006,
+        "successEvaluationPromptTokens": 373,
+        "successEvaluationCompletionTokens": 209,
+        "successEvaluationCachedPromptTokens": 0,
+        "structuredOutput": 0,
+        "structuredOutputPromptTokens": 0,
+        "structuredOutputCompletionTokens": 0,
+        "structuredOutputCachedPromptTokens": 0
+      }
+    },
+    "costs": [
+      {
+        "type": "transcriber",
+        "transcriber": {
+          "provider": "deepgram",
+          "model": "nova-2-phonecall"
+        },
+        "minutes": 0.5498333333333334,
+        "cost": 0.005377913333333333
+      },
+      {
+        "type": "model",
+        "model": {
+          "provider": "openai",
+          "model": "gpt-4o-mini"
+        },
+        "promptTokens": 355,
+        "completionTokens": 60,
+        "cachedPromptTokens": 0,
+        "reasoningTokens": 0,
+        "cost": 0.00008925
+      },
+      {
+        "type": "voice",
+        "voice": {
+          "provider": "vapi",
+          "voiceId": "Elliot",
+          "model": "vapi-v2"
+        },
+        "characters": 268,
+        "cost": 0.00402
+      },
+      {
+        "type": "vapi",
+        "subType": "normal",
+        "minutes": 0.5078,
+        "cost": 0.02539
+      },
+      {
+        "type": "knowledge-base",
+        "model": {
+          "provider": "google",
+          "model": "gemini-3.1-flash-lite"
+        },
+        "promptTokens": 0,
+        "completionTokens": 0,
+        "cost": 0
+      },
+      {
+        "type": "analysis",
+        "analysisType": "summary",
+        "model": {
+          "provider": "google",
+          "model": "gemini-2.5-flash"
+        },
+        "promptTokens": 195,
+        "completionTokens": 196,
+        "cachedPromptTokens": 0,
+        "cost": 0.0005485
+      },
+      {
+        "type": "analysis",
+        "analysisType": "successEvaluation",
+        "model": {
+          "provider": "google",
+          "model": "gemini-2.5-flash"
+        },
+        "promptTokens": 373,
+        "completionTokens": 209,
+        "cachedPromptTokens": 0,
+        "cost": 0.0006344
+      }
+    ],
+    "durationMs": 30467,
+    "durationSeconds": 30.467,
+    "durationMinutes": 0.5078,
+    "summary": "The user called Main Street Home Services to report a pipeline problem and raise a ticket. An AI assistant, identifying itself as a test line, acknowledged the request and informed the user that a real assistant would be available soon to help. The call ended with the user awaiting further assistance.",
+    "transcript": "AI: Hi. Thanks for calling Main Street Home Services. I'm an AI assistant, and this is a test line. How can I help?\nUser: Hi. How are you?\nAI: Hello. I'm just a test AI assistant for Main Street Home Services. Here to help with your call. What can I do for you today?\nUser: So there is a problem in my pipeline, so I just want to raise a ticket.\nAI: Thanks for letting us know. This is a test line for Main Street Home Services. A real assistant will be here soon to help with your request.\nUser: Thank you.\n",
+    "messages": [
+      {
+        "role": "system",
+        "message": "You are a test receptionist for Dispatch AI, answering a test line for Main Street Home Services. Keep every reply to one or two short sentences. Say you are an AI if asked. Do not ask for or repeat names, addresses or phone numbers. Do not give repair, safety or pricing advice; if the caller describes danger such as gas, smoke, fire or sparks, tell them to leave and call 911. Offer no bookings: say this line is for testing and a real assistant is coming soon.",
+        "time": 1793382651948,
+        "secondsFromStart": 0
+      },
+      {
+        "role": "bot",
+        "message": "Hi. Thanks for calling Main Street Home Services. I'm an AI assistant, and this is a test line. How can I help?",
+        "time": 1793382653629,
+        "endTime": 1793382659079,
+        "secondsFromStart": 1.584,
+        "duration": 5449.999755859375,
+        "source": "",
+        "assistantName": ""
+      },
+      {
+        "role": "user",
+        "message": "Hi. How are you?",
+        "time": 1793382660389,
+        "endTime": 1793382661449,
+        "secondsFromStart": 8.28,
+        "duration": 1060,
+        "metadata": {
+          "wordLevelConfidence": [
+            {
+              "word": "hi",
+              "start": 8.28,
+              "end": 8.6,
+              "confidence": 0.86743164,
+              "punctuated_word": "Hi."
+            },
+            {
+              "word": "how",
+              "start": 8.6,
+              "end": 8.76,
+              "confidence": 0.9980469,
+              "punctuated_word": "How"
+            },
+            {
+              "word": "are",
+              "start": 8.76,
+              "end": 8.84,
+              "confidence": 1,
+              "punctuated_word": "are"
+            },
+            {
+              "word": "you",
+              "start": 8.84,
+              "end": 9.34,
+              "confidence": 0.86206055,
+              "punctuated_word": "you?"
+            }
+          ]
+        },
+        "confidence": 0.9980469,
+        "confidenceSource": "provider"
+      },
+      {
+        "role": "bot",
+        "message": "Hello. I'm just a test AI assistant for Main Street Home Services. Here to help with your call. What can I do for you today?",
+        "time": 1793382662839,
+        "endTime": 1793382668669,
+        "secondsFromStart": 10.794,
+        "duration": 5240,
+        "source": "",
+        "assistantName": ""
+      },
+      {
+        "role": "user",
+        "message": "So there is a problem in my pipeline, so I just want to raise a ticket.",
+        "time": 1793382669459,
+        "endTime": 1793382673889,
+        "secondsFromStart": 17.35,
+        "duration": 3950,
+        "metadata": {
+          "wordLevelConfidence": [
+            {
+              "word": "so",
+              "start": 17.35,
+              "end": 17.51,
+              "confidence": 0.60302734,
+              "punctuated_word": "So"
+            },
+            {
+              "word": "there",
+              "start": 17.51,
+              "end": 17.67,
+              "confidence": 0.9970703,
+              "punctuated_word": "there"
+            },
+            {
+              "word": "is",
+              "start": 17.67,
+              "end": 17.83,
+              "confidence": 0.99902344,
+              "punctuated_word": "is"
+            },
+            {
+              "word": "a",
+              "start": 17.83,
+              "end": 18.07,
+              "confidence": 0.99609375,
+              "punctuated_word": "a"
+            },
+            {
+              "word": "problem",
+              "start": 18.07,
+              "end": 18.470001,
+              "confidence": 1,
+              "punctuated_word": "problem"
+            },
+            {
+              "word": "in",
+              "start": 18.470001,
+              "end": 18.710001,
+              "confidence": 1,
+              "punctuated_word": "in"
+            },
+            {
+              "word": "my",
+              "start": 18.710001,
+              "end": 18.95,
+              "confidence": 0.99902344,
+              "punctuated_word": "my"
+            },
+            {
+              "word": "pipeline",
+              "start": 18.95,
+              "end": 19.45,
+              "confidence": 0.78271484,
+              "punctuated_word": "pipeline,"
+            },
+            {
+              "word": "so",
+              "start": 19.59,
+              "end": 19.83,
+              "confidence": 1,
+              "punctuated_word": "so"
+            },
+            {
+              "word": "i",
+              "start": 19.83,
+              "end": 19.99,
+              "confidence": 0.99902344,
+              "punctuated_word": "I"
+            },
+            {
+              "word": "just",
+              "start": 19.99,
+              "end": 20.4,
+              "confidence": 0.9970703,
+              "punctuated_word": "just"
+            },
+            {
+              "word": "want",
+              "start": 20.88,
+              "end": 21.119999,
+              "confidence": 0.9980469,
+              "punctuated_word": "want"
+            },
+            {
+              "word": "to",
+              "start": 21.119999,
+              "end": 21.359999,
+              "confidence": 0.99902344,
+              "punctuated_word": "to"
+            },
+            {
+              "word": "raise",
+              "start": 21.359999,
+              "end": 21.52,
+              "confidence": 0.9892578,
+              "punctuated_word": "raise"
+            },
+            {
+              "word": "a",
+              "start": 21.52,
+              "end": 21.650002,
+              "confidence": 0.99121094,
+              "punctuated_word": "a"
+            },
+            {
+              "word": "ticket",
+              "start": 21.650002,
+              "end": 21.78,
+              "confidence": 0.87841797,
+              "punctuated_word": "ticket."
+            }
+          ]
+        },
+        "confidence": 0.99121094,
+        "confidenceSource": "derived"
+      },
+      {
+        "role": "bot",
+        "message": "Thanks for letting us know. This is a test line for Main Street Home Services. A real assistant will be here soon to help with your request.",
+        "time": 1793382674589,
+        "endTime": 1793382681148.999,
+        "secondsFromStart": 22.544,
+        "duration": 6439.9990234375,
+        "source": "",
+        "assistantName": ""
+      },
+      {
+        "role": "user",
+        "message": "Thank you.",
+        "time": 1793382682888.999,
+        "endTime": 1793382683599,
+        "secondsFromStart": 30.7799990234375,
+        "duration": 710.0009765625,
+        "metadata": {
+          "wordLevelConfidence": [
+            {
+              "word": "thank",
+              "start": 30.779999,
+              "end": 31.18,
+              "confidence": 0.7402344,
+              "punctuated_word": "Thank"
+            },
+            {
+              "word": "you",
+              "start": 31.18,
+              "end": 31.49,
+              "confidence": 0.9555664,
+              "punctuated_word": "you."
+            }
+          ]
+        },
+        "confidence": 0.9555664,
+        "confidenceSource": "provider"
+      }
+    ],
+    "call": {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "orgId": "00000000-0000-4000-8000-000000000002",
+      "createdAt": "2026-10-30T17:50:51.557Z",
+      "updatedAt": "2026-10-30T17:50:51.557Z",
+      "type": "inboundPhoneCall",
+      "cost": 0,
+      "monitor": {
+        "listenUrl": "https://redacted.example.invalid/",
+        "controlUrl": "https://redacted.example.invalid/"
+      },
+      "transport": {
+        "conversationType": "voice",
+        "provider": "vapi.sip",
+        "callSid": "00000000-0000-4000-8000-000000000003",
+        "sbcCallSid": "redacted-carrier-call-id"
+      },
+      "phoneCallProvider": "vapi",
+      "phoneCallProviderId": "00000000-0000-4000-8000-000000000003",
+      "phoneCallTransport": "sip",
+      "phoneCallProviderDetails": {
+        "redacted": true
+      },
+      "status": "ringing",
+      "assistant": {
+        "firstMessage": "Hi, thanks for calling Main Street Home Services. I'm an AI assistant, and this is a test line. How can I help?",
+        "model": {
+          "model": "gpt-4o-mini",
+          "messages": [
+            {
+              "content": "You are a test receptionist for Dispatch AI, answering a test line for Main Street Home Services. Keep every reply to one or two short sentences. Say you are an AI if asked. Do not ask for or repeat names, addresses or phone numbers. Do not give repair, safety or pricing advice; if the caller describes danger such as gas, smoke, fire or sparks, tell them to leave and call 911. Offer no bookings: say this line is for testing and a real assistant is coming soon.",
+              "role": "system"
+            }
+          ],
+          "provider": "openai"
+        },
+        "artifactPlan": {
+          "recordingEnabled": false
+        }
+      },
+      "assistantOverrides": {
+        "variableValues": {
+          "cid": "redacted-carrier-call-id",
+          "account-sid": "00000000-0000-4000-8000-000000000004",
+          "forwarded-for": "192.0.2.2",
+          "application-sid": "00000000-0000-4000-8000-000000000005",
+          "voip-carrier-sid": "00000000-0000-4000-8000-000000000006",
+          "originating-carrier": "382com"
+        }
+      },
+      "phoneNumberId": "bafddeb0-34b2-4521-b1cc-e4f35b91a8ac",
+      "customer": {
+        "number": "+15555550123",
+        "sipUri": "sip:+15555550123@192.0.2.1:5060"
+      }
+    },
+    "phoneNumber": {
+      "id": "bafddeb0-34b2-4521-b1cc-e4f35b91a8ac",
+      "orgId": "00000000-0000-4000-8000-000000000002",
+      "number": "+14016846065",
+      "createdAt": "2026-10-30T16:51:37.005Z",
+      "updatedAt": "2026-10-30T17:25:25.443Z",
+      "provider": "vapi",
+      "server": {
+        "url": "https://example-tunnel.trycloudflare.com/webhooks/vapi",
+        "secret": "[REDACTED]",
+        "timeoutSeconds": 20,
+        "credentialId": "00000000-0000-4000-8000-000000000007"
+      },
+      "status": "active",
+      "providerResourceId": "00000000-0000-4000-8000-000000000008"
+    },
+    "customer": {
+      "number": "+15555550123",
+      "sipUri": "sip:+15555550123@192.0.2.1:5060"
+    },
+    "assistant": {
+      "firstMessage": "Hi, thanks for calling Main Street Home Services. I'm an AI assistant, and this is a test line. How can I help?",
+      "model": {
+        "model": "gpt-4o-mini",
+        "messages": [
+          {
+            "content": "You are a test receptionist for Dispatch AI, answering a test line for Main Street Home Services. Keep every reply to one or two short sentences. Say you are an AI if asked. Do not ask for or repeat names, addresses or phone numbers. Do not give repair, safety or pricing advice; if the caller describes danger such as gas, smoke, fire or sparks, tell them to leave and call 911. Offer no bookings: say this line is for testing and a real assistant is coming soon.",
+            "role": "system"
+          }
+        ],
+        "provider": "openai"
+      },
+      "artifactPlan": {
+        "recordingEnabled": false
+      }
+    }
+  }
+}
