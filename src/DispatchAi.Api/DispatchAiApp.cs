@@ -4,6 +4,7 @@ using System.Threading.RateLimiting;
 using DispatchAi.Api.Dashboard;
 using DispatchAi.Api.Webhooks;
 using DispatchAi.Infrastructure;
+using DispatchAi.Infrastructure.Telephony.Vapi;
 using Microsoft.AspNetCore.HttpLogging;
 using Microsoft.Extensions.Options;
 
@@ -42,7 +43,12 @@ public static class DispatchAiApp
             json.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower)));
 
         builder.Services.AddOptions<VapiWebhookOptions>().Bind(builder.Configuration.GetSection(VapiWebhookOptions.SectionName));
-        builder.Services.AddSingleton<VapiCapture>();
+        builder.Services.AddScoped<VapiMessageRouter>();
+        builder.Services.AddScoped<VapiTenantResolver>();
+        builder.Services.AddScoped<VapiConversations>();
+        builder.Services.AddScoped<IVapiMessageHandler<VapiAssistantRequest>, VapiAssistantRequestHandler>();
+        builder.Services.AddScoped<IVapiMessageHandler<VapiToolCalls>, VapiToolCallsHandler>();
+        builder.Services.AddScoped<IVapiMessageHandler<VapiEndOfCallReport>, VapiEndOfCallReportHandler>();
 
         builder.Services.AddRateLimiter(limiter =>
         {
@@ -71,11 +77,6 @@ public static class DispatchAiApp
         configureBuilder?.Invoke(builder);
 
         var app = builder.Build();
-
-        if (!app.Environment.IsDevelopment() && app.Services.GetRequiredService<IOptions<VapiWebhookOptions>>().Value.CaptureMode)
-        {
-            app.Logger.LogWarning("Vapi:CaptureMode is set but ignored: capture mode only works in Development.");
-        }
 
         app.UseHttpLogging();
         app.UseRateLimiter();

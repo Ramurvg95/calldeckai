@@ -209,7 +209,7 @@ public sealed class VapiWebhookTests(WebApplicationFactory<Program> factory) : I
         public override bool CanSeek => false;
     }
 
-    private sealed class LogCapture : ILoggerProvider
+    public sealed class LogCapture : ILoggerProvider
     {
         private readonly ConcurrentQueue<string> _messages = new();
 

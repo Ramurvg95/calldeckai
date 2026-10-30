@@ -1,0 +1,311 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Amazon.DynamoDBv2.Model;
+using DispatchAi.Api.Webhooks;
+using DispatchAi.Domain.Telephony;
+using DispatchAi.Infrastructure.Conversations;
+using DispatchAi.Infrastructure.Persistence;
+using DispatchAi.Infrastructure.Telephony;
+using DispatchAi.IntegrationTests.Persistence;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace DispatchAi.IntegrationTests.Webhooks;
+
+/// <summary>
+/// Task 6.6, voice-agent-integration spec "Tenant is resolved from the dialled number", through the real API on a
+/// DynamoDB Local test table. Bodies are the real (sanitised) payloads from <c>Fixtures/vapi/</c>, with the number's
+/// Vapi id and the call id swapped for the test's own.
+/// </summary>
+public sealed class VapiTenantRoutingTests(VapiTenantRoutingTests.Host host) : IClassFixture<VapiTenantRoutingTests.Host>
+{
+    private const string Secret = "routing-test-secret-3c9d";
+    private const string FixtureNumberId = "bafddeb0-34b2-4521-b1cc-e4f35b91a8ac";
+    private const string FixtureCaller = "+15555550123";
+
+    private static readonly string FixtureRoot = Path.Combine(AppContext.BaseDirectory, "Fixtures", "vapi");
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    // --- spec: "Unknown phone number on assistant request" ---
+
+    [Fact]
+    public async Task Assistant_request_for_an_unknown_number_gets_a_spoken_error_and_stores_nothing()
+    {
+        var (numberId, callId) = (Guid.NewGuid().ToString(), NewCallId());
+
+        var response = await PostAsync(Fixture("tool-call-and-end-call/0001-assistant-request.json", numberId, callId));
+
+        Assert.Equal(VapiAssistantRequestHandler.UnknownNumberMessage, response.GetProperty("error").GetString());
+        Assert.False(response.TryGetProperty("assistant", out _));
+        Assert.Null(await ClaimedTenantAsync(callId));
+    }
+
+    [Fact]
+    public async Task The_unknown_number_warning_names_the_number_id_and_call_but_never_the_caller()
+    {
+        var (numberId, callId) = (Guid.NewGuid().ToString(), NewCallId());
+
+        await PostAsync(Fixture("tool-call-and-end-call/0001-assistant-request.json", numberId, callId));
+
+        var warning = Assert.Single(host.Logs.Messages, m => m.Contains(numberId, StringComparison.Ordinal));
+        Assert.Contains("unknown or inactive phone number id", warning, StringComparison.Ordinal);
+        Assert.Contains(callId, warning, StringComparison.Ordinal);
+        Assert.DoesNotContain(host.Logs.Messages, m => m.Contains("5555550123", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_deactivated_number_is_treated_as_unknown()
+    {
+        var (tenantId, numberId) = await TenantWithNumberAsync();
+        Assert.True(await NumberStore(tenantId).DeactivateAsync(VapiTenantResolver.Provider, numberId, Ct));
+        var callId = NewCallId();
+
+        var response = await PostAsync(Fixture("tool-call-and-end-call/0001-assistant-request.json", numberId, callId));
+
+        Assert.Equal(VapiAssistantRequestHandler.UnknownNumberMessage, response.GetProperty("error").GetString());
+        Assert.Null(await ClaimedTenantAsync(callId));
+    }
+
+    [Fact]
+    public async Task A_message_without_a_phone_number_id_is_treated_as_unknown()
+    {
+        var callId = NewCallId();
+        var body = JsonNode.Parse(Fixture("tool-call-and-end-call/0001-assistant-request.json", FixtureNumberId, callId))!;
+        body["message"]!["call"]!.AsObject().Remove("phoneNumberId");
+        body["message"]!.AsObject().Remove("phoneNumber");
+
+        var response = await PostAsync(body.ToJsonString());
+
+        Assert.Equal(VapiAssistantRequestHandler.UnknownNumberMessage, response.GetProperty("error").GetString());
+        Assert.Null(await ClaimedTenantAsync(callId));
+    }
+
+    // --- spec: "Unknown phone number on tool call" ---
+
+    [Fact]
+    public async Task Every_tool_call_for_an_unknown_number_gets_an_error_result()
+    {
+        var callId = NewCallId();
+        var body = WithToolCalls(Fixture("tool-call-and-end-call/0003-tool-calls.json", Guid.NewGuid().ToString(), callId), ("tc1", "{}"), ("tc2", "{}"));
+
+        var results = (await PostAsync(body)).GetProperty("results").EnumerateArray().ToList();
+
+        Assert.Equal(["tc1", "tc2"], results.Select(r => r.GetProperty("toolCallId").GetString()));
+        Assert.All(results, r => Assert.Equal(VapiToolCallsHandler.UnknownNumberError, r.GetProperty("error").GetString()));
+        Assert.All(results, r => Assert.False(r.TryGetProperty("result", out _)));
+        Assert.Null(await ClaimedTenantAsync(callId));
+    }
+
+    [Fact]
+    public async Task An_end_of_call_report_for_an_unknown_number_is_acknowledged_and_not_stored()
+    {
+        var callId = NewCallId();
+
+        var response = await PostAsync(Fixture("tool-call-and-end-call/0005-end-of-call-report.json", Guid.NewGuid().ToString(), callId));
+
+        Assert.Empty(response.EnumerateObject());
+        Assert.Null(await ClaimedTenantAsync(callId));
+    }
+
+    // --- spec: tool arguments never choose the tenant ---
+
+    [Fact]
+    public async Task A_tenant_id_in_tool_arguments_is_ignored()
+    {
+        var (tenantA, numberA) = await TenantWithNumberAsync();
+        var (tenantB, _) = await TenantWithNumberAsync();
+        var callId = NewCallId();
+        var arguments = JsonSerializer.Serialize(new { tenantId = tenantB, tenant_id = tenantB, tenant = tenantB, note = "hello" });
+        var body = WithToolCalls(Fixture("tool-call-and-end-call/0003-tool-calls.json", numberA, callId), ("tc1", arguments));
+
+        await PostAsync(body);
+
+        Assert.Equal(tenantA, await ClaimedTenantAsync(callId));
+    }
+
+    // --- AP9: one conversation per call, created by whichever message arrives first ---
+
+    [Fact]
+    public async Task A_whole_call_for_a_known_number_creates_one_conversation_for_its_tenant_and_stores_the_report()
+    {
+        var (tenantId, numberId) = await TenantWithNumberAsync();
+        var callId = NewCallId();
+
+        var assistant = await PostAsync(Fixture("tool-call-and-end-call/0001-assistant-request.json", numberId, callId));
+        var claimAfterAssistant = await ClaimAsync(callId);
+        var tools = await PostAsync(Fixture("tool-call-and-end-call/0003-tool-calls.json", numberId, callId));
+        var report = await PostAsync(Fixture("tool-call-and-end-call/0005-end-of-call-report.json", numberId, callId));
+        await PostAsync(Fixture("tool-call-and-end-call/0005-end-of-call-report.json", numberId, callId)); // a duplicate report
+
+        // Until task 7.1 the known tenant's call is declined politely, but the conversation already exists.
+        Assert.Equal(VapiAssistantRequestHandler.NotReadyMessage, assistant.GetProperty("error").GetString());
+        Assert.Equal(tenantId, claimAfterAssistant?.TenantId);
+
+        // Until task 7.2 every tool call gets an error, still one per call id.
+        var result = Assert.Single(tools.GetProperty("results").EnumerateArray());
+        Assert.Equal(VapiToolCallsHandler.NotAvailableError, result.GetProperty("error").GetString());
+        Assert.Empty(report.EnumerateObject());
+
+        // One conversation, the one claimed first, now holding the report.
+        Assert.Equal(claimAfterAssistant, await ClaimAsync(callId));
+        var store = ConversationStore(tenantId);
+        var conversation = await store.GetAsync(claimAfterAssistant!.Value.ConversationId, Ct);
+        Assert.NotNull(conversation);
+        Assert.Equal(callId, conversation.ProviderCallId);
+        Assert.Equal(FixtureCaller, conversation.CallerNumber);
+        Assert.Equal("assistant-ended-call", conversation.EndedReason);
+        Assert.Equal(DateTimeOffset.Parse("2026-10-30T18:08:37.190Z", System.Globalization.CultureInfo.InvariantCulture), conversation.StartedAtUtc);
+        Assert.NotEmpty(await store.GetTranscriptAsync(conversation.Id, Ct));
+        Assert.Single((await store.ListAsync(25, null, Ct)).Items);
+    }
+
+    [Fact]
+    public async Task A_report_arriving_first_still_creates_the_conversation()
+    {
+        var (tenantId, numberId) = await TenantWithNumberAsync();
+        var callId = NewCallId();
+
+        await PostAsync(Fixture("default-server-messages/0028-end-of-call-report.json", numberId, callId));
+
+        var claim = await ClaimAsync(callId);
+        Assert.Equal(tenantId, claim?.TenantId);
+        Assert.Equal("customer-ended-call", (await ConversationStore(tenantId).GetAsync(claim!.Value.ConversationId, Ct))?.EndedReason);
+    }
+
+    [Theory]
+    [InlineData("tool-call-and-end-call/0001-assistant-request.json")]
+    [InlineData("tool-call-and-end-call/0003-tool-calls.json")]
+    [InlineData("tool-call-and-end-call/0005-end-of-call-report.json")]
+    public async Task An_unusable_call_id_is_answered_without_storing_anything(string fixture)
+    {
+        var (_, numberId) = await TenantWithNumberAsync();
+        var callId = "call#" + Guid.NewGuid().ToString("N");
+
+        using var response = await host.Client.SendAsync(Post(Fixture(fixture, numberId, callId)), Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Null(await ClaimedTenantAsync(callId));
+    }
+
+    // --- helpers ---
+
+    private static string NewCallId() => Guid.NewGuid().ToString();
+
+    /// <summary>A fixture body for the given number and call (the fixtures all share one sanitised call id per call).</summary>
+    private static string Fixture(string name, string numberId, string callId)
+    {
+        var body = JsonNode.Parse(File.ReadAllText(Path.Combine(FixtureRoot, name)))!;
+        var fixtureCallId = body["message"]!["call"]!["id"]!.GetValue<string>();
+        return body.ToJsonString().Replace(FixtureNumberId, numberId, StringComparison.Ordinal).Replace(fixtureCallId, callId, StringComparison.Ordinal);
+    }
+
+    private static string WithToolCalls(string body, params (string Id, string ArgumentsJson)[] calls)
+    {
+        var node = JsonNode.Parse(body)!;
+        node["message"]!["toolCallList"] = new JsonArray([.. calls.Select(c => (JsonNode)new JsonObject
+        {
+            ["id"] = c.Id,
+            ["type"] = "function",
+            ["function"] = new JsonObject { ["name"] = "intake_update", ["arguments"] = JsonNode.Parse(c.ArgumentsJson) },
+        })]);
+        return node.ToJsonString();
+    }
+
+    private async Task<JsonElement> PostAsync(string body)
+    {
+        using var response = await host.Client.SendAsync(Post(body), Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct)).RootElement.Clone();
+    }
+
+    private static HttpRequestMessage Post(string body)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, VapiWebhookEndpoint.Path) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        request.Headers.Add(VapiWebhookOptions.SecretHeaderName, Secret);
+        return request;
+    }
+
+    private async Task<(string TenantId, string NumberId)> TenantWithNumberAsync()
+    {
+        var tenantId = $"tenant-{Guid.NewGuid():N}";
+        var numberId = Guid.NewGuid().ToString();
+        var e164 = "+1217" + Random.Shared.Next(2_000_000, 9_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await NumberStore(tenantId).AssignAsync(new PhoneNumberAssignment(e164, VapiTenantResolver.Provider, numberId), Ct);
+        return (tenantId, numberId);
+    }
+
+    private DynamoPhoneNumberStore NumberStore(string tenantId) => new(new PlatformTable(host.Table.Client, Options), Context(tenantId));
+
+    private DynamoConversationStore ConversationStore(string tenantId)
+    {
+        var context = Context(tenantId);
+        return new DynamoConversationStore(new TenantScopedTable(host.Table.Client, context, Options), new PlatformTable(host.Table.Client, Options), new TenantKeys(context), context);
+    }
+
+    private static Application.Tenancy.TenantContext Context(string tenantId)
+    {
+        var context = new Application.Tenancy.TenantContext();
+        context.Set(tenantId);
+        return context;
+    }
+
+    private IOptions<DynamoDbOptions> Options => Microsoft.Extensions.Options.Options.Create(new DynamoDbOptions { TableName = host.Table.TableName });
+
+    /// <summary>The platform claim for a call (AP9): which tenant and conversation it belongs to, or null if never claimed.</summary>
+    private async Task<(string TenantId, string ConversationId)?> ClaimAsync(string callId)
+    {
+        var item = (await host.Table.Client.GetItemAsync(new GetItemRequest
+        {
+            TableName = host.Table.TableName,
+            Key = new() { [DispatchTable.PartitionKey] = new() { S = PlatformTable.CallPrefix + callId }, [DispatchTable.SortKey] = new() { S = "CALL" } },
+            ConsistentRead = true,
+        }, Ct)).Item;
+        return item is { Count: > 0 } ? (item["TenantId"].S, item["ConversationId"].S) : null;
+    }
+
+    private async Task<string?> ClaimedTenantAsync(string callId) => (await ClaimAsync(callId))?.TenantId;
+
+    /// <summary>One API host on one test table for the whole class (one host per test case would exhaust inotify instances).</summary>
+    public sealed class Host : IAsyncLifetime
+    {
+        private readonly WebApplicationFactory<Program> _root = new();
+        private WebApplicationFactory<Program>? _app;
+
+        public DynamoDbTableFixture Table { get; } = new();
+
+        public VapiWebhookTests.LogCapture Logs { get; } = new();
+
+        public HttpClient Client { get; private set; } = null!;
+
+        public async ValueTask InitializeAsync()
+        {
+            await Table.InitializeAsync();
+            _app = _root.WithWebHostBuilder(web =>
+            {
+                web.UseSetting("Vapi:WebhookSecret", Secret);
+                web.UseSetting("DynamoDb:ServiceUrl", Table.ServiceUrl);
+                web.UseSetting("DynamoDb:TableName", Table.TableName);
+                web.ConfigureLogging(logging => logging.AddProvider(Logs));
+            });
+            Client = _app.CreateClient();
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            Client?.Dispose();
+            if (_app is not null)
+            {
+                await _app.DisposeAsync();
+            }
+
+            await _root.DisposeAsync();
+            await Table.DisposeAsync();
+        }
+    }
+}

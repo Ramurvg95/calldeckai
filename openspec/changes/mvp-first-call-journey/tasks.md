@@ -93,8 +93,8 @@
   Verify with tests for 401 (missing), 401 (wrong), acceptance of the previous secret, 413, 400 and 429, plus a log-capture test for the secret.
 - [x] 6.3 Add a capture mode for Development only (writing to `captures/`) and a minimal hard-coded assistant. **Owner places a real call.** Verify that the greeting is spoken and that the payloads are captured.
 - [x] 6.4 Sanitise the captured payloads into `tests/.../Fixtures/vapi/`. Record the confirmed field paths, argument encoding, tool timeout, and the behaviour of `endCall` and `serverMessages` in design.md D2. Verify with a grep script that the fixtures contain no real personal information.
-- [ ] 6.5 Add typed DTOs and a router keyed on message type, where an unknown type returns `{}`. Verify with contract tests over every fixture.
-- [ ] 6.6 Add tenant resolution from the phone-number id (AP1), conversation get-or-create (AP9), and removal of the capture mode. Verify with tests for the "unknown number" scenarios (assistant request and tool call) and "tenant id in tool arguments is ignored".
+- [x] 6.5 Add typed DTOs and a router keyed on message type, where an unknown type returns `{}`. Verify with contract tests over every fixture.
+- [x] 6.6 Add tenant resolution from the phone-number id (AP1), conversation get-or-create (AP9), and removal of the capture mode. Verify with tests for the "unknown number" scenarios (assistant request and tool call) and "tenant id in tool arguments is ignored".
 
 ## 7. M6: Assistant construction and tools
 

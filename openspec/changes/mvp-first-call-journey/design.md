@@ -171,6 +171,9 @@ timeout). `scripts/vapi-fixtures/sanitize.ts` makes them and
   `timeoutSeconds` to the echoed tool) nor the documentation (checked 2026-10-30) state it for `function` tools. Our
   internal tool budget of 4 s with a callback fallback (D11) stays far inside it, so the model never sees Vapi's
   error text, and the warm p95 target is 300 ms (D15).
+- **Declining a call.** An `assistant-request` answered with `{ "error": "<text>" }` is documented as "an error
+  message to be spoken to the caller" (server-events page, checked 2026-10-30); the page does not say whether Vapi then
+  ends the call (unverified). The backend uses it for an unknown or deactivated number (task 6.6).
 - **Silence.** Without `silenceTimeoutSeconds`, Vapi ended a call with no caller speech after about 30 s
   (`endedReason: "silence-timed-out"`). The production assistant must not keep the caller waiting silently that long.
 

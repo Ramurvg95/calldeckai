@@ -1,15 +1,14 @@
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using DispatchAi.Infrastructure.Telephony.Vapi;
 using Microsoft.Extensions.Options;
 
 namespace DispatchAi.Api.Webhooks;
 
 /// <summary>
 /// <c>POST /webhooks/vapi</c>, the single Vapi webhook (ADR 0002, ADR 0005). In order: authenticate (before the body
-/// is read), enforce the body limit, parse JSON. Routing by message type is added in task 6.5; until then an accepted
-/// message is acknowledged with <c>{}</c>, except in the temporary Development-only capture mode (task 6.3).
+/// is read), enforce the body limit, parse JSON, then route by <c>message.type</c> (<see cref="VapiMessageRouter"/>).
 /// </summary>
 public static class VapiWebhookEndpoint
 {
@@ -23,7 +22,7 @@ public static class VapiWebhookEndpoint
     }
 
     private static async Task<IResult> HandleAsync(
-        HttpContext http, IOptions<VapiWebhookOptions> options, VapiCapture capture, IHostEnvironment environment, ILoggerFactory loggers)
+        HttpContext http, IOptions<VapiWebhookOptions> options, VapiMessageRouter router, IHostEnvironment environment, ILoggerFactory loggers)
     {
         var settings = options.Value;
         var logger = loggers.CreateLogger(typeof(VapiWebhookEndpoint));
@@ -81,55 +80,22 @@ public static class VapiWebhookEndpoint
             return Results.BadRequest();
         }
 
-        var messageType = MessageType(parsed.RootElement);
-
-        // TEMPORARY (task 6.3, removed in 6.6): Development-only capture of real payloads and a fixed test assistant.
-        if (capture.IsActive)
+        VapiMessage message;
+        try
         {
-            var path = await capture.SaveAsync(messageType, body, http.RequestAborted);
-            logger.LogInformation("Captured Vapi {MessageType} to {File}.", messageType ?? "(no type)", System.IO.Path.GetFileName(path));
-
-            if (messageType == "assistant-request")
-            {
-                return Results.Json(capture.TestAssistant(), VapiCapture.JsonOptions);
-            }
-
-            if (messageType == "tool-calls")
-            {
-                var results = VapiCapture.TestToolResults(parsed.RootElement.GetProperty("message"));
-                var delay = options.Value.CaptureToolDelaySeconds;
-                if (delay > 0)
-                {
-                    var waited = Stopwatch.StartNew();
-                    try
-                    {
-                        await Task.Delay(TimeSpan.FromSeconds(delay), http.RequestAborted);
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        logger.LogWarning("Vapi gave up on the tool call after {Seconds:F1} s.", waited.Elapsed.TotalSeconds);
-                        return Results.Empty;
-                    }
-
-                    logger.LogInformation("Answered the tool call after the {Seconds} s capture delay.", delay);
-                }
-
-                return Results.Json(results);
-            }
+            message = VapiMessageParser.Parse(parsed.RootElement);
+        }
+        catch (VapiMessageFormatException exception)
+        {
+            logger.LogWarning("Rejected Vapi webhook request: {Reason}", exception.Message);
+            return Results.BadRequest();
         }
 
-        return Results.Json(new { });
+        return await router.RouteAsync(message, http.RequestAborted);
     }
 
     private static string StripBearer(string value) =>
         value.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? value["Bearer ".Length..].Trim() : value;
-
-    /// <summary><c>message.type</c>, or null if the body has none.</summary>
-    private static string? MessageType(JsonElement root) =>
-        root.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.Object
-        && message.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String
-            ? type.GetString()
-            : null;
 
     /// <summary>
     /// True if the header matches the current or the previous secret. Both sides are hashed first, so the comparison

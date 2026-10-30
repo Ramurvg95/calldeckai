@@ -57,13 +57,18 @@ OpenSpec CLI and Node come from nvm (`source ~/.bashrc`). Set `OPENSPEC_TELEMETR
 
 ## Status (2026-10-30)
 
-- **Branch `mvp-first-call-journey-full`: 47/59 tasks.** M0, M1, M3, M4, M7 and M8 complete; M2 except owner task 3.6; M5 tasks
-  6.1–6.4. This work was built in the old Windows copy and committed here. Branch `mvp-first-call-journey`
+- **Branch `mvp-first-call-journey-full`: 49/59 tasks.** M0, M1, M3, M4, M5, M7 and M8 complete; M2 except owner task 3.6. This work was built in the old Windows copy and committed here. Branch `mvp-first-call-journey`
   (`8a533fd`) holds a separate, earlier M0+M1 implementation and is kept only for comparison.
-- **Next: task 6.5**, typed DTOs and a router keyed on `message.type`, with contract tests over every fixture in
-  `tests/DispatchAi.IntegrationTests/Fixtures/vapi/` (real payloads, sanitised; the confirmed Vapi facts are in
-  design.md D2). New fixtures: `scripts/vapi-fixtures/sanitize.ts`, then `scripts/vapi-fixtures/check-pii.sh` must
-  pass. Raw captures in `captures/` contain caller data and the webhook secret: never commit or paste them.
+- **Next: task 7.1**, the prompt template and `AssistantBuilder`, replacing the temporary "not ready" reply in
+  `VapiAssistantRequestHandler` (`src/DispatchAi.Api/Webhooks/VapiMessageHandlers.cs`); 7.2 then replaces the
+  temporary "not available" tool errors in `VapiToolCallsHandler`. The tenant is resolved from the dialled number
+  (`VapiTenantResolver`) and the conversation created (`VapiConversations`) before any handler logic runs. Typed
+  messages: `src/DispatchAi.Infrastructure/Telephony/Vapi/VapiMessages.cs`. Contract tests run over every fixture in
+  `tests/DispatchAi.IntegrationTests/Fixtures/vapi/` (real payloads, sanitised; Vapi facts in design.md D2). New
+  fixtures: `scripts/vapi-fixtures/sanitize.ts`, then `scripts/vapi-fixtures/check-pii.sh` must pass. Raw captures in
+  `captures/` contain caller data and the webhook secret: never commit or paste them. Capture mode was removed in 6.6.
+- **Integration tests and hosts:** each `WithWebHostBuilder` host watches its config files, and WSL allows 128
+  inotify instances. Share hosts in a class fixture (see `VapiFixtureContractTests.Hosts`) instead of one per test case.
 - **Open items for the owner:**
   - Decide which branch to keep, and when to push (nothing has been pushed).
   - Make the GitHub repository private (owner doing this, 2026-10-30).
