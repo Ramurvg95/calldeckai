@@ -1,0 +1,7 @@
+# Store and check out text files with LF line endings on every OS (matches .editorconfig).
+* text=auto eol=lf
+
+# Binary files: never touch line endings.
+*.pdf binary
+*.png binary
+*.jpg binary

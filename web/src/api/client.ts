@@ -1,0 +1,104 @@
+import type { Session } from '../session/session.ts'
+import type { ConversationDetail, ConversationListPage, Me } from './types.ts'
+
+/** An API response that was not a success. `status` is the HTTP status code. */
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
+/** The API said 401: the session is missing, invalid or expired. */
+export class UnauthorizedError extends ApiError {
+  constructor() {
+    super(401, 'You need to sign in again.')
+    this.name = 'UnauthorizedError'
+  }
+}
+
+export interface ApiClientOptions {
+  /** The current session, read on every request. */
+  getSession: () => Session | null
+  /** Called on any 401, before the request fails: clear the session and go to sign-in. */
+  onUnauthorized: () => void
+  /** Where the API is. Defaults to this page's origin: in development Vite forwards /api to the backend. */
+  baseUrl?: string
+  fetch?: typeof fetch
+}
+
+interface RequestOptions {
+  signal?: AbortSignal
+  /** Use this session instead of the stored one, for example to check a token before saving it. */
+  session?: Session
+  /** False while signing in, so a rejected token shows an error instead of redirecting. */
+  redirectOnUnauthorized?: boolean
+}
+
+export type ApiClient = ReturnType<typeof createApiClient>
+
+/** The typed dashboard API client (docs/api.md). It holds no secrets: only the user's own token. */
+export function createApiClient(options: ApiClientOptions) {
+  const fetchImpl = options.fetch ?? ((input, init) => fetch(input, init))
+
+  async function request<T>(path: string, { signal, session, redirectOnUnauthorized = true }: RequestOptions = {}): Promise<T> {
+    const current = session ?? options.getSession()
+    const headers: Record<string, string> = { Accept: 'application/json' }
+    if (current) {
+      headers.Authorization = `Bearer ${current.token}`
+      if (current.tenantId) {
+        headers['X-Tenant-Id'] = current.tenantId
+      }
+    }
+
+    const url = new URL(path, options.baseUrl ?? window.location.origin)
+    const response = await fetchImpl(url.toString(), { headers, signal })
+
+    if (response.status === 401) {
+      if (redirectOnUnauthorized) {
+        options.onUnauthorized()
+      }
+      throw new UnauthorizedError()
+    }
+
+    if (!response.ok) {
+      throw new ApiError(response.status, await problemTitle(response))
+    }
+
+    return (await response.json()) as T
+  }
+
+  return {
+    getMe: (opts?: RequestOptions) => request<Me>('/api/me', opts),
+
+    listConversations: (page: { limit?: number; cursor?: string | null } = {}, opts?: RequestOptions) => {
+      const query = new URLSearchParams()
+      if (page.limit !== undefined) {
+        query.set('limit', String(page.limit))
+      }
+      if (page.cursor) {
+        query.set('cursor', page.cursor)
+      }
+      const suffix = query.size > 0 ? `?${query}` : ''
+      return request<ConversationListPage>(`/api/conversations${suffix}`, opts)
+    },
+
+    getConversation: (id: string, opts?: RequestOptions) =>
+      request<ConversationDetail>(`/api/conversations/${encodeURIComponent(id)}`, opts),
+  }
+}
+
+async function problemTitle(response: Response): Promise<string> {
+  try {
+    const problem = (await response.json()) as { title?: unknown }
+    if (typeof problem.title === 'string' && problem.title.length > 0) {
+      return problem.title
+    }
+  } catch {
+    // Not a problem-details body.
+  }
+  return `The request failed (${response.status}).`
+}

@@ -1,0 +1,196 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { describe, expect, it } from 'vitest'
+import type { ConversationDetail } from '../api/types.ts'
+import { call, detail, meHandler } from '../test/fixtures.ts'
+import { renderApp } from '../test/renderApp.tsx'
+import { server } from '../test/server.ts'
+
+const signedIn = { token: 'good-token' }
+
+function detailReturns(body: ConversationDetail) {
+  return http.get('/api/conversations/:id', ({ params }) =>
+    params.id === body.id ? HttpResponse.json(body) : new HttpResponse(null, { status: 404 }),
+  )
+}
+
+function section(name: string) {
+  return screen.getByRole('region', { name })
+}
+
+describe('conversation detail', () => {
+  // dashboard-web spec: "Open detail"
+  it('opens from the list and shows the summary, transcript and outcome', async () => {
+    server.use(
+      meHandler(),
+      http.get('/api/conversations', () => HttpResponse.json({ items: [call({ id: 'conv-1' })], nextCursor: null })),
+      detailReturns(detail()),
+    )
+    renderApp('/', signedIn)
+
+    await userEvent.click(await screen.findByRole('link', { name: 'Nov 30, 2026, 9:00 AM' }))
+
+    expect(await screen.findByRole('heading', { name: 'Call on Nov 30, 2026, 9:00 AM' })).toBeInTheDocument()
+    expect(within(section('Intake summary')).getByText(/Customer reports active water leak/)).toBeInTheDocument()
+    expect(within(section('Transcript')).getByText('Water is coming through my ceiling.')).toBeInTheDocument()
+    expect(screen.getByText('Outcome:').nextSibling).toHaveTextContent('Booked')
+  })
+
+  it('labels the intake summary as customer-reported, not a diagnosis', async () => {
+    server.use(meHandler(), detailReturns(detail()))
+    renderApp('/conversations/conv-1', signedIn)
+
+    const summary = within(await screen.findByRole('region', { name: 'Intake summary' }))
+
+    expect(summary.getByText('Customer-reported')).toBeVisible()
+    expect(summary.getByText('What the caller said. Not a diagnosis.')).toBeVisible()
+    expect(summary.queryByText(/diagnosis:/i)).not.toBeInTheDocument()
+  })
+
+  it('shows each answer, marking uncertain ones, and what was not answered', async () => {
+    server.use(meHandler(), detailReturns(detail()))
+    renderApp('/conversations/conv-1', signedIn)
+
+    const summary = within(await screen.findByRole('region', { name: 'Intake summary' }))
+
+    expect(summary.getByText('Leak location:').nextSibling).toHaveTextContent('ceiling')
+    expect(summary.getByText('Started when:').nextSibling).toHaveTextContent('this morning (not sure)')
+    expect(summary.getByText('Near electrical:').nextSibling).toHaveTextContent('Not sure')
+    expect(summary.getByText('Trade:').nextSibling).toHaveTextContent('Plumbing')
+    expect(summary.getByText('Urgency:').nextSibling).toHaveTextContent('Urgent')
+    expect(summary.getByText('Not answered: heater age')).toBeInTheDocument()
+  })
+
+  it('labels every transcript turn by speaker, in order, with its time into the call', async () => {
+    server.use(meHandler(), detailReturns(detail()))
+    renderApp('/conversations/conv-1', signedIn)
+
+    const turns = within(await screen.findByRole('region', { name: 'Transcript' })).getAllByRole('listitem')
+
+    expect(turns.map((turn) => turn.textContent)).toEqual([
+      "0:00Assistant:Thanks for calling. I'm an AI assistant.",
+      '0:03Caller:Water is coming through my ceiling.',
+      '1:05Assistant:Is water actively flowing right now?',
+    ])
+  })
+
+  it('shows the booked appointment in local time', async () => {
+    server.use(meHandler(), detailReturns(detail()))
+    renderApp('/conversations/conv-1', signedIn)
+
+    const appointment = within(await screen.findByRole('region', { name: 'Appointment booked' }))
+
+    expect(appointment.getByText('When:').nextSibling).toHaveTextContent('Monday, November 30 at 2 PM')
+    expect(appointment.getByText('Address:').nextSibling).toHaveTextContent('1 Main St, Springfield 62701')
+    expect(screen.queryByRole('region', { name: 'Callback requested' })).not.toBeInTheDocument()
+  })
+
+  it('shows a requested callback', async () => {
+    server.use(
+      meHandler(),
+      detailReturns(
+        detail({
+          outcome: 'lead_captured',
+          appointment: null,
+          lead: { id: 'lead-1', name: null, phone: '+15555550123', urgency: 'soon', serviceAddress: null, description: 'Noisy furnace', safetyFlags: [] },
+        }),
+      ),
+    )
+    renderApp('/conversations/conv-1', signedIn)
+
+    const lead = within(await screen.findByRole('region', { name: 'Callback requested' }))
+
+    expect(lead.getByText('Name:').nextSibling).toHaveTextContent('Not given')
+    expect(lead.getByText('Phone:').nextSibling).toHaveTextContent('+15555550123')
+    expect(lead.getByText('Notes:').nextSibling).toHaveTextContent('Noisy furnace')
+  })
+
+  it('shows the safety escalation with a text label and which rule fired', async () => {
+    server.use(
+      meHandler(),
+      detailReturns(
+        detail({
+          outcome: 'safety_escalated',
+          safetyFlags: ['life_safety'],
+          appointment: null,
+          summary: { ...detail().summary!, escalatedRuleId: 'water_electrical_contact', safetyFlags: ['life_safety'] },
+        }),
+      ),
+    )
+    renderApp('/conversations/conv-1', signedIn)
+
+    // The badge (its icon is decorative) and the outcome both say it, as the spec asks for outcome and flags.
+    expect((await screen.findByText('⚠')).parentElement).toHaveTextContent('Safety escalation')
+    expect(screen.getByText('Outcome:').nextSibling).toHaveTextContent('Safety escalation')
+    expect(screen.getByText(/escalated for safety \(water electrical contact\)/)).toBeVisible()
+  })
+
+  it('explains a post-call safety review flag', async () => {
+    server.use(meHandler(), detailReturns(detail({ outcome: 'info_only', safetyFlags: ['safety_review'], appointment: null })))
+    renderApp('/conversations/conv-1', signedIn)
+
+    expect((await screen.findByText('⚠')).parentElement).toHaveTextContent('Safety review')
+    expect(screen.getByText(/Flagged for safety review/)).toBeVisible()
+  })
+
+  it('says when an old part of a long transcript was not stored', async () => {
+    server.use(meHandler(), detailReturns(detail({ transcriptTruncated: true })))
+    renderApp('/conversations/conv-1', signedIn)
+
+    expect(await screen.findByText(/only its most recent part was stored/)).toBeInTheDocument()
+  })
+
+  it('handles a call with no summary and no transcript', async () => {
+    server.use(meHandler(), detailReturns(detail({ outcome: 'abandoned', summary: null, transcript: [], appointment: null, callerNumber: null })))
+    renderApp('/conversations/conv-1', signedIn)
+
+    expect(await screen.findByText('No transcript was stored for this call.')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Intake summary' })).not.toBeInTheDocument()
+    expect(screen.getByText('Caller:').nextSibling).toHaveTextContent('Unknown')
+  })
+
+  // dashboard-web spec: "Conversation not found"
+  it('shows a not-found message for a 404', async () => {
+    server.use(meHandler(), detailReturns(detail({ id: 'someone-else' })))
+    renderApp('/conversations/conv-1', signedIn)
+
+    expect(await screen.findByText('This call was not found.')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Transcript' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '← All calls' })).toHaveAttribute('href', '/')
+  })
+
+  it('shows loading, then an error with a retry that loads the call', async () => {
+    let failures = 1
+    server.use(
+      meHandler(),
+      http.get('/api/conversations/:id', () =>
+        failures-- > 0 ? new HttpResponse(null, { status: 500 }) : HttpResponse.json(detail()),
+      ),
+    )
+    renderApp('/conversations/conv-1', signedIn)
+
+    expect(await screen.findByText('Loading call…')).toBeInTheDocument()
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('This call could not be loaded.')
+
+    await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByRole('region', { name: 'Transcript' })).toBeInTheDocument()
+  })
+
+  it('requests the id from the address', async () => {
+    let requested: string | undefined
+    server.use(
+      meHandler(),
+      http.get('/api/conversations/:id', ({ params }) => {
+        requested = String(params.id)
+        return HttpResponse.json(detail({ id: String(params.id) }))
+      }),
+    )
+    renderApp('/conversations/conv-42', signedIn)
+
+    await screen.findByRole('region', { name: 'Transcript' })
+    expect(requested).toBe('conv-42')
+  })
+})

@@ -1,0 +1,218 @@
+import { useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router'
+import { ApiError, UnauthorizedError } from '../api/client.ts'
+import { useApi } from '../api/context.ts'
+import type { ConversationDetail, LinkedAppointment, LinkedLead, ServiceSummary, TranscriptTurn } from '../api/types.ts'
+import { useBusiness } from '../business/context.ts'
+import { SafetyBadge } from '../components/SafetyBadge.tsx'
+import {
+  formatDuration,
+  formatLocalDateTime,
+  formatOffset,
+  outcomeLabel,
+  safetyLevel,
+  tradeLabel,
+  urgencyLabel,
+  words,
+} from '../format.ts'
+
+type DetailState = { status: 'loading' } | { status: 'not-found' } | { status: 'error' } | { status: 'ready'; call: ConversationDetail }
+
+/** One call in full (dashboard-web spec: summary, transcript, outcome, flags, linked records, not found). */
+export function ConversationDetailPage() {
+  const api = useApi()
+  const { timeZone } = useBusiness()
+  const { id = '' } = useParams()
+  const [attempt, setAttempt] = useState(0)
+  const [state, setState] = useState<DetailState>({ status: 'loading' })
+
+  useEffect(() => {
+    const controller = new AbortController()
+    api.getConversation(id, { signal: controller.signal }).then(
+      (call) => setState({ status: 'ready', call }),
+      (failure: unknown) => {
+        if (failure instanceof UnauthorizedError || controller.signal.aborted) {
+          return
+        }
+        setState(failure instanceof ApiError && failure.status === 404 ? { status: 'not-found' } : { status: 'error' })
+      },
+    )
+    return () => controller.abort()
+  }, [api, id, attempt])
+
+  return (
+    <section className="space-y-6">
+      <Link to="/" className="text-sm text-slate-600 underline">
+        ← All calls
+      </Link>
+
+      {state.status === 'loading' && (
+        <p role="status" className="text-slate-600">
+          Loading call…
+        </p>
+      )}
+
+      {state.status === 'not-found' && (
+        <p className="rounded border border-slate-200 bg-white p-6 text-slate-700">This call was not found.</p>
+      )}
+
+      {state.status === 'error' && (
+        <div role="alert" className="space-y-3 rounded border border-red-200 bg-red-50 p-4">
+          <p className="text-red-800">This call could not be loaded.</p>
+          <button
+            type="button"
+            onClick={() => {
+              setState({ status: 'loading' })
+              setAttempt((n) => n + 1)
+            }}
+            className="rounded border border-slate-300 bg-white px-3 py-1"
+          >
+            Try again
+          </button>
+        </div>
+      )}
+
+      {state.status === 'ready' && <CallDetail call={state.call} timeZone={timeZone} />}
+    </section>
+  )
+}
+
+function CallDetail({ call, timeZone }: { call: ConversationDetail; timeZone: string | null }) {
+  const level = safetyLevel(call)
+
+  return (
+    <>
+      <header className="space-y-2">
+        <h2 className="text-xl font-semibold">Call on {formatLocalDateTime(call.startedAtUtc, timeZone)}</h2>
+        <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-slate-700">
+          <Field label="Caller" value={call.callerNumber ?? 'Unknown'} />
+          <Field label="Duration" value={formatDuration(call.durationSeconds)} />
+          <Field label="Outcome" value={outcomeLabel(call.outcome)} />
+        </dl>
+        <SafetyBadge level={level} />
+      </header>
+
+      {level === 'escalated' && (
+        <p className="rounded border border-red-300 bg-red-50 p-3 text-red-900">
+          This call was escalated for safety
+          {call.summary?.escalatedRuleId ? ` (${words(call.summary.escalatedRuleId)})` : ''}. The caller was given the safety
+          instructions and the call ended. Follow up with the caller.
+        </p>
+      )}
+      {level === 'review' && (
+        <p className="rounded border border-amber-300 bg-amber-50 p-3 text-amber-950">
+          Flagged for safety review: a possible danger was mentioned in the call but not escalated during it. Please review
+          the transcript and follow up.
+        </p>
+      )}
+
+      {call.summary && <Summary summary={call.summary} />}
+      {call.appointment && <Appointment appointment={call.appointment} />}
+      {call.lead && <Lead lead={call.lead} />}
+      <Transcript turns={call.transcript} truncated={call.transcriptTruncated} />
+    </>
+  )
+}
+
+function Summary({ summary }: { summary: ServiceSummary }) {
+  return (
+    <section aria-labelledby="summary-heading" className="rounded border border-slate-200 bg-white p-4">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <h3 id="summary-heading" className="font-semibold">
+          Intake summary
+        </h3>
+        <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">Customer-reported</span>
+      </div>
+      <p className="mb-3 text-sm text-slate-600">What the caller said. Not a diagnosis.</p>
+      <p className="mb-3">{summary.technicianSummary}</p>
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+        <Field label="Trade" value={tradeLabel(summary.trade)} />
+        <Field label="Problem" value={summary.categoryLabel ?? '—'} />
+        <Field label="Urgency" value={urgencyLabel(summary.urgency)} />
+        {summary.answers.map((answer) => (
+          <Field
+            key={answer.questionId}
+            label={capitalise(answer.label)}
+            value={`${answer.value ?? 'Not sure'}${answer.uncertain && answer.value ? ' (not sure)' : ''}`}
+          />
+        ))}
+      </dl>
+      {summary.unansweredOptional.length > 0 && (
+        <p className="mt-3 text-sm text-slate-600">Not answered: {summary.unansweredOptional.map(words).join(', ')}</p>
+      )}
+    </section>
+  )
+}
+
+function Appointment({ appointment }: { appointment: LinkedAppointment }) {
+  return (
+    <section aria-labelledby="appointment-heading" className="rounded border border-slate-200 bg-white p-4">
+      <h3 id="appointment-heading" className="mb-2 font-semibold">
+        Appointment booked
+      </h3>
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+        <Field label="When" value={appointment.spoken} />
+        <Field label="Status" value={capitalise(appointment.status)} />
+        <Field label="Name" value={appointment.customerName} />
+        <Field label="Phone" value={appointment.customerPhone} />
+        <Field label="Address" value={appointment.serviceAddress} />
+      </dl>
+    </section>
+  )
+}
+
+function Lead({ lead }: { lead: LinkedLead }) {
+  return (
+    <section aria-labelledby="lead-heading" className="rounded border border-slate-200 bg-white p-4">
+      <h3 id="lead-heading" className="mb-2 font-semibold">
+        Callback requested
+      </h3>
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+        <Field label="Name" value={lead.name ?? 'Not given'} />
+        <Field label="Phone" value={lead.phone ?? 'Not given'} />
+        <Field label="Urgency" value={urgencyLabel(lead.urgency)} />
+        <Field label="Address" value={lead.serviceAddress ?? 'Not given'} />
+        {lead.description && <Field label="Notes" value={lead.description} />}
+      </dl>
+    </section>
+  )
+}
+
+function Transcript({ turns, truncated }: { turns: TranscriptTurn[]; truncated: boolean }) {
+  return (
+    <section aria-labelledby="transcript-heading" className="rounded border border-slate-200 bg-white p-4">
+      <h3 id="transcript-heading" className="mb-2 font-semibold">
+        Transcript
+      </h3>
+      {truncated && (
+        <p className="mb-3 text-sm text-slate-600">This call was very long: only its most recent part was stored.</p>
+      )}
+      {turns.length === 0 ? (
+        <p className="text-sm text-slate-600">No transcript was stored for this call.</p>
+      ) : (
+        <ol className="space-y-2">
+          {turns.map((turn, index) => (
+            <li key={index} className={turn.speaker === 'caller' ? 'pl-0' : 'pl-6'}>
+              <span className="mr-2 text-xs text-slate-500">{formatOffset(turn.offsetSeconds)}</span>
+              <span className="mr-1 font-medium">{turn.speaker === 'caller' ? 'Caller' : 'Assistant'}:</span>
+              <span className="whitespace-pre-wrap">{turn.text}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  )
+}
+
+function Field({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex gap-1">
+      <dt className="text-slate-500">{label}:</dt>
+      <dd>{value}</dd>
+    </div>
+  )
+}
+
+function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}

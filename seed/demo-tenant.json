@@ -1,0 +1,46 @@
+{
+  "tenantId": "demo-main-street",
+  "profile": {
+    "businessName": "Main Street Home Services",
+    "timeZone": "America/Chicago",
+    "hours": [
+      { "day": "Monday", "opens": "08:00:00", "closes": "17:00:00" },
+      { "day": "Tuesday", "opens": "08:00:00", "closes": "17:00:00" },
+      { "day": "Wednesday", "opens": "08:00:00", "closes": "17:00:00" },
+      { "day": "Thursday", "opens": "08:00:00", "closes": "17:00:00" },
+      { "day": "Friday", "opens": "08:00:00", "closes": "17:00:00" },
+      { "day": "Saturday", "opens": "09:00:00", "closes": "13:00:00" }
+    ],
+    "serviceAreaDescription": "Springfield and nearby towns",
+    "servicedPostalCodes": ["62701", "62702", "62703", "62704"],
+    "greeting": "Thanks for calling Main Street Home Services. I'm an AI assistant. How can I help?",
+    "approvedGuidance": "",
+    "additionalInstructions": "Keep answers short and friendly.",
+    "enabledTrades": ["plumbing", "hvac", "electrical"]
+  },
+  "phoneNumbers": [
+    {
+      "e164": "+15555550100",
+      "provider": "vapi",
+      "providerNumberId": "demo-replace-with-vapi-phone-number-id"
+    }
+  ],
+  "memberUserSubs": ["demo-owner"],
+  "tradeConfigurations": [
+    {
+      "trade": "plumbing",
+      "extraBookingQuestions": [
+        {
+          "id": "extra_access_notes",
+          "text": "Is there a gate code or anything our technician should know to get in?",
+          "type": "text",
+          "required": true
+        }
+      ]
+    },
+    {
+      "trade": "hvac",
+      "bookingPolicyOverrides": { "unusual_noise_odor": "capture_lead" }
+    }
+  ]
+}

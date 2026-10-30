@@ -1,0 +1,83 @@
+using Amazon.DynamoDBv2;
+using DispatchAi.Application.Conversations;
+using DispatchAi.Application.Intake;
+using DispatchAi.Application.Leads;
+using DispatchAi.Application.Profiles;
+using DispatchAi.Application.Scheduling;
+using DispatchAi.Application.Telephony;
+using DispatchAi.Application.Tenancy;
+using DispatchAi.Application.Workflows;
+using DispatchAi.Domain.Profiles;
+using DispatchAi.Infrastructure.Conversations;
+using DispatchAi.Infrastructure.Intake;
+using DispatchAi.Infrastructure.Leads;
+using DispatchAi.Infrastructure.Persistence;
+using DispatchAi.Infrastructure.Profiles;
+using DispatchAi.Infrastructure.Safety;
+using DispatchAi.Infrastructure.Scheduling;
+using DispatchAi.Infrastructure.Seeding;
+using DispatchAi.Infrastructure.Telephony;
+using DispatchAi.Infrastructure.Tenancy;
+using DispatchAi.Infrastructure.Workflows;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+
+namespace DispatchAi.Infrastructure;
+
+public static class InfrastructureServiceCollectionExtensions
+{
+    /// <param name="requireReviewedSafetyRules">
+    /// True outside Development: startup then fails if any safety rule lacks review metadata (call-safety spec).
+    /// </param>
+    public static IServiceCollection AddDispatchAiInfrastructure(
+        this IServiceCollection services, IConfiguration configuration, bool requireReviewedSafetyRules)
+    {
+        services.AddOptions<DynamoDbOptions>().Bind(configuration.GetSection(DynamoDbOptions.SectionName));
+
+        // Created on first use, so startup makes no network calls (platform-operations spec, cold starts).
+        services.AddSingleton<IAmazonDynamoDB>(sp => DynamoDbClientFactory.Create(sp.GetRequiredService<IOptions<DynamoDbOptions>>().Value));
+
+        services.AddScoped<ITenantContext, TenantContext>();
+        services.AddScoped<TenantKeys>();
+        services.AddScoped<TenantScopedTable>();
+        services.AddSingleton<PlatformTable>();
+
+        services.AddSingleton(configuration.GetSection("BusinessProfile").Get<ProfileLimits>() ?? new ProfileLimits());
+        // Loaded and validated here, once per process: an invalid definition throws and stops startup
+        // (trade-intake spec). Files are copied next to the binaries, so the same path works locally and in Lambda.
+        var tradesDirectory = configuration["Workflows:TradesDirectory"] is { Length: > 0 } configured
+            ? configured
+            : Path.Combine(AppContext.BaseDirectory, "workflows", "trades");
+        var definitions = new TradeDefinitionRegistry(TradeDefinitionLoader.LoadDirectory(tradesDirectory));
+        services.AddSingleton(definitions);
+        services.AddSingleton<ITradeCatalog>(definitions);
+
+        var safetyRulesFile = configuration["Safety:RulesFile"] is { Length: > 0 } rulesFile
+            ? rulesFile
+            : Path.Combine(AppContext.BaseDirectory, "workflows", "safety-rules.v1.json");
+        services.AddSingleton(SafetyRulesLoader.Load(
+            safetyRulesFile, SafetyRulesLoader.SafetyQuestions(definitions.All), requireReviewedSafetyRules));
+        services.AddScoped<IBusinessProfileStore, DynamoBusinessProfileStore>();
+        services.AddScoped<BusinessProfileService>();
+        services.AddScoped<IPhoneNumberStore, DynamoPhoneNumberStore>();
+        services.AddScoped<PhoneNumberService>();
+        services.AddScoped<IMembershipStore, DynamoMembershipStore>();
+        services.AddScoped<ITradeConfigurationStore, DynamoTradeConfigurationStore>();
+        services.AddScoped<TradeConfigurationService>();
+        services.AddScoped<IScheduleStore, DynamoScheduleStore>();
+        services.AddScoped<AppointmentBookingService>();
+        services.AddScoped<ILeadStore, DynamoLeadStore>();
+        services.AddScoped<LeadCaptureService>();
+        services.AddScoped<IIntakeSessionStore, DynamoIntakeSessionStore>();
+        services.AddScoped<IntakeSessionService>();
+        services.AddScoped<IConversationStore, DynamoConversationStore>();
+        services.AddScoped<ConversationIngestionService>();
+        services.AddScoped<ConversationQueries>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<TenantSeeder>();
+
+        return services;
+    }
+}

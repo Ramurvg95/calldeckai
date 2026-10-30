@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DispatchAi.Api\DispatchAi.Api.csproj" />
+    <ProjectReference Include="..\..\src\DispatchAi.Infrastructure\DispatchAi.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

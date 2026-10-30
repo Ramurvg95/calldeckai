@@ -1,0 +1,163 @@
+{
+  "$schema": "../schema/trade-definition.schema.json",
+  "trade": "plumbing",
+  "version": 1,
+  "categories": [
+    {
+      "id": "active_leak",
+      "label": "Active water leak",
+      "classifierHints": ["leak", "leaking", "water coming", "water everywhere", "flood", "flooding", "puddle", "ceiling dripping"],
+      "questions": [
+        { "id": "leak_location", "text": "Where is the water coming from?", "type": "choice",
+          "options": ["ceiling", "under_sink", "water_heater", "toilet", "wall_or_floor", "outside", "other"], "required": true },
+        { "id": "water_flowing_now", "text": "Is water actively flowing or spreading right now?", "type": "boolean",
+          "required": true, "safetyRelevant": true },
+        { "id": "near_electrical", "text": "Is the water near any outlets, appliances, or the electrical panel?", "type": "boolean",
+          "required": true, "safetyRelevant": true,
+          "when": { "q": "water_flowing_now", "eq": true } },
+        { "id": "started_when", "text": "When did you first notice it?", "type": "text", "required": true }
+      ],
+      "urgency": [
+        { "when": { "q": "water_flowing_now", "eq": true }, "level": "urgent" },
+        { "default": "soon" }
+      ],
+      "bookingPolicy": "offer_booking",
+      "leadRequires": ["name", "phone", "leak_location"],
+      "summaryFields": ["leak_location", "water_flowing_now", "near_electrical", "started_when"]
+    },
+    {
+      "id": "clogged_drain",
+      "label": "Clogged drain",
+      "classifierHints": ["clog", "clogged", "blocked drain", "drain", "won't drain", "slow drain", "backed up"],
+      "questions": [
+        { "id": "drain_location", "text": "Which drain is affected?", "type": "choice",
+          "options": ["kitchen_sink", "bathroom_sink", "shower_or_tub", "toilet", "floor_drain", "several_drains", "other"], "required": true },
+        { "id": "water_backing_up", "text": "Is water backing up or overflowing?", "type": "boolean", "required": true },
+        { "id": "multiple_fixtures_affected", "text": "Are other drains in the home slow or blocked too?", "type": "boolean", "required": true },
+        { "id": "started_when", "text": "When did you first notice it?", "type": "text", "required": true }
+      ],
+      "urgency": [
+        { "when": { "all": [ { "q": "water_backing_up", "eq": true }, { "q": "multiple_fixtures_affected", "eq": true } ] }, "level": "urgent" },
+        { "when": { "q": "water_backing_up", "eq": true }, "level": "soon" },
+        { "default": "routine" }
+      ],
+      "bookingPolicy": "offer_booking",
+      "leadRequires": ["name", "phone", "drain_location"],
+      "summaryFields": ["drain_location", "water_backing_up", "multiple_fixtures_affected", "started_when"]
+    },
+    {
+      "id": "low_water_pressure",
+      "label": "Low or no water pressure",
+      "classifierHints": ["low pressure", "no water", "water pressure", "weak flow", "trickle"],
+      "questions": [
+        { "id": "no_water_at_all", "text": "Is there no water at all, or just low pressure?", "type": "choice",
+          "options": ["no_water", "low_pressure"], "required": true },
+        { "id": "pressure_scope", "text": "Is it one fixture or the whole home?", "type": "choice",
+          "options": ["one_fixture", "several_fixtures", "whole_home"], "required": true },
+        { "id": "hot_or_cold", "text": "Is it the hot water, the cold water, or both?", "type": "choice",
+          "options": ["hot_only", "cold_only", "both"], "required": true },
+        { "id": "started_when", "text": "When did it start?", "type": "text", "required": true }
+      ],
+      "urgency": [
+        { "when": { "all": [ { "q": "no_water_at_all", "eq": "no_water" }, { "q": "pressure_scope", "eq": "whole_home" } ] }, "level": "urgent" },
+        { "when": { "q": "pressure_scope", "eq": "whole_home" }, "level": "soon" },
+        { "default": "routine" }
+      ],
+      "bookingPolicy": "offer_booking",
+      "leadRequires": ["name", "phone", "pressure_scope"],
+      "summaryFields": ["no_water_at_all", "pressure_scope", "hot_or_cold", "started_when"]
+    },
+    {
+      "id": "water_heater",
+      "label": "Water heater",
+      "classifierHints": ["water heater", "hot water", "no hot water", "boiler", "tank"],
+      "questions": [
+        { "id": "heater_fuel", "text": "Is your water heater gas or electric?", "type": "choice",
+          "options": ["gas", "electric", "not_sure"], "required": true },
+        { "id": "gas_odor", "text": "Do you smell gas or a rotten-egg smell near it?", "type": "boolean",
+          "required": true, "safetyRelevant": true,
+          "when": { "q": "heater_fuel", "in": ["gas", "not_sure"] } },
+        { "id": "heater_symptom", "text": "What is it doing?", "type": "choice",
+          "options": ["no_hot_water", "not_enough_hot_water", "leaking", "unusual_noise", "other"], "required": true },
+        { "id": "water_flowing_now", "text": "Is water actively flowing or spreading right now?", "type": "boolean",
+          "required": true, "safetyRelevant": true,
+          "when": { "q": "heater_symptom", "eq": "leaking" } },
+        { "id": "near_electrical", "text": "Is the water near any outlets, appliances, or the electrical panel?", "type": "boolean",
+          "required": true, "safetyRelevant": true,
+          "when": { "q": "water_flowing_now", "eq": true } },
+        { "id": "heater_age", "text": "Roughly how old is the water heater?", "type": "text", "required": false }
+      ],
+      "urgency": [
+        { "when": { "q": "water_flowing_now", "eq": true }, "level": "urgent" },
+        { "when": { "q": "heater_symptom", "in": ["leaking", "no_hot_water"] }, "level": "soon" },
+        { "default": "routine" }
+      ],
+      "bookingPolicy": "offer_booking",
+      "leadRequires": ["name", "phone", "heater_symptom"],
+      "summaryFields": ["heater_fuel", "gas_odor", "heater_symptom", "water_flowing_now", "near_electrical", "heater_age"]
+    },
+    {
+      "id": "fixture",
+      "label": "Fixture (toilet, sink or faucet)",
+      "classifierHints": ["toilet", "faucet", "tap", "sink", "running toilet", "dripping faucet", "shower head"],
+      "questions": [
+        { "id": "fixture_type", "text": "Which fixture is it?", "type": "choice",
+          "options": ["toilet", "sink", "faucet", "shower_or_tub", "other"], "required": true },
+        { "id": "symptom", "text": "What is it doing?", "type": "choice",
+          "options": ["dripping_faucet", "running_toilet", "not_flushing", "leaking_at_base", "other"], "required": true },
+        { "id": "started_when", "text": "When did you first notice it?", "type": "text", "required": false }
+      ],
+      "urgency": [
+        { "when": { "q": "symptom", "eq": "leaking_at_base" }, "level": "soon" },
+        { "default": "routine" }
+      ],
+      "bookingPolicy": "offer_booking",
+      "leadRequires": ["name", "phone", "fixture_type"],
+      "summaryFields": ["fixture_type", "symptom", "started_when"]
+    },
+    {
+      "id": "pipe_damage",
+      "label": "Pipe damage",
+      "classifierHints": ["pipe", "burst", "cracked pipe", "frozen pipe", "broken pipe", "corroded"],
+      "questions": [
+        { "id": "pipe_location", "text": "Where is the damaged pipe?", "type": "choice",
+          "options": ["inside_wall", "under_floor", "basement", "outside", "exposed_pipe", "other"], "required": true },
+        { "id": "damage_type", "text": "What does the damage look like?", "type": "choice",
+          "options": ["burst", "cracked", "frozen", "corroded", "other"], "required": true },
+        { "id": "water_flowing_now", "text": "Is water actively flowing or spreading right now?", "type": "boolean",
+          "required": true, "safetyRelevant": true },
+        { "id": "near_electrical", "text": "Is the water near any outlets, appliances, or the electrical panel?", "type": "boolean",
+          "required": true, "safetyRelevant": true,
+          "when": { "q": "water_flowing_now", "eq": true } },
+        { "id": "started_when", "text": "When did you first notice it?", "type": "text", "required": true }
+      ],
+      "urgency": [
+        { "when": { "any": [ { "q": "water_flowing_now", "eq": true }, { "q": "damage_type", "in": ["burst", "frozen"] } ] }, "level": "urgent" },
+        { "default": "soon" }
+      ],
+      "bookingPolicy": "offer_booking",
+      "leadRequires": ["name", "phone", "pipe_location"],
+      "summaryFields": ["pipe_location", "damage_type", "water_flowing_now", "near_electrical", "started_when"]
+    },
+    {
+      "id": "sewer",
+      "label": "Sewer",
+      "classifierHints": ["sewer", "sewage", "septic", "sewer smell", "sewage backup", "main line"],
+      "questions": [
+        { "id": "sewage_backup", "text": "Is sewage backing up into the home?", "type": "boolean", "required": true },
+        { "id": "backup_location", "text": "Where is it coming up?", "type": "choice",
+          "options": ["basement", "toilet", "floor_drain", "shower_or_tub", "several_places", "other"], "required": true,
+          "when": { "q": "sewage_backup", "eq": true } },
+        { "id": "sewage_smell", "text": "Is there a sewage smell in or around the home?", "type": "boolean", "required": true },
+        { "id": "started_when", "text": "When did it start?", "type": "text", "required": true }
+      ],
+      "urgency": [
+        { "when": { "q": "sewage_backup", "eq": true }, "level": "urgent" },
+        { "default": "soon" }
+      ],
+      "bookingPolicy": "offer_booking",
+      "leadRequires": ["name", "phone", "sewage_backup"],
+      "summaryFields": ["sewage_backup", "backup_location", "sewage_smell", "started_when"]
+    }
+  ]
+}

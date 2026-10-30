@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- Test-only workflow definitions (for example test-trade), copied next to the test binaries. -->
+    <None Include="Fixtures\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DispatchAi.Api\DispatchAi.Api.csproj" />
+    <ProjectReference Include="..\..\src\DispatchAi.Domain\DispatchAi.Domain.csproj" />
+    <ProjectReference Include="..\..\src\DispatchAi.Application\DispatchAi.Application.csproj" />
+    <ProjectReference Include="..\..\src\DispatchAi.Infrastructure\DispatchAi.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

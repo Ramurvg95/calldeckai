@@ -1,0 +1,150 @@
+using DispatchAi.Domain.Profiles;
+using DispatchAi.Domain.Telephony;
+using DispatchAi.Domain.Validation;
+
+namespace DispatchAi.UnitTests.Profiles;
+
+public sealed class BusinessProfileValidatorTests
+{
+    private static readonly IReadOnlySet<string> KnownTrades = new HashSet<string> { "plumbing", "hvac", "electrical" };
+    private static readonly ProfileLimits Limits = new();
+
+    public static BusinessProfile ValidProfile() => new(
+        BusinessName: "Main Street Plumbing",
+        TimeZone: "America/Chicago",
+        Hours:
+        [
+            new(DayOfWeek.Monday, new(8, 0), new(12, 0)),
+            new(DayOfWeek.Monday, new(13, 0), new(17, 0)),
+            new(DayOfWeek.Saturday, new(9, 0), new(13, 0)),
+        ],
+        ServiceAreaDescription: "Springfield and surrounding towns",
+        ServicedPostalCodes: ["62701", "62702"],
+        Greeting: "Thanks for calling Main Street Plumbing.",
+        ApprovedGuidance: "",
+        AdditionalInstructions: "Please be brief.",
+        EnabledTrades: ["plumbing"]);
+
+    private static IReadOnlyList<ValidationError> Validate(BusinessProfile profile) =>
+        BusinessProfileValidator.Validate(profile, KnownTrades, Limits);
+
+    [Fact]
+    public void Valid_profile_has_no_errors() => Assert.Empty(Validate(ValidProfile()));
+
+    // --- spec scenarios ---
+
+    [Fact]
+    public void Invalid_time_zone_names_the_time_zone_field()
+    {
+        var error = Assert.Single(Validate(ValidProfile() with { TimeZone = "Mars/Olympus" }));
+
+        Assert.Equal("timeZone", error.Field);
+    }
+
+    [Fact]
+    public void Hours_with_end_before_start_are_rejected()
+    {
+        var error = Assert.Single(Validate(ValidProfile() with
+        {
+            Hours = [new(DayOfWeek.Tuesday, new(17, 0), new(8, 0))],
+        }));
+
+        Assert.Equal("hours[0]", error.Field);
+    }
+
+    [Fact]
+    public void Over_long_additional_instructions_are_rejected()
+    {
+        var error = Assert.Single(Validate(ValidProfile() with { AdditionalInstructions = new string('x', 1001) }));
+
+        Assert.Equal("additionalInstructions", error.Field);
+    }
+
+    [Fact]
+    public void Additional_instructions_at_the_limit_are_accepted() =>
+        Assert.Empty(Validate(ValidProfile() with { AdditionalInstructions = new string('x', 1000) }));
+
+    [Fact]
+    public void Additional_instructions_limit_is_configurable() =>
+        Assert.Single(BusinessProfileValidator.Validate(
+            ValidProfile() with { AdditionalInstructions = new string('x', 101) },
+            KnownTrades,
+            Limits with { AdditionalInstructionsMaxLength = 100 }));
+
+    [Fact]
+    public void Profile_with_no_trade_is_rejected()
+    {
+        var error = Assert.Single(Validate(ValidProfile() with { EnabledTrades = [] }));
+
+        Assert.Equal("enabledTrades", error.Field);
+    }
+
+    [Fact]
+    public void Unknown_trade_is_rejected_because_it_has_no_definition()
+    {
+        var error = Assert.Single(Validate(ValidProfile() with { EnabledTrades = ["plumbing", "roofing"] }));
+
+        Assert.Equal("enabledTrades", error.Field);
+        Assert.Contains("roofing", error.Message);
+        Assert.Contains("no platform workflow definition", error.Message);
+    }
+
+    // --- further rules ---
+
+    [Theory]
+    [InlineData("UTC")]
+    [InlineData("America/New_York")]
+    [InlineData("Europe/London")]
+    public void Iana_time_zones_are_accepted(string timeZone) =>
+        Assert.Empty(Validate(ValidProfile() with { TimeZone = timeZone }));
+
+    [Theory]
+    [InlineData("Central Standard Time")] // a Windows id, not IANA
+    [InlineData("")]
+    public void Non_iana_time_zones_are_rejected(string timeZone) =>
+        Assert.Equal("timeZone", Assert.Single(Validate(ValidProfile() with { TimeZone = timeZone })).Field);
+
+    [Fact]
+    public void Equal_open_and_close_is_rejected() =>
+        Assert.Single(Validate(ValidProfile() with { Hours = [new(DayOfWeek.Friday, new(9, 0), new(9, 0))] }));
+
+    [Fact]
+    public void Overlapping_intervals_on_a_day_are_rejected() =>
+        Assert.Equal("hours", Assert.Single(Validate(ValidProfile() with
+        {
+            Hours = [new(DayOfWeek.Friday, new(8, 0), new(12, 0)), new(DayOfWeek.Friday, new(11, 0), new(15, 0))],
+        })).Field);
+
+    [Fact]
+    public void Closed_every_day_is_allowed() => Assert.Empty(Validate(ValidProfile() with { Hours = [] }));
+
+    [Fact]
+    public void Duplicate_trade_is_rejected() =>
+        Assert.Single(Validate(ValidProfile() with { EnabledTrades = ["plumbing", "plumbing"] }));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("12345678901")]
+    [InlineData("62701;DROP")]
+    public void Invalid_postal_codes_are_rejected(string code) =>
+        Assert.Equal("servicedPostalCodes", Assert.Single(Validate(ValidProfile() with { ServicedPostalCodes = [code] })).Field);
+
+    [Fact]
+    public void Missing_name_and_greeting_are_both_reported() =>
+        Assert.Equal(2, Validate(ValidProfile() with { BusinessName = " ", Greeting = "" }).Count);
+
+    // --- phone number assignment ---
+
+    [Fact]
+    public void Valid_phone_assignment_has_no_errors() =>
+        Assert.Empty(new PhoneNumberAssignment("+15555550100", "vapi", "pn_123").Validate());
+
+    [Theory]
+    [InlineData("5555550100", "vapi", "pn_1", "e164")]
+    [InlineData("+05555550100", "vapi", "pn_1", "e164")]
+    [InlineData("+15555550100", "Vapi", "pn_1", "provider")]
+    [InlineData("+15555550100", "vapi", "pn#1", "providerNumberId")]
+    [InlineData("+15555550100", "vapi", "", "providerNumberId")]
+    public void Invalid_phone_assignments_name_the_field(string e164, string provider, string id, string field) =>
+        Assert.Equal(field, Assert.Single(new PhoneNumberAssignment(e164, provider, id).Validate()).Field);
+}

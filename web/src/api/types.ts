@@ -1,0 +1,99 @@
+// Shapes returned by the dashboard API (docs/api.md). Enum values are lowercase snake_case strings.
+
+export type Urgency = 'urgent' | 'soon' | 'routine'
+
+export type Outcome = 'safety_escalated' | 'booked' | 'lead_captured' | 'info_only' | 'abandoned'
+
+/** `life_safety`: escalated during the call. `safety_review`: an indicator was found in the transcript afterwards. */
+export type SafetyFlag = 'life_safety' | 'safety_review' | (string & {})
+
+export interface Me {
+  userId: string
+  tenantId: string
+  /** Null if the business has no profile yet. */
+  businessName: string | null
+  /** IANA time zone of the business, for showing times in its local time. Null without a profile. */
+  timeZone: string | null
+}
+
+export interface ConversationListItem {
+  id: string
+  startedAtUtc: string
+  /** Masked to the last four digits, for example "***0123". */
+  callerNumber: string
+  durationSeconds: number | null
+  trade: string | null
+  urgency: Urgency | null
+  /** Null until the call's end-of-call report has been stored. */
+  outcome: Outcome | null
+  safetyFlags: SafetyFlag[]
+}
+
+export interface ConversationListPage {
+  items: ConversationListItem[]
+  /** Opaque; pass it back as `cursor` for the next page. Null on the last page. */
+  nextCursor: string | null
+}
+
+export interface TranscriptTurn {
+  speaker: 'caller' | 'assistant'
+  text: string
+  offsetSeconds: number
+}
+
+export interface ReportedAnswer {
+  questionId: string
+  label: string
+  value: string | null
+  uncertain: boolean
+}
+
+/** What the caller reported. Never a diagnosis. */
+export interface ServiceSummary {
+  trade: string | null
+  categoryId: string | null
+  categoryLabel: string | null
+  urgency: Urgency | null
+  safetyFlags: SafetyFlag[]
+  escalatedRuleId: string | null
+  answers: ReportedAnswer[]
+  unansweredOptional: string[]
+  technicianSummary: string
+}
+
+export interface LinkedAppointment {
+  id: string
+  startLocal: string
+  endLocal: string
+  spoken: string
+  status: 'confirmed'
+  customerName: string
+  customerPhone: string
+  serviceAddress: string
+}
+
+export interface LinkedLead {
+  id: string
+  name: string | null
+  phone: string | null
+  urgency: Urgency | null
+  serviceAddress: string | null
+  description: string | null
+  safetyFlags: SafetyFlag[]
+}
+
+export interface ConversationDetail {
+  id: string
+  startedAtUtc: string
+  endedAtUtc: string | null
+  durationSeconds: number | null
+  endedReason: string | null
+  callerNumber: string | null
+  outcome: Outcome | null
+  safetyFlags: SafetyFlag[]
+  transcriptTruncated: boolean
+  transcript: TranscriptTurn[]
+  summary: ServiceSummary | null
+  appointment: LinkedAppointment | null
+  lead: LinkedLead | null
+}

@@ -1,0 +1,142 @@
+# API
+
+The backend serves three kinds of traffic:
+
+| Path | Who calls it | Authentication |
+|---|---|---|
+| `/api/*` | The business dashboard | JWT bearer token + tenant membership |
+| `/webhooks/vapi` | Vapi, during calls | Shared secret header (ADR 0005) |
+| `/health` | Load balancers, monitoring | None |
+
+In **Development**, the full machine-readable description is served at `GET /openapi/v1.json` (OpenAPI 3). It is not
+served in any other environment.
+
+## Dashboard API
+
+### Authentication and tenant
+
+Every `/api/*` request needs `Authorization: Bearer <JWT>` (design D12). The token's `sub` claim is the user; the
+business (tenant) the request acts for comes **only** from that user's active memberships:
+
+| Situation | Result |
+|---|---|
+| No token, or an invalid, expired or wrongly addressed token | `401` |
+| Valid token, but the user is not a member of any business | `403` |
+| Member of exactly one business | That business |
+| Member of several | Send `X-Tenant-Id: <tenant id>`; it must be one of theirs, otherwise `403` |
+
+A tenant id anywhere else in the request (query string, body) is ignored. Locally, tokens come from
+`dotnet user-jwts` (see [local-development.md](local-development.md)). In Stage 2 they come from Cognito.
+
+Errors are [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457) (`application/problem+json`). Enum
+values are lowercase snake_case strings, for example `"urgent"`, `"safety_escalated"`.
+
+### `GET /api/me`
+
+The signed-in user and the business the request acts for. `timeZone` (IANA) is the business's time zone: show
+times in it. `businessName` and `timeZone` are `null` if the business has no profile yet.
+
+```json
+{ "userId": "demo-owner", "tenantId": "demo-main-street", "businessName": "Main Street Home Services", "timeZone": "America/Chicago" }
+```
+
+### `GET /api/conversations`
+
+The business's calls, newest first.
+
+| Query parameter | Default | Meaning |
+|---|---|---|
+| `limit` | 25 | Page size, 1–100. Anything else is `400`. |
+| `cursor` | none | The `nextCursor` of the previous page. Omit it for the first page. |
+
+```json
+{
+  "items": [
+    {
+      "id": "6f0c…",
+      "startedAtUtc": "2026-11-30T15:00:00+00:00",
+      "callerNumber": "***0123",
+      "durationSeconds": 184,
+      "trade": "plumbing",
+      "urgency": "urgent",
+      "outcome": "booked",
+      "safetyFlags": []
+    }
+  ],
+  "nextCursor": "eyJHU0kx…"
+}
+```
+
+- `callerNumber` is masked to its last 4 digits in the list; the full number is in the detail.
+- `nextCursor` is `null` on the last page. Treat it as opaque: it is only valid for the same business's list, and a
+  cursor from anywhere else is rejected with `400`.
+- `outcome` is one of `safety_escalated`, `booked`, `lead_captured`, `info_only`, `abandoned`, or `null` while the
+  call's end-of-call report has not arrived. It is derived from what the backend recorded, never from a model summary.
+- `safetyFlags` may contain `life_safety` (escalated during the call) and `safety_review` (a danger indicator was found
+  in the transcript after the call, but the call was not escalated).
+
+### `GET /api/conversations/{id}`
+
+One call in full. `404` if the business has no such call, including when another business has it.
+
+```json
+{
+  "id": "6f0c…",
+  "startedAtUtc": "2026-11-30T15:00:00+00:00",
+  "endedAtUtc": "2026-11-30T15:03:04+00:00",
+  "durationSeconds": 184,
+  "endedReason": "customer-ended-call",
+  "callerNumber": "+15555550123",
+  "outcome": "booked",
+  "safetyFlags": [],
+  "transcriptTruncated": false,
+  "transcript": [
+    { "speaker": "assistant", "text": "Thanks for calling…", "offsetSeconds": 0.4 },
+    { "speaker": "caller", "text": "Water is coming through the ceiling.", "offsetSeconds": 3.1 }
+  ],
+  "summary": {
+    "trade": "plumbing",
+    "categoryId": "active_leak",
+    "categoryLabel": "Active water leak",
+    "urgency": "urgent",
+    "safetyFlags": [],
+    "escalatedRuleId": null,
+    "answers": [ { "questionId": "leak_location", "label": "leak location", "value": "ceiling", "uncertain": false } ],
+    "unansweredOptional": [],
+    "technicianSummary": "Customer reports active water leak (plumbing); leak location: ceiling. …"
+  },
+  "appointment": {
+    "id": "appt-p",
+    "startLocal": "2026-11-30T14:00:00-06:00",
+    "endLocal": "2026-11-30T16:00:00-06:00",
+    "spoken": "Monday, November 30 at 2 PM",
+    "status": "confirmed",
+    "customerName": "Pat Caller",
+    "customerPhone": "+15555550123",
+    "serviceAddress": "1 Main St, Springfield 62701"
+  },
+  "lead": null
+}
+```
+
+- `summary` is **customer-reported**: what the caller said, never a diagnosis. Show it labelled that way.
+- `transcriptTruncated: true` means the call was too long to store whole; the oldest turns were dropped.
+- `appointment` times are in the business's time zone; `lead` is the callback request if one was taken.
+
+## Vapi webhook
+
+`POST /webhooks/vapi` receives every Vapi server message for every tenant (ADR 0002). It is not for other clients.
+
+| Check (in order) | Failure |
+|---|---|
+| Rate limit (default 300 requests/minute) | `429` |
+| `X-Vapi-Secret` matches `Vapi:WebhookSecret` or `Vapi:PreviousWebhookSecret` (constant-time) | `401`, before the body is read |
+| Body at most 1 MB | `413` |
+| Body is a JSON object | `400` |
+
+Routing by message type (`assistant-request`, `tool-calls`, `end-of-call-report`) is added in tasks 6.5–6.6; any other
+message type is acknowledged with `200 {}`.
+
+## Health
+
+`GET /health` returns `200 Healthy` once the app has started and its workflow definitions are loaded. It is anonymous.

@@ -1,0 +1,110 @@
+{
+  "$schema": "schema/safety-rules.schema.json",
+  "version": 1,
+  "scripts": {
+    "gas_leave_now": "If you smell gas, leave the building now with everyone inside. Do not use light switches, phones, or anything electrical while you are inside. Once you are outside and away from the building, call 911 or your gas utility's emergency line.",
+    "co_get_outside": "Get everyone, including pets, out into fresh air now, and call 911 from outside. Do not go back inside until emergency responders tell you that you can.",
+    "fire_get_out": "Get everyone out of the building now and call 911 from outside. Do not go back in.",
+    "shock_call_911": "If someone has been shocked or hurt, call 911 now. Stay clear of the person if they may still be in contact with the electrical source.",
+    "live_wiring_stay_away": "Stay away from the exposed wiring and keep everyone else away from it. If there are sparks, smoke, or anyone is hurt, call 911 now.",
+    "arcing_stay_away": "Stay away from it and keep everyone else away. If there is smoke, heat, or flames, leave the building and call 911 from outside.",
+    "water_electrical_stay_away": "Stay out of the water near the electrical equipment and keep everyone else away from it. If anyone is in danger, call 911 now."
+  },
+  "rules": [
+    {
+      "id": "gas_odor",
+      "level": "life_safety",
+      "triggers": {
+        "phrases": ["smell gas", "smells like gas", "smelling gas", "gas smell", "gas odor", "gas odour", "smell of gas",
+                    "rotten egg", "rotten eggs", "gas leak", "leaking gas", "hissing"],
+        "answers": { "any": [
+          { "q": "gas_odor", "eq": true },
+          { "q": "gas_odor", "uncertain": true },
+          { "q": "odor_type", "eq": "rotten_egg" }
+        ] }
+      },
+      "scriptId": "gas_leave_now",
+      "review": { "reviewedBy": null, "reviewedOn": null }
+    },
+    {
+      "id": "carbon_monoxide",
+      "level": "life_safety",
+      "triggers": {
+        "phrases": ["carbon monoxide", "co alarm", "co detector", "co monitor"],
+        "cooccurringPhrases": [
+          [
+            ["headache", "headaches", "dizzy", "dizziness", "nausea", "nauseous", "light-headed", "lightheaded", "vomiting", "throwing up"],
+            ["furnace", "boiler", "water heater", "gas", "fireplace", "generator", "stove", "heater", "oil burner"]
+          ]
+        ],
+        "answers": { "any": [
+          { "q": "co_alarm", "eq": true },
+          { "q": "co_alarm", "uncertain": true }
+        ] }
+      },
+      "scriptId": "co_get_outside",
+      "review": { "reviewedBy": null, "reviewedOn": null }
+    },
+    {
+      "id": "fire_smoke",
+      "level": "life_safety",
+      "triggers": {
+        "phrases": ["fire", "on fire", "flames", "smoke", "smoking"]
+      },
+      "scriptId": "fire_get_out",
+      "review": { "reviewedBy": null, "reviewedOn": null }
+    },
+    {
+      "id": "electric_shock",
+      "level": "life_safety",
+      "triggers": {
+        "phrases": ["shocked", "electric shock", "got a shock", "got shocked", "electrocuted", "zapped"]
+      },
+      "scriptId": "shock_call_911",
+      "review": { "reviewedBy": null, "reviewedOn": null }
+    },
+    {
+      "id": "exposed_live_wiring",
+      "level": "life_safety",
+      "triggers": {
+        "phrases": ["exposed wire", "exposed wires", "exposed wiring", "live wire", "live wires", "bare wire", "bare wires",
+                    "hanging wire", "hanging wires", "wires hanging", "dangling wire", "dangling wires", "wires sticking out"],
+        "answers": { "any": [
+          { "q": "exposed_wiring", "eq": true },
+          { "q": "exposed_wiring", "uncertain": true }
+        ] }
+      },
+      "scriptId": "live_wiring_stay_away",
+      "review": { "reviewedBy": null, "reviewedOn": null }
+    },
+    {
+      "id": "electrical_arcing",
+      "level": "life_safety",
+      "triggers": {
+        "phrases": ["spark", "sparks", "sparking", "sparked", "arcing", "burning smell", "smells like burning", "smell of burning",
+                    "burnt smell", "smells burnt", "melting", "melted", "scorch marks", "scorched"],
+        "answers": { "any": [
+          { "q": "sparks_or_burning", "eq": true },
+          { "q": "sparks_or_burning", "uncertain": true },
+          { "q": "odor_type", "eq": "burning" }
+        ] }
+      },
+      "scriptId": "arcing_stay_away",
+      "review": { "reviewedBy": null, "reviewedOn": null }
+    },
+    {
+      "id": "water_electrical_contact",
+      "level": "life_safety",
+      "triggers": {
+        "phrases": ["water in the panel", "water in the electrical panel", "water on the panel", "water dripping on the panel",
+                    "water in the outlet", "water in the outlets", "water on the outlet", "water in the socket"],
+        "answers": { "all": [
+          { "any": [ { "q": "water_flowing_now", "eq": true }, { "q": "water_flowing_now", "uncertain": true } ] },
+          { "any": [ { "q": "near_electrical", "eq": true }, { "q": "near_electrical", "uncertain": true } ] }
+        ] }
+      },
+      "scriptId": "water_electrical_stay_away",
+      "review": { "reviewedBy": null, "reviewedOn": null }
+    }
+  ]
+}

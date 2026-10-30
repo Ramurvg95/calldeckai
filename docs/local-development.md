@@ -1,0 +1,330 @@
+# Local development
+
+Stage 1 of the hosting plan: everything runs on your machine. No AWS account, AWS credentials or AWS resources
+are needed to build, run or test the system.
+
+Commands are shown for **PowerShell** on Windows unless noted. Commands were last verified on 2026-10-28.
+
+## 1. Prerequisites
+
+| Tool | Version | Needed for | Check |
+|---|---|---|---|
+| .NET SDK | 10.0.203 or a later 10.0 SDK (pinned by `global.json`) | Everything | `dotnet --version` |
+| Java runtime | 17 or newer (21 LTS recommended) | DynamoDB Local, option A (from milestone M1) | `java -version` |
+| Node.js | 24.x | Dashboard (`web/`, from milestone M8) | `node --version` |
+| Git | any recent | Source control | `git --version` |
+
+Docker Desktop is **optional**. It is only an alternative way to run DynamoDB Local (option B).
+
+**Windows Smart App Control must be off on a development machine.** Smart App Control blocks executables and
+DLLs that Microsoft's reputation service doesn't recognise, and every fresh build produces new, unknown files.
+With it on, `dotnet run` and `dotnet test` fail intermittently with "An Application Control policy has blocked
+this file". Turn it off in **Settings → Privacy & security → Windows Security → App & browser control → Smart App
+Control**. Microsoft Defender antivirus keeps running. **Warning:** on the machine this was verified on
+(Windows 11 25H2, October 2026 updates), Windows states that once Smart App Control is turned off it cannot be
+turned back on without resetting the PC. Some 2026 articles say otherwise, so trust the dialog on your own
+machine. To check its state:
+
+```powershell
+(Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy').VerifiedAndReputablePolicyState  # 0 = Off, 1 = On, 2 = Evaluation
+```
+
+Install Java 21 (Microsoft Build of OpenJDK) with winget. This needs administrator approval; open a new
+terminal afterwards so `java` is on `PATH`:
+
+```powershell
+winget install --id Microsoft.OpenJDK.21 --source winget
+```
+
+## 2. Build and test
+
+From the repository root:
+
+```powershell
+dotnet build DispatchAi.slnx
+dotnet test --solution DispatchAi.slnx
+```
+
+- Warnings are errors (`Directory.Build.props`). A build with any warning fails.
+- `dotnet test` runs in **Microsoft.Testing.Platform** mode (`global.json`). That mode needs `--solution`
+  (or `--project`) in front of the path: `dotnet test DispatchAi.slnx` without the flag is rejected.
+- To run one project: `dotnet test --project tests/DispatchAi.LambdaTests`.
+- To see each test and any output it writes (for example the Lambda start-up timing), add `--output detailed`.
+- Exit code `8` means "zero tests ran". Every test project now has tests, so treat it as a failure (for example,
+  a filter that matched nothing).
+
+### Building from WSL
+
+If you work in a WSL terminal with the repository on the Windows drive (`/mnt/c/...`), either run the Windows SDK
+from WSL (`dotnet.exe build DispatchAi.slnx`, `dotnet.exe test --solution DispatchAi.slnx`) or fix the drive's
+mount options first. When `/mnt/c` is mounted with `uid=0` (check with `mount | grep ' /mnt/c '`), every file
+looks root-owned, Linux `dotnet` cannot set file timestamps, and the build fails with
+`MSB3374: The last access/last write time on file "...Up2Date" cannot be set`. The fix needs `sudo` and a WSL restart:
+
+```bash
+# /etc/wsl.conf
+[automount]
+options = "metadata,uid=1000,gid=1000"
+```
+
+Then run `wsl --shutdown` from PowerShell and open a new WSL terminal.
+
+**Fallback when Windows blocks test DLLs** (Smart App Control on, see section 1) and the mount is not fixed: build and
+test a copy of the repository inside the WSL file system with Linux `dotnet`. Edit files in the original as usual and
+re-sync before each run:
+
+```bash
+rsync -a --delete --exclude bin --exclude obj --exclude .git --exclude TestResults --exclude node_modules \
+  /mnt/c/GIT/dispatch-ai/ ~/build/dispatch-ai/
+cd ~/build/dispatch-ai && dotnet test --solution DispatchAi.slnx
+```
+
+## 3. Run the API locally
+
+```powershell
+dotnet run --project src/DispatchAi.Api --urls http://127.0.0.1:5099
+```
+
+In a second terminal:
+
+```powershell
+curl.exe -i http://127.0.0.1:5099/health   # expect: HTTP/1.1 200 OK ... Healthy
+```
+
+Stop the API with `Ctrl+C`.
+
+The same build also runs in AWS Lambda. The Lambda adapter only activates when the `AWS_LAMBDA_FUNCTION_NAME`
+environment variable is set, which AWS does inside Lambda. Never set that variable locally, except in
+`tests/DispatchAi.LambdaTests`, where it is set on purpose.
+
+### The dashboard (`web/`)
+
+React + TypeScript + Vite + Tailwind. Dependency versions are pinned exactly in `web/package.json`, with
+`package-lock.json` committed; install with `npm ci` so you get exactly those.
+
+```bash
+cd web
+npm ci              # once, and after package-lock.json changes
+npm run dev         # http://localhost:5173, forwarding /api to the API on http://127.0.0.1:5099
+npm run build       # type-check (tsc -b), production build into web/dist, then the secret scan
+npm run lint        # ESLint; any warning fails
+npm test            # Vitest + Testing Library, in jsdom
+```
+
+`npm run build` fails if the bundle contains a secret (`scripts/scan-bundle.ts`): any value from the API project's User
+Secrets (for example the Vapi webhook secret and the `user-jwts` signing key), any newline-separated value in the
+`SECRET_SCAN_VALUES` environment variable (for CI), or a well-known key format (AWS, private keys, JWTs, Stripe,
+GitHub, Slack, Google). It names the file and the kind of secret, never the value. Run it alone with
+`npm run scan:secrets`.
+
+The build and test tools use native binaries (esbuild, Rollup). With Smart App Control on, Windows blocks them, so run
+these in WSL; if the repository is on `/mnt/c`, use the WSL copy described in "Building from WSL" above.
+
+## 4. Local database: DynamoDB Local
+
+The application uses Amazon DynamoDB (design decision D7). Locally it uses **DynamoDB Local**, a free emulator
+from AWS that runs on your machine and never contacts AWS. Choose **one** option. All of them listen on
+`http://localhost:8000`.
+
+The API (in the `Development` environment) and the integration tests expect it at `http://localhost:8000`.
+Integration tests create and delete their own uniquely named tables; if the emulator is not running they fail within
+a few seconds with instructions for starting it. To use a different endpoint for tests, set `DYNAMODB_LOCAL_URL`.
+
+### Option A (recommended): Java runtime, no Docker
+
+1. Install Java 17+ (section 1).
+2. Download and verify DynamoDB Local v3 into a folder **outside** the repository:
+
+   ```powershell
+   $dir = "$env:USERPROFILE\tools\dynamodb-local"
+   New-Item -ItemType Directory -Force $dir | Out-Null
+   Invoke-WebRequest https://d1ni2b6xgvw0s0.cloudfront.net/v3.x/dynamodb_local_latest.zip -OutFile "$dir\dynamodb_local_latest.zip"
+   Invoke-WebRequest https://d1ni2b6xgvw0s0.cloudfront.net/v3.x/dynamodb_local_latest.zip.sha256 -OutFile "$dir\dynamodb_local_latest.zip.sha256"
+   $expected = (Get-Content "$dir\dynamodb_local_latest.zip.sha256").Split(' ')[0]
+   $actual = (Get-FileHash "$dir\dynamodb_local_latest.zip" -Algorithm SHA256).Hash.ToLower()
+   if ($expected -ne $actual) { throw "Checksum mismatch: do not use this download." }
+   Expand-Archive "$dir\dynamodb_local_latest.zip" -DestinationPath $dir -Force
+   ```
+
+3. Start it. `-inMemory` keeps nothing on disk, which is what tests want:
+
+   ```powershell
+   Set-Location "$env:USERPROFILE\tools\dynamodb-local"
+   java "-Djava.library.path=./DynamoDBLocal_lib" -jar DynamoDBLocal.jar -inMemory -port 8000 -disableTelemetry
+   ```
+
+   To keep data between restarts while developing, replace `-inMemory` with `-sharedDb -dbPath <folder>`. If the
+   folder is inside the repository, use `.dynamodb/`, which is git-ignored.
+
+4. Check that it is answering. Run this from a second terminal. The credentials are deliberately fake:
+   DynamoDB Local doesn't check signatures.
+
+   ```powershell
+   Invoke-RestMethod -Method Post -Uri http://localhost:8000 -ContentType 'application/x-amz-json-1.0' -Body '{}' -Headers @{
+     'X-Amz-Target'  = 'DynamoDB_20120810.ListTables'
+     'X-Amz-Date'    = '20260101T000000Z'
+     'Authorization' = 'AWS4-HMAC-SHA256 Credential=local/20260101/us-east-1/dynamodb/aws4_request, SignedHeaders=host;x-amz-date, Signature=dummy'
+   }
+   # expect: TableNames
+   #         ----------
+   #         {}
+   ```
+
+   Stop DynamoDB Local with `Ctrl+C` in its terminal.
+
+#### Option A in WSL (bash)
+
+If Java is installed in WSL instead of Windows, run DynamoDB Local there. WSL forwards `localhost` ports, so a
+Windows-side `dotnet.exe test` or the PowerShell check above still reaches it at `http://localhost:8000`.
+
+```bash
+sudo apt install openjdk-21-jre-headless          # once; check with: java -version
+dir=~/tools/dynamodb-local && mkdir -p "$dir" && cd "$dir"
+curl -fLO https://d1ni2b6xgvw0s0.cloudfront.net/v3.x/dynamodb_local_latest.zip
+curl -fLO https://d1ni2b6xgvw0s0.cloudfront.net/v3.x/dynamodb_local_latest.zip.sha256
+sha256sum -c dynamodb_local_latest.zip.sha256     # expect: dynamodb_local_latest.zip: OK
+unzip -o dynamodb_local_latest.zip
+java -Djava.library.path=./DynamoDBLocal_lib -jar DynamoDBLocal.jar -inMemory -port 8000 -disableTelemetry
+```
+
+Check it from a second WSL terminal:
+
+```bash
+curl -s -X POST http://localhost:8000 -H 'Content-Type: application/x-amz-json-1.0' \
+  -H 'X-Amz-Target: DynamoDB_20120810.ListTables' -H 'X-Amz-Date: 20260101T000000Z' \
+  -H 'Authorization: AWS4-HMAC-SHA256 Credential=local/20260101/us-east-1/dynamodb/aws4_request, SignedHeaders=host;x-amz-date, Signature=dummy' \
+  -d '{}'
+# expect: {"TableNames":[]}
+```
+
+### Option B: Docker Desktop
+
+```powershell
+docker run --rm -p 8000:8000 amazon/dynamodb-local:latest -jar DynamoDBLocal.jar -inMemory -disableTelemetry
+```
+
+### Option C: LocalStack
+
+LocalStack emulates many AWS services, including DynamoDB. It is heavier than this project needs and is not
+recommended. Use it only if you already run it, and point the application at its DynamoDB endpoint instead of
+port 8000.
+
+### Credentials for DynamoDB Local
+
+DynamoDB Local accepts **any** access key and region. They must not be real. When `DynamoDb:ServiceUrl` is set,
+the application and the tests use the fixed access key `local` and region `us-east-1`, and never look for real
+credentials. Never put real AWS keys in this repository, in `appsettings*.json` or in User Secrets for local work.
+
+Without `-sharedDb`, DynamoDB Local keeps a **separate database per access key and region**. That is why the checks
+above use `Credential=local/.../us-east-1/...`: with any other key you would not see the application's tables.
+
+### Create the application table
+
+The API uses one table (design D7). Create it, with its `GSI1` index and TTL, by running the idempotent `init-table`
+command. Run it again at any time; it changes nothing if the table is already correct, and it stops with an error if
+a table with that name has a different schema.
+
+```powershell
+dotnet run --project src/DispatchAi.Api -- init-table
+# expect: Table 'dispatch-local' is ready at http://localhost:8000 (index GSI1, TTL on ExpiresAt).
+```
+
+The endpoint and table name come from `src/DispatchAi.Api/appsettings.Development.json` (`DynamoDb:ServiceUrl`,
+`DynamoDb:TableName`). With `-inMemory`, the table disappears when DynamoDB Local stops, so run `init-table` again
+after each restart.
+
+### Seed the demo tenant
+
+`seed/demo-tenant.json` describes a demo business (profile with plumbing, HVAC and electrical enabled, a plumbing
+gate-code booking question, HVAC "unusual noise or odour" set to lead only, one phone number, one dashboard user). It contains no secrets. Load it, after `init-table`, with:
+
+```powershell
+dotnet run --project src/DispatchAi.Api -- seed                        # default: seed/demo-tenant.json
+dotnet run --project src/DispatchAi.Api -- seed seed/other-tenant.json # another file
+# expect: Seeded tenant 'demo-main-street' from ...: profile, 2 trade configuration(s), 1 phone number(s), 1 member(s).
+```
+
+- Running it again changes nothing: every item is an upsert keyed by the ids in the file.
+- It goes through the normal validation, so an invalid profile or a phone number already used by another tenant
+  is reported and the command exits with code 1.
+- It runs only in the `Development` environment.
+- The phone number in the file is a placeholder from the fictional 555-01xx range. Replace `providerNumberId`
+  (and `e164`) with your Vapi number's values in task 6.1, then run `seed` again.
+
+### Known differences from real DynamoDB
+
+These come from the AWS documentation:
+
+- It never throws `TransactionConflictException`. Booking-conflict handling is covered by a test double, plus a
+  cloud smoke test in Stage 2 (design decision D13).
+- Point-in-time recovery is not supported.
+- Table names are case-insensitive.
+
+## 5. Secrets: .NET User Secrets
+
+Secrets (for example the Vapi webhook secret, from milestone M5) are never committed. Locally they live in .NET
+User Secrets. These are stored in your Windows profile under `%APPDATA%\Microsoft\UserSecrets\<UserSecretsId>`,
+outside the repository, and are loaded automatically when the API runs in the `Development` environment.
+
+```powershell
+dotnet user-secrets list --project src/DispatchAi.Api
+dotnet user-secrets set "Example:Key" "example-value" --project src/DispatchAi.Api
+dotnet user-secrets remove "Example:Key" --project src/DispatchAi.Api
+```
+
+Secrets the application uses:
+
+| Name | Used for |
+|---|---|
+| `Vapi:WebhookSecret` | The shared secret Vapi sends in the `X-Vapi-Secret` header. Without it, every webhook request is rejected with 401. |
+| `Vapi:PreviousWebhookSecret` | Optional. The old secret, still accepted while you rotate to a new one; remove it afterwards. |
+
+Generate a long random value for the webhook secret, for example:
+
+```powershell
+dotnet user-secrets set "Vapi:WebhookSecret" ([Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))) --project src/DispatchAi.Api
+``` User Secrets are not encrypted.
+They protect against accidental commits, not against someone with access to your Windows account.
+
+### Dashboard sign-in tokens (`dotnet user-jwts`)
+
+The dashboard API (`/api/*`) needs a JWT bearer token. Locally, `dotnet user-jwts` issues them: it keeps the signing
+key in User Secrets and the (non-secret) issuer and audiences in `appsettings.Development.json`. The token's `sub` is
+the name you give, and it must be a member of a tenant: the demo seed makes `demo-owner` a member of the demo business.
+
+```powershell
+dotnet user-jwts create --name demo-owner --project src/DispatchAi.Api --output token   # prints the token
+dotnet run --project src/DispatchAi.Api --urls http://127.0.0.1:5099                      # in another terminal
+curl.exe -H "Authorization: Bearer <token>" http://127.0.0.1:5099/api/me
+# expect: {"userId":"demo-owner","tenantId":"demo-main-street","businessName":"Main Street Home Services","timeZone":"America/Chicago"}
+```
+
+No token gives 401; a token whose user is not a member of any business gives 403. A user in several businesses picks
+one with the `X-Tenant-Id` header. A tenant id in the query string is always ignored.
+
+## 6. Working without AWS
+
+Nothing in Stage 1 calls AWS, and the automated tests must pass with no AWS configuration at all (spec
+`platform-operations`). To check that your shell has no AWS configuration that could leak into a run:
+
+```powershell
+Get-ChildItem Env:AWS_* -ErrorAction SilentlyContinue   # expect: no output
+Test-Path "$env:USERPROFILE\.aws\credentials"           # expect: False (or credentials you never use here)
+```
+
+## 7. Live calls through Vapi (from milestone M5)
+
+Vapi must reach your local API over public HTTPS. From milestone M5 you will run a development tunnel
+(Cloudflare quick tunnel, ngrok or VS Code Dev Tunnels) that forwards to `http://127.0.0.1:5099`. Setup steps
+are added to this document in task 6.1. Only expose the API through the tunnel while you are actively testing.
+
+## 8. Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `An Application Control policy has blocked this file` (from `dotnet run` or `dotnet test`) | Windows Smart App Control is on | Turn it off (section 1) and run the command again |
+| `dotnet test` exits with code 8 | A test project ran zero tests | Check the project or filter; every test project should run tests |
+| `MSB3374: ... Up2Date cannot be set` (Linux `dotnet` in WSL) | `/mnt/c` is mounted with `uid=0` | Use `dotnet.exe`, or fix the mount options ("Building from WSL", section 2) |
+| `Testing with VSTest target is no longer supported` | `global.json` is missing or not picked up | Run commands from the repository root |
+| DynamoDB Local: `Address already in use` | Port 8000 is taken | Stop the other process, or use `-port 8001` and point the app at it |
+| `java` is not recognised after installing | `PATH` has not been refreshed | Open a new terminal |

@@ -1,0 +1,41 @@
+{
+  "$schema": "../../../../workflows/schema/trade-definition.schema.json",
+  "trade": "test-trade",
+  "version": 1,
+  "categories": [
+    {
+      "id": "widget_broken",
+      "label": "Broken widget",
+      "classifierHints": ["widget", "broken widget", "widget stopped"],
+      "questions": [
+        { "id": "widget_color", "text": "What color is the widget?", "type": "choice",
+          "options": ["red", "blue", "green"], "required": true },
+        { "id": "widget_spinning", "text": "Is the widget still spinning?", "type": "boolean", "required": true },
+        { "id": "spin_speed", "text": "Is it spinning slowly or quickly?", "type": "choice",
+          "options": ["slow", "fast"], "required": true,
+          "when": { "q": "widget_spinning", "eq": true } },
+        { "id": "widget_notes", "text": "Anything else about the widget?", "type": "text", "required": false }
+      ],
+      "urgency": [
+        { "when": { "q": "spin_speed", "eq": "fast" }, "level": "urgent" },
+        { "default": "routine" }
+      ],
+      "bookingPolicy": "capture_lead",
+      "leadRequires": ["name", "phone", "widget_color"],
+      "summaryFields": ["widget_color", "widget_spinning", "spin_speed", "widget_notes"]
+    },
+    {
+      "id": "gizmo_noise",
+      "label": "Noisy gizmo",
+      "classifierHints": ["gizmo", "noisy gizmo"],
+      "questions": [
+        { "id": "noise_level", "text": "How loud is the gizmo?", "type": "choice",
+          "options": ["quiet", "loud"], "required": true }
+      ],
+      "urgency": [ { "default": "soon" } ],
+      "bookingPolicy": "offer_booking",
+      "leadRequires": ["name", "phone"],
+      "summaryFields": ["noise_level"]
+    }
+  ]
+}

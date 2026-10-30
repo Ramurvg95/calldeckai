@@ -38,6 +38,8 @@ ScaffoldingReadMe.txt
 
 # dotenv environment variables file
 .env
+.env.*
+!.env.example
 
 # Others
 ~$*
@@ -55,3 +57,25 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# Node / Vite (web/)
+node_modules
+dist/
+dist-ssr/
+coverage/
+.vite/
+*.tsbuildinfo
+*.local
+npm-debug.log*
+
+# Raw Vapi payload captures (dev-only; may contain caller PII)
+captures/
+
+# DynamoDB Local data files
+.dynamodb/
+docker/dynamodb/
+shared-local-instance.db
+
+# Private reference material: kept locally, never committed (the GitHub repository is public).
+/AI Voice Dispatcher*.pdf
+/gemini-code-*

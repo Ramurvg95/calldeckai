@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- E.164 normalisation of caller-supplied phone numbers (design D9). -->
+    <PackageReference Include="libphonenumber-csharp" />
+    <!-- Structured logging from use cases (design D14); the host supplies the implementation. -->
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DispatchAi.Domain\DispatchAi.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

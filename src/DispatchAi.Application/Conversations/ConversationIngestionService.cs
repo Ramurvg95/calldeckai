@@ -1,0 +1,149 @@
+using DispatchAi.Application.Common;
+using DispatchAi.Application.Intake;
+using DispatchAi.Application.Tenancy;
+using DispatchAi.Application.Workflows;
+using DispatchAi.Domain.Conversations;
+using DispatchAi.Domain.Intake;
+using DispatchAi.Domain.Safety;
+using DispatchAi.Domain.Workflows;
+using Microsoft.Extensions.Logging;
+
+namespace DispatchAi.Application.Conversations;
+
+/// <summary>One handled call of the current tenant (conversation-history spec).</summary>
+/// <param name="CallerNumber">E.164 from the call metadata, if any.</param>
+/// <param name="AppointmentId">Set by <c>book_appointment</c> during the call.</param>
+/// <param name="LeadId">Set by <c>capture_lead</c> (or the life-safety lead) during the call.</param>
+/// <param name="Outcome">Null until the end-of-call report is stored.</param>
+/// <param name="TranscriptTruncated">The oldest turns were dropped to fit the storage limit.</param>
+public sealed record Conversation(
+    string Id,
+    string ProviderCallId,
+    DateTimeOffset StartedAtUtc,
+    DateTimeOffset? EndedAtUtc,
+    string? EndedReason,
+    string? CallerNumber,
+    string? AppointmentId,
+    string? LeadId,
+    ConversationOutcome? Outcome,
+    IReadOnlyList<string> SafetyFlags,
+    ServiceSummary? Summary,
+    bool TranscriptTruncated)
+{
+    public double? DurationSeconds => EndedAtUtc is { } ended ? (ended - StartedAtUtc).TotalSeconds : null;
+}
+
+/// <summary>The current tenant's conversations (AP9, AP10, AP11).</summary>
+public interface IConversationStore
+{
+    /// <summary>
+    /// The conversation for a provider call id, created on first use. The call id is claimed once, platform-wide, for
+    /// the current tenant; it can never be attached to another tenant.
+    /// </summary>
+    Task<Conversation> GetOrCreateAsync(string providerCallId, DateTimeOffset startedAtUtc, string? callerNumber, CancellationToken cancellationToken = default);
+
+    Task<Conversation?> GetAsync(string conversationId, CancellationToken cancellationToken = default);
+
+    /// <summary>The stored transcript, oldest turn first (only the most recent turns if it was truncated).</summary>
+    Task<IReadOnlyList<TranscriptTurn>> GetTranscriptAsync(string conversationId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Replaces the conversation and, if given, its transcript. Returns what was stored: a transcript too large for
+    /// the storage limit keeps its most recent turns and sets <see cref="Conversation.TranscriptTruncated"/>.
+    /// </summary>
+    Task<Conversation> SaveAsync(Conversation conversation, IReadOnlyList<TranscriptTurn>? transcript, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// One page of the current tenant's conversations, newest first (AP10). <paramref name="cursor"/> is the opaque
+    /// <see cref="ConversationPage.NextCursor"/> of the previous page.
+    /// </summary>
+    /// <exception cref="ArgumentException">The cursor is malformed or was not issued for this tenant's list.</exception>
+    Task<ConversationPage> ListAsync(int limit, string? cursor, CancellationToken cancellationToken = default);
+}
+
+/// <param name="NextCursor">Null on the last page.</param>
+public sealed record ConversationPage(IReadOnlyList<Conversation> Items, string? NextCursor);
+
+/// <summary>
+/// The parts of Vapi's <c>end-of-call-report</c> the backend uses, independent of its JSON shape (mapped in task 6.5).
+/// </summary>
+public sealed record EndOfCallReport(
+    string ProviderCallId,
+    string? CallerNumber,
+    DateTimeOffset StartedAtUtc,
+    DateTimeOffset EndedAtUtc,
+    string? EndedReason,
+    IReadOnlyList<TranscriptTurn> Transcript);
+
+/// <summary>
+/// Stores an end-of-call report as the call's conversation (task 8.1): upsert by call id, transcript, outcome from
+/// recorded facts, and a safety rescan of what the caller said. The tenant context is already set from the dialled
+/// number's mapping.
+/// </summary>
+public sealed class ConversationIngestionService(
+    IConversationStore conversations,
+    IIntakeSessionStore sessions,
+    TradeConfigurationService tradeConfigurations,
+    SafetyRuleSet safetyRules,
+    ITenantContext tenant,
+    ILogger<ConversationIngestionService> logger)
+{
+    /// <summary>Flag for a call where the rescan found an indicator that was not escalated during the call.</summary>
+    public const string SafetyReviewFlag = "safety_review";
+
+    public async Task<Conversation> IngestAsync(EndOfCallReport report, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+
+        var caller = PhoneNumberNormalizer.ToE164(report.CallerNumber);
+        var conversation = await conversations.GetOrCreateAsync(report.ProviderCallId, report.StartedAtUtc, caller, cancellationToken);
+        var intake = (await sessions.GetAsync(conversation.Id, cancellationToken))?.State ?? IntakeState.Empty;
+        var summary = SummaryBuilder.Build(intake, await EffectiveDefinitionAsync(intake, cancellationToken));
+
+        // Rescan only what the caller said: the assistant's own safety scripts mention smoke, fire and gas.
+        var callerTurns = report.Transcript.Where(t => t.Speaker == Speaker.Caller && !string.IsNullOrWhiteSpace(t.Text)).ToList();
+        var missedIndicator = !intake.IsEscalated
+            && SafetyScreen.Screen(safetyRules, string.Join("\n", callerTurns.Select(t => t.Text)), new Dictionary<string, Answer>()) is not null;
+
+        IReadOnlyList<string> flags = missedIndicator ? [.. summary.SafetyFlags, SafetyReviewFlag] : summary.SafetyFlags;
+        var outcome = OutcomeRules.Derive(intake.IsEscalated, conversation.AppointmentId is not null, conversation.LeadId is not null, callerTurns.Count > 0);
+
+        var saved = await conversations.SaveAsync(conversation with
+        {
+            StartedAtUtc = report.StartedAtUtc,
+            EndedAtUtc = report.EndedAtUtc,
+            EndedReason = report.EndedReason,
+            CallerNumber = caller ?? conversation.CallerNumber,
+            Outcome = outcome,
+            SafetyFlags = flags,
+            Summary = summary,
+        }, report.Transcript, cancellationToken);
+
+        // Identifiers and facts only: no transcript text, names or addresses, and the number masked (task 8.2).
+        logger.LogInformation(
+            "Stored call {CallId} for tenant {TenantId}: outcome {Outcome}, caller {Caller}, {TurnCount} turns, transcript truncated {Truncated}, flags {Flags}.",
+            report.ProviderCallId, tenant.TenantId, outcome, LogMask.Phone(saved.CallerNumber), report.Transcript.Count, saved.TranscriptTruncated,
+            string.Join(",", flags));
+
+        return saved;
+    }
+
+    private async Task<TradeDefinition?> EffectiveDefinitionAsync(IntakeState intake, CancellationToken cancellationToken)
+    {
+        if (intake.Trade is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await tradeConfigurations.GetEffectiveDefinitionAsync(intake.Trade, intake.DefinitionVersion, cancellationToken);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // The report must still be stored; the summary just loses its category details.
+            logger.LogWarning(ex, "Effective definition unavailable for {Trade} v{Version}; storing the call without it.", intake.Trade, intake.DefinitionVersion);
+            return null;
+        }
+    }
+}

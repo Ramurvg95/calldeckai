@@ -1,0 +1,152 @@
+{
+  "$schema": "../schema/trade-definition.schema.json",
+  "trade": "electrical",
+  "version": 1,
+  "categories": [
+    {
+      "id": "breaker_tripping",
+      "label": "Breaker repeatedly tripping",
+      "classifierHints": ["breaker", "tripping", "trips", "keeps tripping", "circuit breaker", "fuse"],
+      "questions": [
+        { "id": "trip_frequency", "text": "How often is it tripping?", "type": "choice",
+          "options": ["once", "several_times_today", "every_time_something_runs", "not_sure"], "required": true },
+        { "id": "sparks_or_burning", "text": "Have you seen any sparks or noticed a burning smell?", "type": "boolean",
+          "required": true, "safetyRelevant": true },
+        { "id": "trips_with_appliance", "text": "Does it happen when a particular appliance is running?", "type": "boolean", "required": true },
+        { "id": "appliance", "text": "Which appliance is it?", "type": "text", "required": false,
+          "when": { "q": "trips_with_appliance", "eq": true } },
+        { "id": "started_when", "text": "When did it start?", "type": "text", "required": true }
+      ],
+      "urgency": [
+        { "when": { "q": "trip_frequency", "eq": "every_time_something_runs" }, "level": "soon" },
+        { "default": "soon" }
+      ],
+      "bookingPolicy": "offer_booking",
+      "leadRequires": ["name", "phone", "trip_frequency"],
+      "summaryFields": ["trip_frequency", "sparks_or_burning", "trips_with_appliance", "appliance", "started_when"]
+    },
+    {
+      "id": "flickering_lights",
+      "label": "Flickering lights",
+      "classifierHints": ["flicker", "flickering", "lights dim", "dimming", "lights blink"],
+      "questions": [
+        { "id": "scope", "text": "Is the flickering in one room, several rooms, or the whole home?", "type": "choice",
+          "options": ["one_room", "several_rooms", "whole_home"], "required": true },
+        { "id": "sparks_or_burning", "text": "Have you seen any sparks or noticed a burning smell?", "type": "boolean",
+          "required": true, "safetyRelevant": true },
+        { "id": "flicker_when", "text": "When does it flicker?", "type": "choice",
+          "options": ["all_the_time", "when_an_appliance_starts", "randomly", "in_bad_weather"], "required": true },
+        { "id": "neighbors_affected", "text": "Are your neighbors seeing the same thing, as far as you know?", "type": "boolean",
+          "required": false, "when": { "q": "scope", "eq": "whole_home" } },
+        { "id": "started_when", "text": "When did it start?", "type": "text", "required": true }
+      ],
+      "urgency": [
+        { "when": { "q": "scope", "eq": "whole_home" }, "level": "soon" },
+        { "default": "routine" }
+      ],
+      "bookingPolicy": "offer_booking",
+      "leadRequires": ["name", "phone", "scope"],
+      "summaryFields": ["scope", "sparks_or_burning", "flicker_when", "neighbors_affected", "started_when"]
+    },
+    {
+      "id": "dead_outlets",
+      "label": "Dead outlets",
+      "classifierHints": ["outlet", "socket", "plug", "no power to outlet", "dead outlet", "receptacle"],
+      "questions": [
+        { "id": "scope", "text": "Is it a single outlet, several outlets, or a whole room?", "type": "choice",
+          "options": ["single_outlet", "several_outlets", "whole_room"], "required": true },
+        { "id": "sparks_or_burning", "text": "Have you seen any sparks or noticed a burning smell?", "type": "boolean",
+          "required": true, "safetyRelevant": true },
+        { "id": "others_nearby_dead", "text": "Are other outlets on the same wall or in the same room also dead?", "type": "boolean",
+          "required": true, "when": { "q": "scope", "eq": "single_outlet" } },
+        { "id": "breaker_tripped", "text": "Do you know whether a breaker has tripped recently?", "type": "choice",
+          "options": ["yes", "no", "not_sure"], "required": true,
+          "when": { "any": [ { "q": "scope", "in": ["several_outlets", "whole_room"] }, { "q": "others_nearby_dead", "eq": true } ] } },
+        { "id": "started_when", "text": "When did you notice it?", "type": "text", "required": true }
+      ],
+      "urgency": [
+        { "when": { "q": "scope", "eq": "whole_room" }, "level": "soon" },
+        { "default": "routine" }
+      ],
+      "bookingPolicy": "offer_booking",
+      "leadRequires": ["name", "phone", "scope"],
+      "summaryFields": ["scope", "sparks_or_burning", "others_nearby_dead", "breaker_tripped", "started_when"]
+    },
+    {
+      "id": "power_loss",
+      "label": "Partial or total power loss",
+      "classifierHints": ["power out", "no power", "power outage", "lost power", "half the house", "blackout"],
+      "questions": [
+        { "id": "power_loss_scope", "text": "Is the power out in part of the home or the whole home?", "type": "choice",
+          "options": ["part_of_home", "whole_home"], "required": true },
+        { "id": "neighbors_have_power", "text": "Do your neighbors have power, as far as you know?", "type": "choice",
+          "options": ["yes", "no", "not_sure"], "required": true },
+        { "id": "sparks_or_burning", "text": "Have you seen any sparks or noticed a burning smell?", "type": "boolean",
+          "required": true, "safetyRelevant": true },
+        { "id": "started_when", "text": "When did the power go out?", "type": "text", "required": true }
+      ],
+      "urgency": [
+        { "when": { "q": "power_loss_scope", "eq": "whole_home" }, "level": "urgent" },
+        { "default": "soon" }
+      ],
+      "bookingPolicy": "offer_booking",
+      "leadRequires": ["name", "phone", "power_loss_scope"],
+      "summaryFields": ["power_loss_scope", "neighbors_have_power", "sparks_or_burning", "started_when"]
+    },
+    {
+      "id": "overheating_equipment",
+      "label": "Overheating equipment",
+      "classifierHints": ["hot outlet", "warm switch", "overheating", "hot panel", "hot cord", "melting"],
+      "questions": [
+        { "id": "equipment_type", "text": "What is getting warm or hot?", "type": "choice",
+          "options": ["outlet", "switch", "panel", "appliance_cord", "light_fixture", "other"], "required": true },
+        { "id": "sparks_or_burning", "text": "Have you seen any sparks or noticed a burning smell?", "type": "boolean",
+          "required": true, "safetyRelevant": true },
+        { "id": "discoloration", "text": "Do you see any discoloration, scorch marks, or melting?", "type": "boolean", "required": true },
+        { "id": "started_when", "text": "When did you first notice it?", "type": "text", "required": true }
+      ],
+      "urgency": [ { "default": "urgent" } ],
+      "bookingPolicy": "offer_booking",
+      "leadRequires": ["name", "phone", "equipment_type"],
+      "summaryFields": ["equipment_type", "sparks_or_burning", "discoloration", "started_when"]
+    },
+    {
+      "id": "sparks_burning_smell",
+      "label": "Sparks or burning smell",
+      "classifierHints": ["spark", "sparks", "sparking", "burning smell", "smoke from outlet", "arcing", "buzzing"],
+      "questions": [
+        { "id": "sparks_or_burning", "text": "Have you seen any sparks or noticed a burning smell?", "type": "boolean",
+          "required": true, "safetyRelevant": true },
+        { "id": "source_location", "text": "Where is it coming from?", "type": "choice",
+          "options": ["outlet", "switch", "panel", "appliance", "light_fixture", "not_sure"], "required": true },
+        { "id": "started_when", "text": "When did you first notice it?", "type": "text", "required": true }
+      ],
+      "urgency": [ { "default": "urgent" } ],
+      "bookingPolicy": "offer_booking",
+      "leadRequires": ["name", "phone"],
+      "summaryFields": ["sparks_or_burning", "source_location", "started_when"]
+    },
+    {
+      "id": "wiring_issue",
+      "label": "Suspected wiring issue",
+      "classifierHints": ["wiring", "wires", "exposed wire", "buzzing", "old wiring", "ungrounded"],
+      "questions": [
+        { "id": "wiring_symptom", "text": "What have you noticed?", "type": "choice",
+          "options": ["exposed_wires", "buzzing_sound", "warm_switch_or_outlet", "two_prong_outlets", "other"], "required": true },
+        { "id": "exposed_wiring", "text": "Can you see any exposed or hanging wires?", "type": "boolean",
+          "required": true, "safetyRelevant": true },
+        { "id": "sparks_or_burning", "text": "Have you seen any sparks or noticed a burning smell?", "type": "boolean",
+          "required": true, "safetyRelevant": true },
+        { "id": "home_age", "text": "Roughly how old is the home?", "type": "text", "required": false },
+        { "id": "started_when", "text": "When did you first notice it?", "type": "text", "required": true }
+      ],
+      "urgency": [
+        { "when": { "q": "wiring_symptom", "in": ["buzzing_sound", "warm_switch_or_outlet"] }, "level": "soon" },
+        { "default": "routine" }
+      ],
+      "bookingPolicy": "offer_booking",
+      "leadRequires": ["name", "phone", "wiring_symptom"],
+      "summaryFields": ["wiring_symptom", "exposed_wiring", "sparks_or_burning", "home_age", "started_when"]
+    }
+  ]
+}
