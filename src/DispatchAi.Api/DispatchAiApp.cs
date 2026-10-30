@@ -42,6 +42,7 @@ public static class DispatchAiApp
             json.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower)));
 
         builder.Services.AddOptions<VapiWebhookOptions>().Bind(builder.Configuration.GetSection(VapiWebhookOptions.SectionName));
+        builder.Services.AddSingleton<VapiCapture>();
 
         builder.Services.AddRateLimiter(limiter =>
         {
@@ -70,6 +71,11 @@ public static class DispatchAiApp
         configureBuilder?.Invoke(builder);
 
         var app = builder.Build();
+
+        if (!app.Environment.IsDevelopment() && app.Services.GetRequiredService<IOptions<VapiWebhookOptions>>().Value.CaptureMode)
+        {
+            app.Logger.LogWarning("Vapi:CaptureMode is set but ignored: capture mode only works in Development.");
+        }
 
         app.UseHttpLogging();
         app.UseRateLimiter();

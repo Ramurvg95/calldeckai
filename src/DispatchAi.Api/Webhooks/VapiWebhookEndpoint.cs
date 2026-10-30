@@ -8,7 +8,7 @@ namespace DispatchAi.Api.Webhooks;
 /// <summary>
 /// <c>POST /webhooks/vapi</c>, the single Vapi webhook (ADR 0002, ADR 0005). In order: authenticate (before the body
 /// is read), enforce the body limit, parse JSON. Routing by message type is added in task 6.5; until then an accepted
-/// message is acknowledged with <c>{}</c>.
+/// message is acknowledged with <c>{}</c>, except in the temporary Development-only capture mode (task 6.3).
 /// </summary>
 public static class VapiWebhookEndpoint
 {
@@ -21,15 +21,35 @@ public static class VapiWebhookEndpoint
         return endpoints;
     }
 
-    private static async Task<IResult> HandleAsync(HttpContext http, IOptions<VapiWebhookOptions> options, ILoggerFactory loggers)
+    private static async Task<IResult> HandleAsync(
+        HttpContext http, IOptions<VapiWebhookOptions> options, VapiCapture capture, IHostEnvironment environment, ILoggerFactory loggers)
     {
         var settings = options.Value;
         var logger = loggers.CreateLogger(typeof(VapiWebhookEndpoint));
 
-        if (!IsAuthenticated(http.Request.Headers[VapiWebhookOptions.SecretHeaderName], settings, out var reason))
+        var presented = http.Request.Headers[VapiWebhookOptions.SecretHeaderName].ToString();
+        if (!IsAuthenticated(presented, settings, out var reason))
         {
-            // Never log the presented value, only why it was refused.
-            logger.LogWarning("Rejected Vapi webhook request: {Reason}.", reason);
+            // Never log the presented value, only why it was refused. In Development, also say what shape it had, so a
+            // misconfigured credential (a "Bearer " prefix, stray whitespace) can be fixed without revealing the secret.
+            if (environment.IsDevelopment() && presented.Length > 0)
+            {
+                var at = string.IsNullOrEmpty(settings.WebhookSecret) ? -1 : presented.IndexOf(settings.WebhookSecret, StringComparison.Ordinal);
+                logger.LogWarning(
+                    "Rejected Vapi webhook request: {Reason}. Presented value: {Length} characters (configured: {Expected}); "
+                        + "starts with 'Bearer ': {Bearer}; surrounding whitespace: {Whitespace}; would match without those: {Fixable}; "
+                        + "contains the configured secret: {Contains} (at {Position}); looks like a JWT: {Jwt}; contains ':' {Colon}, '=' {EqualsSign}, quotes {Quotes}.",
+                    reason, presented.Length, settings.WebhookSecret?.Length ?? 0,
+                    presented.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase), presented != presented.Trim(),
+                    IsAuthenticated(StripBearer(presented.Trim()), settings, out _),
+                    at >= 0, at, presented.Split('.').Length == 3, presented.Contains(':'), presented.Contains('='),
+                    presented.Contains('"') || presented.Contains('\''));
+            }
+            else
+            {
+                logger.LogWarning("Rejected Vapi webhook request: {Reason}.", reason);
+            }
+
             return Results.Unauthorized();
         }
 
@@ -44,6 +64,7 @@ public static class VapiWebhookEndpoint
             return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
         }
 
+        string? messageType;
         try
         {
             using var document = JsonDocument.Parse(body);
@@ -51,14 +72,38 @@ public static class VapiWebhookEndpoint
             {
                 return Results.BadRequest();
             }
+
+            messageType = MessageType(document.RootElement);
         }
         catch (JsonException)
         {
             return Results.BadRequest();
         }
 
+        // TEMPORARY (task 6.3, removed in 6.6): Development-only capture of real payloads and a fixed test assistant.
+        if (capture.IsActive)
+        {
+            var path = await capture.SaveAsync(messageType, body, http.RequestAborted);
+            logger.LogInformation("Captured Vapi {MessageType} to {File}.", messageType ?? "(no type)", System.IO.Path.GetFileName(path));
+
+            if (messageType == "assistant-request")
+            {
+                return Results.Json(capture.TestAssistant());
+            }
+        }
+
         return Results.Json(new { });
     }
+
+    private static string StripBearer(string value) =>
+        value.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? value["Bearer ".Length..].Trim() : value;
+
+    /// <summary><c>message.type</c>, or null if the body has none.</summary>
+    private static string? MessageType(JsonElement root) =>
+        root.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.Object
+        && message.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String
+            ? type.GetString()
+            : null;
 
     /// <summary>
     /// True if the header matches the current or the previous secret. Both sides are hashed first, so the comparison
