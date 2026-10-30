@@ -4,9 +4,11 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Amazon.DynamoDBv2.Model;
 using DispatchAi.Api.Webhooks;
+using DispatchAi.Domain.Profiles;
 using DispatchAi.Domain.Telephony;
 using DispatchAi.Infrastructure.Conversations;
 using DispatchAi.Infrastructure.Persistence;
+using DispatchAi.Infrastructure.Profiles;
 using DispatchAi.Infrastructure.Telephony;
 using DispatchAi.IntegrationTests.Persistence;
 using Microsoft.AspNetCore.Hosting;
@@ -27,6 +29,7 @@ public sealed class VapiTenantRoutingTests(VapiTenantRoutingTests.Host host) : I
     private const string Secret = "routing-test-secret-3c9d";
     private const string FixtureNumberId = "bafddeb0-34b2-4521-b1cc-e4f35b91a8ac";
     private const string FixtureCaller = "+15555550123";
+    private const string PublicBaseUrl = "https://example-tunnel.trycloudflare.com";
 
     private static readonly string FixtureRoot = Path.Combine(AppContext.BaseDirectory, "Fixtures", "vapi");
 
@@ -129,6 +132,32 @@ public sealed class VapiTenantRoutingTests(VapiTenantRoutingTests.Host host) : I
         Assert.Equal(tenantA, await ClaimedTenantAsync(callId));
     }
 
+    // --- task 7.1: the tenant's assistant ---
+
+    [Fact]
+    public async Task A_known_number_with_a_profile_gets_its_assistant_within_a_second_when_warm()
+    {
+        var (tenantId, numberId) = await TenantWithNumberAsync();
+        var context = Context(tenantId);
+        await new DynamoBusinessProfileStore(new TenantScopedTable(host.Table.Client, context, Options), new TenantKeys(context)).SaveAsync(new BusinessProfile(
+            "Main Street Plumbing", "America/Chicago", [new BusinessHours(DayOfWeek.Monday, new TimeOnly(8, 0), new TimeOnly(17, 0))],
+            "Springfield", ["62701"], "Thanks for calling Main Street Plumbing. How can I help?", "", "", ["plumbing"]), Ct);
+        await PostAsync(Fixture("tool-call-and-end-call/0001-assistant-request.json", numberId, NewCallId())); // warm-up
+
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        var response = await PostAsync(Fixture("tool-call-and-end-call/0001-assistant-request.json", numberId, NewCallId()));
+        timer.Stop();
+
+        Assert.True(timer.Elapsed < TimeSpan.FromSeconds(1), $"Answered in {timer.Elapsed.TotalMilliseconds:F0} ms.");
+        var assistant = response.GetProperty("assistant");
+        Assert.StartsWith("Hi, you've reached the AI assistant for Main Street Plumbing.", assistant.GetProperty("firstMessage").GetString(), StringComparison.Ordinal);
+        Assert.Contains("You are the phone assistant for Main Street Plumbing", assistant.GetProperty("model").GetProperty("messages")[0].GetProperty("content").GetString(), StringComparison.Ordinal);
+        var server = assistant.GetProperty("model").GetProperty("tools")[0].GetProperty("server");
+        Assert.Equal(PublicBaseUrl + VapiWebhookEndpoint.Path, server.GetProperty("url").GetString());
+        Assert.Equal(Secret, server.GetProperty("headers").GetProperty(VapiWebhookOptions.SecretHeaderName).GetString());
+        Assert.False(assistant.GetProperty("artifactPlan").GetProperty("recordingEnabled").GetBoolean());
+    }
+
     // --- AP9: one conversation per call, created by whichever message arrives first ---
 
     [Fact]
@@ -143,13 +172,13 @@ public sealed class VapiTenantRoutingTests(VapiTenantRoutingTests.Host host) : I
         var report = await PostAsync(Fixture("tool-call-and-end-call/0005-end-of-call-report.json", numberId, callId));
         await PostAsync(Fixture("tool-call-and-end-call/0005-end-of-call-report.json", numberId, callId)); // a duplicate report
 
-        // Until task 7.1 the known tenant's call is declined politely, but the conversation already exists.
+        // This tenant has no business profile, so the call is declined politely, but the conversation already exists.
         Assert.Equal(VapiAssistantRequestHandler.NotReadyMessage, assistant.GetProperty("error").GetString());
         Assert.Equal(tenantId, claimAfterAssistant?.TenantId);
 
-        // Until task 7.2 every tool call gets an error, still one per call id.
+        // The recorded call used capture mode's test tool, which no longer exists: one error for its one call id.
         var result = Assert.Single(tools.GetProperty("results").EnumerateArray());
-        Assert.Equal(VapiToolCallsHandler.NotAvailableError, result.GetProperty("error").GetString());
+        Assert.Equal(Api.Webhooks.Tools.VapiToolDispatcher.UnknownToolError, result.GetProperty("error").GetString());
         Assert.Empty(report.EnumerateObject());
 
         // One conversation, the one claimed first, now holding the report.
@@ -289,6 +318,7 @@ public sealed class VapiTenantRoutingTests(VapiTenantRoutingTests.Host host) : I
             _app = _root.WithWebHostBuilder(web =>
             {
                 web.UseSetting("Vapi:WebhookSecret", Secret);
+                web.UseSetting("Vapi:PublicBaseUrl", PublicBaseUrl + "/");
                 web.UseSetting("DynamoDb:ServiceUrl", Table.ServiceUrl);
                 web.UseSetting("DynamoDb:TableName", Table.TableName);
                 web.ConfigureLogging(logging => logging.AddProvider(Logs));

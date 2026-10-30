@@ -98,11 +98,11 @@
 
 ## 7. M6: Assistant construction and tools
 
-- [ ] 7.1 Implement the prompt template and `AssistantBuilder` with the section order from D10, tools carrying `server.headers`, a limited `serverMessages` list and recording turned off. Verify with:
+- [x] 7.1 Implement the prompt template and `AssistantBuilder` with the section order from D10, tools carrying `server.headers`, a limited `serverMessages` list and recording turned off. Verify with:
   - unit tests for the scenarios "assistant reflects tenant configuration" and "behaviour rules present", and that the safety section comes last;
   - an integration test that the response arrives in under 1 s while warm.
-- [ ] 7.2 Implement the tool dispatcher: one result per `toolCallId`, `result` XOR `error`, HTTP 200 always, a 4 s budget per tool, and a callback fallback. Verify with contract tests for the voice-agent-integration tool scenarios.
-- [ ] 7.3 Wire `intake_update` to the engine and session store. Escalation must not depend on storage. Verify with:
+- [x] 7.2 Implement the tool dispatcher: one result per `toolCallId`, `result` XOR `error`, HTTP 200 always, a 4 s budget per tool, and a callback fallback. Verify with contract tests for the voice-agent-integration tool scenarios.
+- [x] 7.3 Wire `intake_update` to the engine and session store. Escalation must not depend on storage. Verify with:
   - integration tests for "intake update returns next question" and "returns safety escalation";
   - a test for "storage unavailable during a safety trigger".
 - [ ] 7.4 Wire `check_availability`, `book_appointment` and `capture_lead` to the M4 use cases, and create the flagged lead from caller ID on escalation. Verify with integration tests for "booking attempt after escalation", "lead from caller ID" and "no further questions after escalation".

@@ -346,13 +346,17 @@ still requires the secret, and the dashboard API a token).
 ### Each test session
 
 ```bash
-# 1. DynamoDB Local, table and demo business (section 4), then the API:
-dotnet run --project src/DispatchAi.Api --urls http://127.0.0.1:5099
-# 2. In another terminal, the tunnel. It prints its address: https://<random-words>.trycloudflare.com
+# 1. DynamoDB Local, table and demo business (section 4). Then, in one terminal, the tunnel first: it prints its
+#    address, https://<random-words>.trycloudflare.com (and returns errors until the API is up).
 cloudflared tunnel --no-autoupdate --url http://127.0.0.1:5099
+# 2. In another terminal, the API, told its public address: the assistant's tools call <address>/webhooks/vapi.
+dotnet run --project src/DispatchAi.Api --urls http://127.0.0.1:5099 -- --Vapi:PublicBaseUrl=https://<random-words>.trycloudflare.com
 # 3. Check it from anywhere:
 curl -s https://<random-words>.trycloudflare.com/health      # expect: Healthy
 ```
+
+Without `Vapi:PublicBaseUrl` the API cannot build the assistant: callers hear "Sorry, our assistant is not available
+right now" and the API logs an error naming the setting.
 
 The address changes **every time** the tunnel starts, so update it in Vapi at the start of each session (below).
 A fixed address needs a named tunnel, which needs a Cloudflare account and a domain; not worth it for the MVP.

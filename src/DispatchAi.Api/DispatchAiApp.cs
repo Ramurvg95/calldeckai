@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using DispatchAi.Api.Dashboard;
 using DispatchAi.Api.Webhooks;
+using DispatchAi.Api.Webhooks.Tools;
 using DispatchAi.Infrastructure;
 using DispatchAi.Infrastructure.Telephony.Vapi;
 using Microsoft.AspNetCore.HttpLogging;
@@ -46,6 +47,8 @@ public static class DispatchAiApp
         builder.Services.AddScoped<VapiMessageRouter>();
         builder.Services.AddScoped<VapiTenantResolver>();
         builder.Services.AddScoped<VapiConversations>();
+        builder.Services.AddScoped<VapiToolDispatcher>();
+        builder.Services.AddScoped<IVapiTool, IntakeUpdateTool>();
         builder.Services.AddScoped<IVapiMessageHandler<VapiAssistantRequest>, VapiAssistantRequestHandler>();
         builder.Services.AddScoped<IVapiMessageHandler<VapiToolCalls>, VapiToolCallsHandler>();
         builder.Services.AddScoped<IVapiMessageHandler<VapiEndOfCallReport>, VapiEndOfCallReportHandler>();

@@ -1,4 +1,5 @@
 using Amazon.DynamoDBv2;
+using DispatchAi.Application.Assistant;
 using DispatchAi.Application.Conversations;
 using DispatchAi.Application.Intake;
 using DispatchAi.Application.Leads;
@@ -17,6 +18,7 @@ using DispatchAi.Infrastructure.Safety;
 using DispatchAi.Infrastructure.Scheduling;
 using DispatchAi.Infrastructure.Seeding;
 using DispatchAi.Infrastructure.Telephony;
+using DispatchAi.Infrastructure.Telephony.Vapi;
 using DispatchAi.Infrastructure.Tenancy;
 using DispatchAi.Infrastructure.Workflows;
 using Microsoft.Extensions.Configuration;
@@ -59,6 +61,12 @@ public static class InfrastructureServiceCollectionExtensions
             : Path.Combine(AppContext.BaseDirectory, "workflows", "safety-rules.v1.json");
         services.AddSingleton(SafetyRulesLoader.Load(
             safetyRulesFile, SafetyRulesLoader.SafetyQuestions(definitions.All), requireReviewedSafetyRules));
+        var promptFile = configuration["Workflows:PromptFile"] is { Length: > 0 } prompt
+            ? prompt
+            : Path.Combine(AppContext.BaseDirectory, "workflows", "prompts", "assistant.v1.md");
+        services.AddSingleton(PromptTemplate.Parse(File.ReadAllText(promptFile))); // an invalid template stops startup
+        services.AddScoped<AssistantService>();
+        services.AddOptions<VapiAssistantOptions>().Bind(configuration.GetSection(VapiAssistantOptions.SectionName));
         services.AddScoped<IBusinessProfileStore, DynamoBusinessProfileStore>();
         services.AddScoped<BusinessProfileService>();
         services.AddScoped<IPhoneNumberStore, DynamoPhoneNumberStore>();

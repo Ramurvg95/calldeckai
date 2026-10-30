@@ -4,9 +4,9 @@ Five scripted phone calls that prove the whole MVP journey on real phone lines: 
 DynamoDB → dashboard. Run them for task 10.2, and again after any change to the prompt, the tools or the workflow
 definitions.
 
-> **Status (2026-10-30): not runnable yet.** The calls need the Vapi account and number (task 6.1), the webhook routing
-> and tenant resolution (tasks 6.3–6.6) and the assistant and tools (milestone M6, tasks 7.1–7.6). The setup and
-> dashboard steps below already work. The question order and the outcome each script expects are checked
+> **Status (2026-10-30): not runnable yet.** The number, webhook routing, tenant resolution and the assistant itself
+> (tasks 6.1–7.1) are done; the calls also need the tools (tasks 7.2–7.6). The setup and dashboard steps below already
+> work. The question order and the outcome each script expects are checked
 > automatically against the real workflow definitions by `tests/DispatchAi.UnitTests/Intake/ManualE2eScriptTests.cs`;
 > if that test fails, update this document.
 
@@ -42,16 +42,22 @@ All commands are bash, in WSL, from the repository root (`~/src/dispatch-ai`). U
    The demo business is open Monday to Friday 08:00–17:00 and Saturday 09:00–13:00, Chicago time, and serves postal
    codes 62701–62704. Plumbing asks one extra booking question (gate code).
 
-3. **The API** (terminal 2), with the webhook secret in User Secrets (`Vapi:WebhookSecret`, see
-   [local-development.md](local-development.md), section 5):
+3. **The tunnel** (terminal 3), so Vapi can reach the API ([local-development.md](local-development.md), section 7).
+   Note the address it prints and set it as the number's Server URL in Vapi (`https://<tunnel>/webhooks/vapi`):
 
    ```bash
-   dotnet run --project src/DispatchAi.Api --urls http://127.0.0.1:5099
+   cloudflared tunnel --no-autoupdate --url http://127.0.0.1:5099
+   ```
+
+4. **The API** (terminal 2), with the webhook secret in User Secrets (`Vapi:WebhookSecret`, see
+   [local-development.md](local-development.md), section 5) and the tunnel address, which the assistant's tools call:
+
+   ```bash
+   dotnet run --project src/DispatchAi.Api --urls http://127.0.0.1:5099 -- --Vapi:PublicBaseUrl=https://<tunnel>
    curl -s http://127.0.0.1:5099/health     # expect: Healthy
    ```
 
-4. **The tunnel** (terminal 3), so Vapi can reach the API. The exact command depends on the tool chosen in task 6.1.
-   Check that `https://<tunnel>/health` returns `Healthy` from a browser.
+   Then check that `https://<tunnel>/health` returns `Healthy` from a browser.
 
 5. **The dashboard** (terminal 4):
 

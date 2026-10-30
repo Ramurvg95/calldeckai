@@ -1,8 +1,11 @@
+using DispatchAi.Api.Webhooks.Tools;
+using DispatchAi.Application.Assistant;
 using DispatchAi.Application.Common;
 using DispatchAi.Application.Conversations;
 using DispatchAi.Application.Telephony;
 using DispatchAi.Application.Tenancy;
 using DispatchAi.Infrastructure.Telephony.Vapi;
+using Microsoft.Extensions.Options;
 
 namespace DispatchAi.Api.Webhooks;
 
@@ -62,7 +65,13 @@ public sealed class VapiConversations(IConversationStore conversations, TimeProv
 }
 
 /// <summary><c>assistant-request</c>: answered with the tenant's assistant (task 7.1) or, for an unknown number, a spoken error.</summary>
-public sealed class VapiAssistantRequestHandler(VapiTenantResolver tenants, VapiConversations conversations, ILogger<VapiAssistantRequestHandler> logger)
+public sealed class VapiAssistantRequestHandler(
+    VapiTenantResolver tenants,
+    VapiConversations conversations,
+    AssistantService assistants,
+    IOptions<VapiWebhookOptions> webhook,
+    IOptions<VapiAssistantOptions> assistantOptions,
+    ILogger<VapiAssistantRequestHandler> logger)
     : IVapiMessageHandler<VapiAssistantRequest>
 {
     /// <summary>
@@ -71,8 +80,8 @@ public sealed class VapiAssistantRequestHandler(VapiTenantResolver tenants, Vapi
     /// </summary>
     public const string UnknownNumberMessage = "Sorry, this number is not set up to take calls right now. Please try again later. Goodbye.";
 
-    /// <summary>TEMPORARY until task 7.1 builds the tenant's assistant: the call is declined politely.</summary>
-    public const string NotReadyMessage = "Sorry, our assistant is not available yet. Please call back later. Goodbye.";
+    /// <summary>Spoken when the number is known but no assistant can be built (no profile, or the API is misconfigured).</summary>
+    public const string NotReadyMessage = "Sorry, our assistant is not available right now. Please call back later. Goodbye.";
 
     public async Task<IResult> HandleAsync(VapiAssistantRequest message, CancellationToken cancellationToken)
     {
@@ -87,37 +96,46 @@ public sealed class VapiAssistantRequestHandler(VapiTenantResolver tenants, Vapi
             return Results.Json(new { error = UnknownNumberMessage });
         }
 
-        return Results.Json(new { error = NotReadyMessage });
+        var settings = webhook.Value;
+        if (string.IsNullOrWhiteSpace(settings.PublicBaseUrl) || string.IsNullOrWhiteSpace(settings.WebhookSecret))
+        {
+            logger.LogError("Vapi:PublicBaseUrl or Vapi:WebhookSecret is not configured; call {CallId} declined.", message.ProviderCallId);
+            return Results.Json(new { error = NotReadyMessage });
+        }
+
+        if (await assistants.BuildAsync(cancellationToken) is not { } prompt)
+        {
+            logger.LogWarning("The tenant for call {CallId} has no business profile; declined.", message.ProviderCallId);
+            return Results.Json(new { error = NotReadyMessage });
+        }
+
+        var toolServerUrl = settings.PublicBaseUrl.TrimEnd('/') + VapiWebhookEndpoint.Path;
+        return Results.Json(VapiAssistantBuilder.Build(prompt, assistantOptions.Value, toolServerUrl, settings.WebhookSecret));
     }
 }
 
-/// <summary><c>tool-calls</c>: one result per call, always HTTP 200 (the tool dispatcher itself is task 7.2).</summary>
-public sealed class VapiToolCallsHandler(VapiTenantResolver tenants, VapiConversations conversations, ILogger<VapiToolCallsHandler> logger)
+/// <summary><c>tool-calls</c>: one result per call, always HTTP 200 (the tools run in <see cref="VapiToolDispatcher"/>).</summary>
+public sealed class VapiToolCallsHandler(
+    VapiTenantResolver tenants, VapiConversations conversations, VapiToolDispatcher dispatcher, ILogger<VapiToolCallsHandler> logger)
     : IVapiMessageHandler<VapiToolCalls>
 {
     public const string UnknownNumberError = "This phone number is not set up. Apologise, tell the caller to try again later, and end the call.";
-
-    /// <summary>TEMPORARY until task 7.2 adds the tool dispatcher.</summary>
-    public const string NotAvailableError = "This tool is not available yet. Apologise and offer a callback.";
 
     public async Task<IResult> HandleAsync(VapiToolCalls message, CancellationToken cancellationToken)
     {
         if (!await tenants.TryResolveAsync(message, cancellationToken))
         {
-            return Errors(message, UnknownNumberError);
+            return VapiToolDispatcher.Errors(message, UnknownNumberError);
         }
 
-        if (await conversations.GetOrCreateAsync(message, cancellationToken) is null)
+        if (await conversations.GetOrCreateAsync(message, cancellationToken) is not { } conversation)
         {
             logger.LogWarning("Vapi tool-calls without a usable call id; every call answered with an error.");
-            return Errors(message, UnknownNumberError);
+            return VapiToolDispatcher.Errors(message, UnknownNumberError);
         }
 
-        return Errors(message, NotAvailableError);
+        return await dispatcher.DispatchAsync(message, conversation, cancellationToken);
     }
-
-    private static IResult Errors(VapiToolCalls message, string error) =>
-        Results.Json(new { results = message.ToolCallList.Select(call => new { toolCallId = call.Id, error }) });
 }
 
 /// <summary><c>end-of-call-report</c>: stored as the call's conversation (task 8.1) for a known number; ignored otherwise.</summary>

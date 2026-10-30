@@ -1,0 +1,152 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using DispatchAi.Application.Intake;
+using DispatchAi.Application.Profiles;
+using DispatchAi.Application.Workflows;
+using DispatchAi.Domain.Intake;
+using DispatchAi.Domain.Safety;
+using DispatchAi.Domain.Workflows;
+using DispatchAi.Infrastructure.Telephony.Vapi;
+using Microsoft.Extensions.Options;
+
+namespace DispatchAi.Api.Webhooks.Tools;
+
+/// <summary>
+/// <c>intake_update</c> (design D9, task 7.3): one intake turn through the engine and the call's session, answered
+/// with exactly one next step as compact JSON.
+/// </summary>
+/// <remarks>
+/// Safety escalation does not depend on storage (call-safety spec): the caller's words are screened first by the
+/// pure engine, and if that escalates, the stored update gets only a short best-effort slice of the time budget. The
+/// script is returned whatever happens to storage.
+/// </remarks>
+public sealed class IntakeUpdateTool(
+    IntakeSessionService sessions,
+    BusinessProfileService profiles,
+    TradeConfigurationService tradeConfigurations,
+    TradeDefinitionRegistry definitions,
+    SafetyRuleSet safetyRules,
+    IOptions<VapiWebhookOptions> options,
+    ILogger<IntakeUpdateTool> logger)
+    : IVapiTool
+{
+    public string Name => VapiAssistantBuilder.IntakeUpdate;
+
+    public string Fallback =>
+        "The intake system is not responding. Apologise. If the caller has described any danger, say: \"If anyone is in "
+        + "danger, leave the building and call 911 from outside.\" Otherwise offer to take a callback request with capture_lead.";
+
+    public async Task<ToolOutcome> ExecuteAsync(JsonElement arguments, ToolCallContext context, CancellationToken cancellationToken)
+    {
+        var parsed = ToolArguments.IntakeUpdate(arguments);
+        if (parsed.Value is not { } update)
+        {
+            return ToolOutcome.Fail(parsed.Error!);
+        }
+
+        // Pure: no storage, no tenant configuration. Only safety screening matters in this first pass.
+        var (_, screened) = IntakeEngine.Apply(new IntakeOfferings([], [.. definitions.Latest]), safetyRules, IntakeState.Empty, update);
+        if (screened is SafetyEscalationResult escalation)
+        {
+            using var slice = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            slice.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(1, options.Value.ToolBudgetMilliseconds / 2)));
+            try
+            {
+                var (state, stored) = await ApplyAsync(context, update, slice.Token);
+                return ToolOutcome.Ok(stored is SafetyEscalationResult ? Format(stored, state) : Format(escalation));
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                logger.LogWarning(
+                    "Safety escalation {RuleId} on call {CallId} returned without saving the session ({ExceptionType}).",
+                    escalation.RuleId, context.Conversation.ProviderCallId, exception.GetType().Name);
+                return ToolOutcome.Ok(Format(escalation));
+            }
+        }
+
+        var (next, result) = await ApplyAsync(context, update, cancellationToken);
+        return ToolOutcome.Ok(Format(result, next));
+    }
+
+    private async Task<(IntakeState State, IntakeResult Result)> ApplyAsync(ToolCallContext context, IntakeUpdate update, CancellationToken cancellationToken)
+    {
+        var conversationId = context.Conversation.Id;
+        var current = await sessions.GetAsync(conversationId, cancellationToken);
+        var offerings = await OfferingsAsync(current, cancellationToken);
+        return await sessions.UpdateAsync(conversationId, state => IntakeEngine.Apply(offerings, safetyRules, state, update), cancellationToken);
+    }
+
+    /// <summary>The tenant's enabled trades; the session's own trade at the definition version it started with.</summary>
+    private async Task<IntakeOfferings> OfferingsAsync(IntakeState current, CancellationToken cancellationToken)
+    {
+        var offered = new List<TradeDefinition>();
+        foreach (var trade in (await profiles.GetAsync(cancellationToken))?.EnabledTrades ?? [])
+        {
+            var version = trade == current.Trade ? current.DefinitionVersion : null;
+            if (await tradeConfigurations.GetEffectiveDefinitionAsync(trade, version, cancellationToken) is { } definition)
+            {
+                offered.Add(definition);
+            }
+        }
+
+        return new IntakeOfferings(offered, [.. definitions.Latest]);
+    }
+
+    /// <summary>
+    /// The D9 result: a flat string of compact JSON with exactly one <c>action</c>. <c>ask</c> and <c>complete</c> also
+    /// name the session's category.
+    /// </summary>
+    public static string Format(IntakeResult result, IntakeState? state = null)
+    {
+        var json = result switch
+        {
+            AskResult ask => new JsonObject
+            {
+                ["action"] = "ask",
+                ["category"] = state?.CategoryId,
+                ["questionId"] = ask.Question.Id,
+                ["text"] = ask.Question.Text,
+                ["answerType"] = Snake(ask.Question.Type.ToString()),
+                ["options"] = ask.Question.Type == AnswerType.Choice ? new JsonArray([.. ask.Question.Options.Select(o => (JsonNode)o)]) : null,
+                ["pending"] = new JsonArray([.. ask.Pending.Take(IntakeEngine.MaxPending).Select(q => (JsonNode)new JsonObject { ["id"] = q.Id, ["text"] = q.Text })]),
+            },
+            ClarifyResult clarify => new JsonObject
+            {
+                ["action"] = "clarify",
+                ["questionId"] = clarify.Question.Id,
+                ["text"] = $"The caller gave two different answers to: \"{clarify.Question.Text}\". Ask which is right.",
+            },
+            IdentifyProblemResult identify => new JsonObject
+            {
+                ["action"] = "clarify",
+                ["text"] = identify.QuestionText,
+                ["candidates"] = new JsonArray([.. identify.Candidates.Select(c => (JsonNode)c.Label)]),
+            },
+            NotOfferedResult notOffered => new JsonObject { ["action"] = "not_offered", ["service"] = notOffered.CategoryLabel },
+            SafetyEscalationResult safety => new JsonObject { ["action"] = "safety", ["script"] = safety.Script, ["endCall"] = true },
+            CompleteResult complete => new JsonObject
+            {
+                ["action"] = "complete",
+                ["category"] = state?.CategoryId,
+                ["next"] = Snake(complete.Next.ToString()),
+                ["urgency"] = Snake(complete.Urgency.ToString()),
+            },
+            _ => throw new InvalidOperationException($"Unknown intake result {result.GetType().Name}."),
+        };
+
+        if (result is not SafetyEscalationResult && result.Rejected.Count > 0)
+        {
+            json["rejected"] = new JsonArray([.. result.Rejected.Select(r => (JsonNode)new JsonObject { ["questionId"] = r.QuestionId, ["reason"] = r.Reason })]);
+        }
+
+        // Null fields (options of non-choice questions, an unknown category) are left out.
+        foreach (var key in json.Where(p => p.Value is null).Select(p => p.Key).ToList())
+        {
+            json.Remove(key);
+        }
+
+        return json.ToJsonString();
+    }
+
+    private static string Snake(string pascal) => JsonNamingPolicy.SnakeCaseLower.ConvertName(pascal);
+}

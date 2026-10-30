@@ -12,6 +12,7 @@
   <ItemGroup>
     <!-- Platform workflow definitions ship with the binaries (and flow to every project that references this one). -->
     <Content Include="..\..\workflows\**\*.json" LinkBase="workflows" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\workflows\prompts\*.md" LinkBase="workflows\prompts" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
