@@ -248,8 +248,9 @@ dotnet run --project src/DispatchAi.Api -- seed seed/other-tenant.json # another
 - It goes through the normal validation, so an invalid profile or a phone number already used by another tenant
   is reported and the command exits with code 1.
 - It runs only in the `Development` environment.
-- The phone number in the file is a placeholder from the fictional 555-01xx range. Replace `providerNumberId`
-  (and `e164`) with your Vapi number's values in task 6.1, then run `seed` again.
+- The phone number in the file is the project's Vapi test number (`+14016846065`) and its Vapi phone number id.
+  Neither is a secret; the webhook secret lives only in User Secrets. If the number changes, edit `e164` and
+  `providerNumberId` and run `seed` again.
 
 ### Known differences from real DynamoDB
 
@@ -314,9 +315,57 @@ Test-Path "$env:USERPROFILE\.aws\credentials"           # expect: False (or cred
 
 ## 7. Live calls through Vapi (from milestone M5)
 
-Vapi must reach your local API over public HTTPS. From milestone M5 you will run a development tunnel
-(Cloudflare quick tunnel, ngrok or VS Code Dev Tunnels) that forwards to `http://127.0.0.1:5099`. Setup steps
-are added to this document in task 6.1. Only expose the API through the tunnel while you are actively testing.
+Vapi must reach your local API over public HTTPS. A **Cloudflare quick tunnel** forwards a temporary
+`https://<random-words>.trycloudflare.com` address to `http://127.0.0.1:5099`. It is free and needs no Cloudflare
+account. **Only run it while you are actively testing**: anyone who learns the address can reach the API (the webhook
+still requires the secret, and the dashboard API a token).
+
+### One-time setup
+
+1. **Vapi account and number.** The project uses one free Vapi number: **+1 (401) 684-6065**, phone number id
+   `bafddeb0-34b2-4521-b1cc-e4f35b91a8ac`. Both are in `seed/demo-tenant.json`; neither is a secret. The Vapi private
+   API key is **not** needed by this backend and must never be put in the repository or a chat.
+2. **Webhook secret** in User Secrets (a random value; never printed):
+
+   ```bash
+   dotnet user-secrets set "Vapi:WebhookSecret" "$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')" --project src/DispatchAi.Api >/dev/null
+   ```
+
+3. **Install `cloudflared`** without `sudo`, checking the download against the checksum Cloudflare publishes in the
+   release notes. Verified with release `2026.10.1`:
+
+   ```bash
+   V=2026.10.1
+   curl -fsSL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/download/$V/cloudflared-linux-amd64
+   curl -s https://api.github.com/repos/cloudflare/cloudflared/releases/tags/$V | grep -o 'cloudflared-linux-amd64: [0-9a-f]\{64\}'
+   sha256sum /tmp/cloudflared          # must equal the value printed above
+   mkdir -p ~/.local/bin && install -m 0755 /tmp/cloudflared ~/.local/bin/cloudflared && rm /tmp/cloudflared
+   cloudflared --version               # open a new terminal first if the command is not found
+   ```
+
+### Each test session
+
+```bash
+# 1. DynamoDB Local, table and demo business (section 4), then the API:
+dotnet run --project src/DispatchAi.Api --urls http://127.0.0.1:5099
+# 2. In another terminal, the tunnel. It prints its address: https://<random-words>.trycloudflare.com
+cloudflared tunnel --no-autoupdate --url http://127.0.0.1:5099
+# 3. Check it from anywhere:
+curl -s https://<random-words>.trycloudflare.com/health      # expect: Healthy
+```
+
+The address changes **every time** the tunnel starts, so update it in Vapi at the start of each session (below).
+A fixed address needs a named tunnel, which needs a Cloudflare account and a domain; not worth it for the MVP.
+
+### Pointing Vapi at the tunnel
+
+In the Vapi dashboard, open **Phone Numbers**, select +1 (401) 684-6065, and set its server URL to
+`https://<random-words>.trycloudflare.com/webhooks/vapi`, with the custom header `X-Vapi-Secret` set to the webhook
+secret. To see the secret, run `dotnet user-secrets list --project src/DispatchAi.Api` and copy it from your own
+terminal. The exact place Vapi keeps that header is confirmed with the first real call (task 6.3) and recorded in
+design.md D2.
+
+When you finish, stop the tunnel (Ctrl+C) and, ideally, clear the server URL in Vapi.
 
 ## 8. Troubleshooting
 
@@ -328,3 +377,5 @@ are added to this document in task 6.1. Only expose the API through the tunnel w
 | `Testing with VSTest target is no longer supported` | `global.json` is missing or not picked up | Run commands from the repository root |
 | DynamoDB Local: `Address already in use` | Port 8000 is taken | Stop the other process, or use `-port 8001` and point the app at it |
 | `java` is not recognised after installing | `PATH` has not been refreshed | Open a new terminal |
+| `cloudflared: command not found` right after installing | `~/.local/bin` joins `PATH` at the next login | Open a new terminal, or run `~/.local/bin/cloudflared` |
+| The tunnel address returns an error page | The API is not running on port 5099, or the tunnel was restarted with a new address | Start the API first; update the address in Vapi |

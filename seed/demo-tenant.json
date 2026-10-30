@@ -20,9 +20,9 @@
   },
   "phoneNumbers": [
     {
-      "e164": "+15555550100",
+      "e164": "+14016846065",
       "provider": "vapi",
-      "providerNumberId": "demo-replace-with-vapi-phone-number-id"
+      "providerNumberId": "bafddeb0-34b2-4521-b1cc-e4f35b91a8ac"
     }
   ],
   "memberUserSubs": ["demo-owner"],

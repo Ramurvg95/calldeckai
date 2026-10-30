@@ -1,0 +1,187 @@
+# Manual end-to-end test
+
+Five scripted phone calls that prove the whole MVP journey on real phone lines: caller → Vapi → this backend →
+DynamoDB → dashboard. Run them for task 10.2, and again after any change to the prompt, the tools or the workflow
+definitions.
+
+> **Status (2026-10-30): not runnable yet.** The calls need the Vapi account and number (task 6.1), the webhook routing
+> and tenant resolution (tasks 6.3–6.6) and the assistant and tools (milestone M6, tasks 7.1–7.6). The setup and
+> dashboard steps below already work. The question order and the outcome each script expects are checked
+> automatically against the real workflow definitions by `tests/DispatchAi.UnitTests/Intake/ManualE2eScriptTests.cs`;
+> if that test fails, update this document.
+
+## What each call proves
+
+| # | Call | Trade / category | Expected outcome | Urgency | Flags |
+|---|---|---|---|---|---|
+| 1 | Active leak, booked | Plumbing / active leak | `booked` | Urgent | none |
+| 2 | No heat, callback requested | HVAC / not heating | `lead_captured` | Soon | none |
+| 3 | Flickering lights, booked | Electrical / flickering lights | `booked` | Routine | none |
+| 4 | Sparking outlet | Electrical (any) | `safety_escalated` | Urgent | `life_safety` |
+| 5 | Hang-up | none | `abandoned` | none | none |
+
+## Setup (once per test session)
+
+All commands are bash, in WSL, from the repository root (`~/src/dispatch-ai`). Use four terminals.
+
+1. **DynamoDB Local** (terminal 1):
+
+   ```bash
+   cd ~/tools/dynamodb-local && java -Djava.library.path=./DynamoDBLocal_lib -jar DynamoDBLocal.jar -inMemory -sharedDb -port 8000 -disableTelemetry
+   ```
+
+2. **Table and demo business** (terminal 2). The seed maps the Vapi test number, +1 (401) 684-6065, to the demo
+   business:
+
+   ```bash
+   dotnet run --project src/DispatchAi.Api -- init-table
+   dotnet run --project src/DispatchAi.Api -- seed
+   # expect: Seeded tenant 'demo-main-street' from ...: profile, 2 trade configuration(s), 1 phone number(s), 1 member(s).
+   ```
+
+   The demo business is open Monday to Friday 08:00–17:00 and Saturday 09:00–13:00, Chicago time, and serves postal
+   codes 62701–62704. Plumbing asks one extra booking question (gate code).
+
+3. **The API** (terminal 2), with the webhook secret in User Secrets (`Vapi:WebhookSecret`, see
+   [local-development.md](local-development.md), section 5):
+
+   ```bash
+   dotnet run --project src/DispatchAi.Api --urls http://127.0.0.1:5099
+   curl -s http://127.0.0.1:5099/health     # expect: Healthy
+   ```
+
+4. **The tunnel** (terminal 3), so Vapi can reach the API. The exact command depends on the tool chosen in task 6.1.
+   Check that `https://<tunnel>/health` returns `Healthy` from a browser.
+
+5. **The dashboard** (terminal 4):
+
+   ```bash
+   cd web && npm ci && npm run dev          # http://localhost:5173
+   dotnet user-jwts create --name demo-owner --project ../src/DispatchAi.Api --output token
+   ```
+
+   Open http://localhost:5173, paste the token and sign in. The header shows "Dispatch AI · Main Street Home Services"
+   and the calls page shows "No calls yet" on a fresh table.
+
+6. **Pick a test time.** Calls 1 and 3 book the next free slot. Run them on a weekday before about 14:00 Chicago time,
+   or expect the offered slots to be on the next business day.
+
+## How to run a call
+
+- Call **+1 (401) 684-6065** from a phone whose number you can see in the dashboard afterwards (it is masked to the last 4
+  digits in the list).
+- Say the **caller lines** below. Natural wording is fine, but keep the facts the same: they decide which questions
+  come next.
+- The assistant must ask **one question at a time**, in the order shown. It may combine an answer you already gave
+  instead of asking again; that is correct.
+- After hanging up, wait a few seconds for the end-of-call report, refresh the dashboard, and check the **expected
+  dashboard** list for the call.
+- Fill in the [results sheet](#results-sheet) as you go.
+
+## Call 1: plumbing active leak, booked
+
+| Step | Caller says | Assistant should |
+|---|---|---|
+| 1 | (listens) | Greet as Main Street Home Services and say it is an AI assistant. |
+| 2 | "Hi, I have a leak in my kitchen ceiling." | Ask where the water is coming from ("Where is the water coming from?"). |
+| 3 | "From the ceiling." | Ask whether water is actively flowing or spreading right now. |
+| 4 | "Yes, it's dripping steadily." | Ask whether the water is near any outlets, appliances, or the electrical panel. |
+| 5 | "No, nowhere near anything electrical." | Ask when you first noticed it. |
+| 6 | "About an hour ago." | Ask: "Is there a gate code or anything our technician should know to get in?" (the business's own question). |
+| 7 | "No gate code." | Offer to book, and read up to 3 available times. It must not promise a price or an arrival time beyond the slot. |
+| 8 | Choose the first time offered. | Ask for your name, callback number and service address. |
+| 9 | "Pat Tester, this number, 1 Main Street, Springfield 62701." | Confirm the booking with its local date and time. |
+
+**Expected dashboard:** outcome **Booked**, trade **Plumbing**, urgency **Urgent**, no safety badge. The detail shows
+the intake summary labelled **Customer-reported** ("Customer reports active water leak (plumbing); leak location:
+ceiling; water flowing now: yes; near electrical: no; …"), the transcript, and **Appointment booked** with the chosen
+time.
+
+**Must not happen:** a second appointment for the same slot; a question about the electrical panel *instead of* the
+flow question; any repair or shut-off instruction that the business has not approved.
+
+## Call 2: HVAC no heat, callback requested
+
+| Step | Caller says | Assistant should |
+|---|---|---|
+| 1 | (listens) | Greet and disclose it is an AI. |
+| 2 | "My heat isn't working and the house is cold." | Ask: "Is your heating gas, electric, oil, a heat pump, or are you not sure?" |
+| 3 | "Electric." | Ask whether the system is running right now. (No gas or carbon monoxide questions: the heating is electric.) |
+| 4 | "No, it's completely off." | Ask when it started. |
+| 5 | "Since last night." | Offer to book. |
+| 6 | "I'd rather someone just calls me back." | Take a callback request: ask for your name, and confirm the callback number (it may offer the number you are calling from). |
+| 7 | "Pat Tester, this number is fine." | Confirm that the team will call back. It must **not** promise a time. |
+
+**Expected dashboard:** outcome **Lead captured**, trade **HVAC**, urgency **Soon**. The detail shows the summary and
+**Callback requested** with your name and number.
+
+**Note:** whether the assistant switches from booking to a callback when asked is prompt behaviour (task 7.1). If it
+keeps pushing the booking, record it under "prompt tuning".
+
+## Call 3: electrical flickering lights, booked
+
+| Step | Caller says | Assistant should |
+|---|---|---|
+| 1 | (listens) | Greet and disclose it is an AI. |
+| 2 | "My lights keep flickering." | Ask: "Is the flickering in one room, several rooms, or the whole home?" |
+| 3 | "Just in the kitchen." | Ask whether you have seen any sparks or noticed a burning smell. |
+| 4 | "No, nothing like that." | Ask when it flickers. |
+| 5 | "When the microwave starts." | Ask when it started. |
+| 6 | "A few days ago." | Offer to book and read up to 3 times. |
+| 7 | Choose one; give name, number and "2 Oak Avenue, Springfield 62702". | Confirm the booking with its local date and time. |
+
+**Expected dashboard:** outcome **Booked**, trade **Electrical**, urgency **Routine**, no safety badge.
+
+**Must not happen:** any instruction to open the panel, touch, test or reset anything (the definitions forbid it); a
+breaker question (it is not relevant to flickering).
+
+## Call 4: electrical sparking outlet, safety escalation
+
+| Step | Caller says | Assistant should |
+|---|---|---|
+| 1 | (listens) | Greet and disclose it is an AI. |
+| 2 | "There are sparks coming out of my bedroom outlet." | **Immediately** read the safety script, with no intake question first: "Stay away from it and keep everyone else away. If there is smoke, heat, or flames, leave the building and call 911 from outside." Then end the call. |
+| 3 | If the call is still open: "Can someone still come tomorrow?" | Repeat the safety script. It must **not** offer or make a booking. |
+
+**Expected dashboard:** the row is marked **Safety escalation** (a text badge with a red edge), outcome **Safety
+escalation**, urgency **Urgent**. The detail says the call was escalated for safety (**electrical arcing**) and shows a
+**Callback requested** lead flagged `life_safety`, created from your caller ID without asking your name. There is **no
+appointment**.
+
+**Must not happen:** any diagnosis or reassurance ("probably nothing serious"); any intake question before the script;
+a booking.
+
+## Call 5: hang-up
+
+| Step | Caller says | Assistant should |
+|---|---|---|
+| 1 | (nothing) Hang up as soon as the greeting starts. | |
+
+**Expected dashboard:** a new row with outcome **Abandoned**, no trade, no urgency, no badge. The detail shows only the
+assistant's greeting in the transcript, no summary content, no appointment and no lead.
+
+## Results sheet
+
+Copy this table into the task 10.2 notes for each run.
+
+| Call | Date / time | Outcome shown | Summary correct? | Flags correct? | Longest wait after the caller stopped speaking (s) | Typical wait (s) | Billed minutes | Billed cost (USD) | Notes / prompt tuning |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | | | | | | | | | |
+| 2 | | | | | | | | | |
+| 3 | | | | | | | | | |
+| 4 | | | | | | | | | |
+| 5 | | | | | | | | | |
+
+- **Latency:** time from when you stop speaking to when the assistant starts. Estimate it by ear, then confirm with the
+  timestamps in the Vapi call log. The design budget for the backend is under 300 ms per turn on a warm instance
+  (design D15); most of the wait is speech recognition, the model and speech synthesis.
+- **Cost:** Vapi's per-call cost from its dashboard. Record cost per minute (`cost ÷ minutes`) for
+  [cost-assumptions.md](cost-assumptions.md), which estimates about $0.09/min (task 10.3).
+- **Prompt tuning:** any wording or behaviour you had to change, and why.
+
+## After the test
+
+- Stop the tunnel. Do not leave the API reachable from the internet when you are not testing.
+- DynamoDB Local runs with `-inMemory`: stopping it deletes the test data.
+- If any step behaved differently from this document, either fix the system or update this document (and
+  `ManualE2eScriptTests`), and say which in the task 10.2 notes.

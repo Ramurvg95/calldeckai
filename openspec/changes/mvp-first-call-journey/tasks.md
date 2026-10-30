@@ -83,7 +83,7 @@
 
 ## 6. M5: Vapi boundary and payload capture
 
-- [ ] 6.1 **Owner action:** create the Vapi account, claim the free number, install a tunnel tool, and put the secret in User Secrets. Document the steps in `docs/local-development.md`. Verify that the tunnel reaches `/health`.
+- [x] 6.1 **Owner action:** create the Vapi account, claim the free number, install a tunnel tool, and put the secret in User Secrets. Document the steps in `docs/local-development.md`. Verify that the tunnel reaches `/health`.
 - [x] 6.2 Add `POST /webhooks/vapi` with:
   - authentication against the current and previous secrets, compared in constant time;
   - a 1 MB body limit;
