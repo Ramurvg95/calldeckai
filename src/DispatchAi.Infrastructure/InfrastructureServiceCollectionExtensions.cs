@@ -70,6 +70,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IBusinessProfileStore, DynamoBusinessProfileStore>();
         services.AddScoped<BusinessProfileService>();
         services.AddScoped<IPhoneNumberStore, DynamoPhoneNumberStore>();
+        services.AddScoped<IToolResultStore, DynamoToolResultStore>();
         services.AddScoped<PhoneNumberService>();
         services.AddScoped<IMembershipStore, DynamoMembershipStore>();
         services.AddScoped<ITradeConfigurationStore, DynamoTradeConfigurationStore>();

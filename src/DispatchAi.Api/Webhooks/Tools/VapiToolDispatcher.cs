@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DispatchAi.Application.Conversations;
+using DispatchAi.Application.Telephony;
 using DispatchAi.Infrastructure.Telephony.Vapi;
 using Microsoft.Extensions.Options;
 
@@ -30,6 +31,12 @@ public interface IVapiTool
     /// <summary>Said when the tool fails or runs out of time, so the assistant can still help the caller.</summary>
     string Fallback { get; }
 
+    /// <summary>
+    /// True for a tool that changes state (books, stores a lead): it then takes effect at most once per tool-call id,
+    /// and a repeated delivery gets the stored outcome back (AP13).
+    /// </summary>
+    bool ChangesState => false;
+
     Task<ToolOutcome> ExecuteAsync(JsonElement arguments, ToolCallContext context, CancellationToken cancellationToken);
 }
 
@@ -39,19 +46,18 @@ public interface IVapiTool
 /// budget (4 s by default, far inside Vapi's 20 s timeout, design D2); a tool that fails or runs out of time gets its
 /// fallback text instead, so the assistant can offer a callback.
 /// </summary>
-public sealed class VapiToolDispatcher(IEnumerable<IVapiTool> tools, IOptions<VapiWebhookOptions> options, ILogger<VapiToolDispatcher> logger)
+public sealed class VapiToolDispatcher(
+    IEnumerable<IVapiTool> tools, IToolResultStore results, IOptions<VapiWebhookOptions> options, ILogger<VapiToolDispatcher> logger)
 {
-    /// <summary>The D9 tools that are not registered yet; removed as tasks 7.3 and 7.4 add them.</summary>
-    public const string NotAvailableError = "This tool is not available yet. Apologise and offer a callback.";
+    /// <summary>How often a duplicate delivery checks whether the first one has finished.</summary>
+    public static readonly TimeSpan DuplicatePollInterval = TimeSpan.FromMilliseconds(100);
+
+    public const string MissingIdError = "This tool call has no id, so it cannot be run safely. Call the tool again.";
 
     public const string UnknownToolError = "There is no tool with that name. Use only the tools you were given.";
 
-    private static readonly string[] PlannedTools =
-    [
-        VapiAssistantBuilder.IntakeUpdate, VapiAssistantBuilder.CheckAvailability, VapiAssistantBuilder.BookAppointment, VapiAssistantBuilder.CaptureLead,
-    ];
-
-    private readonly Dictionary<string, IVapiTool> _tools = tools.ToDictionary(t => t.Name, StringComparer.Ordinal);
+    // The last registration of a name wins, as with any service registration (tests replace a tool this way).
+    private readonly Dictionary<string, IVapiTool> _tools = tools.GroupBy(t => t.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
 
     public async Task<IResult> DispatchAsync(VapiToolCalls message, Conversation conversation, CancellationToken cancellationToken)
     {
@@ -82,11 +88,6 @@ public sealed class VapiToolDispatcher(IEnumerable<IVapiTool> tools, IOptions<Va
         var name = call.Function.Name;
         if (!_tools.TryGetValue(name, out var tool))
         {
-            if (PlannedTools.Contains(name, StringComparer.Ordinal))
-            {
-                return ToolOutcome.Fail(NotAvailableError);
-            }
-
             // The name is the model's text: logged only if it is short and plain.
             logger.LogWarning("Unknown tool {Tool} called on call {CallId}.", name.Length <= 64 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-') ? name : "(not shown)", context.Conversation.ProviderCallId);
             return ToolOutcome.Fail(UnknownToolError);
@@ -98,7 +99,10 @@ public sealed class VapiToolDispatcher(IEnumerable<IVapiTool> tools, IOptions<Va
         try
         {
             // WaitAsync also stops waiting for a tool that ignores its token.
-            return await tool.ExecuteAsync(call.Function.ArgumentsObject(), context, timeout.Token).WaitAsync(budget, cancellationToken);
+            var run = tool.ChangesState
+                ? RunOnceAsync(tool, call, context, timeout.Token)
+                : tool.ExecuteAsync(call.Function.ArgumentsObject(), context, timeout.Token);
+            return await run.WaitAsync(budget, cancellationToken);
         }
         catch (Exception exception) when (exception is TimeoutException || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
@@ -110,6 +114,71 @@ public sealed class VapiToolDispatcher(IEnumerable<IVapiTool> tools, IOptions<Va
             // The exception type and stack only: messages can quote what the caller said.
             logger.LogError("Tool {Tool} failed on call {CallId} with {ExceptionType}; answered with its fallback.\n{StackTrace}", name, context.Conversation.ProviderCallId, exception.GetType().Name, exception.StackTrace);
             return ToolOutcome.Fail(tool.Fallback);
+        }
+    }
+
+    /// <summary>
+    /// Runs a state-changing tool at most once per tool-call id (AP13). The first delivery claims the id, runs the tool
+    /// and stores its outcome; any other delivery, concurrent or later, returns that outcome. If the tool throws, the
+    /// claim is released so a retry can run it. If storing the outcome fails, the claim stays: a duplicate then gets
+    /// the fallback rather than risk a second booking.
+    /// </summary>
+    private async Task<ToolOutcome> RunOnceAsync(IVapiTool tool, VapiToolCall call, ToolCallContext context, CancellationToken cancellationToken)
+    {
+        if (call.Id is not { Length: > 0 and <= 200 } key)
+        {
+            return ToolOutcome.Fail(MissingIdError);
+        }
+
+        while (true)
+        {
+            switch (await results.GetAsync(key, cancellationToken))
+            {
+                case ToolCallFinished finished:
+                    return finished.Outcome.IsError ? ToolOutcome.Fail(finished.Outcome.Text) : ToolOutcome.Ok(finished.Outcome.Text);
+
+                case ToolCallRunning:
+                    await Task.Delay(DuplicatePollInterval, cancellationToken); // until the budget runs out
+                    continue;
+            }
+
+            if (!await results.TryClaimAsync(key, tool.Name, cancellationToken))
+            {
+                continue; // another delivery claimed it between the read and the claim
+            }
+
+            ToolOutcome outcome;
+            try
+            {
+                outcome = await tool.ExecuteAsync(call.Function.ArgumentsObject(), context, cancellationToken);
+            }
+            catch
+            {
+                await ReleaseAsync(key, context);
+                throw;
+            }
+
+            await results.CompleteAsync(key, outcome switch
+            {
+                ToolResult r => new StoredToolOutcome(false, r.Result),
+                ToolError e => new StoredToolOutcome(true, e.Error),
+                _ => throw new InvalidOperationException("Unknown tool outcome."),
+            }, cancellationToken);
+            return outcome;
+        }
+    }
+
+    private async Task ReleaseAsync(string key, ToolCallContext context)
+    {
+        // The tool's own token may be cancelled already (it ran out of time): release with a short one of its own.
+        using var release = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+        try
+        {
+            await results.ReleaseAsync(key, release.Token);
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning("Could not release the claim for a failed tool call on call {CallId} ({ExceptionType}); a retry will get the fallback.", context.Conversation.ProviderCallId, exception.GetType().Name);
         }
     }
 }

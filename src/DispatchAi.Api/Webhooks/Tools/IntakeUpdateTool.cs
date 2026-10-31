@@ -17,8 +17,8 @@ namespace DispatchAi.Api.Webhooks.Tools;
 /// </summary>
 /// <remarks>
 /// Safety escalation does not depend on storage (call-safety spec): the caller's words are screened first by the
-/// pure engine, and if that escalates, the stored update gets only a short best-effort slice of the time budget. The
-/// script is returned whatever happens to storage.
+/// pure engine, and if that escalates, the stored update and the life-safety lead get only a short best-effort slice
+/// of the time budget. The script is returned whatever happens to storage.
 /// </remarks>
 public sealed class IntakeUpdateTool(
     IntakeSessionService sessions,
@@ -26,6 +26,7 @@ public sealed class IntakeUpdateTool(
     TradeConfigurationService tradeConfigurations,
     TradeDefinitionRegistry definitions,
     SafetyRuleSet safetyRules,
+    LifeSafetyLeads lifeSafetyLeads,
     IOptions<VapiWebhookOptions> options,
     ILogger<IntakeUpdateTool> logger)
     : IVapiTool
@@ -53,18 +54,36 @@ public sealed class IntakeUpdateTool(
             try
             {
                 var (state, stored) = await ApplyAsync(context, update, slice.Token);
+                await lifeSafetyLeads.EnsureAsync(context, slice.Token);
                 return ToolOutcome.Ok(stored is SafetyEscalationResult ? Format(stored, state) : Format(escalation));
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
                 logger.LogWarning(
-                    "Safety escalation {RuleId} on call {CallId} returned without saving the session ({ExceptionType}).",
+                    "Safety escalation {RuleId} on call {CallId} returned without saving the session or its life-safety lead ({ExceptionType}).",
                     escalation.RuleId, context.Conversation.ProviderCallId, exception.GetType().Name);
                 return ToolOutcome.Ok(Format(escalation));
             }
         }
 
         var (next, result) = await ApplyAsync(context, update, cancellationToken);
+        if (result is SafetyEscalationResult answered)
+        {
+            // Escalated by an answer: the session is saved; the lead must not delay the script either.
+            using var slice = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            slice.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(1, options.Value.ToolBudgetMilliseconds / 2)));
+            try
+            {
+                await lifeSafetyLeads.EnsureAsync(context, slice.Token);
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                logger.LogWarning(
+                    "Safety escalation {RuleId} on call {CallId} returned without its life-safety lead ({ExceptionType}).",
+                    answered.RuleId, context.Conversation.ProviderCallId, exception.GetType().Name);
+            }
+        }
+
         return ToolOutcome.Ok(Format(result, next));
     }
 

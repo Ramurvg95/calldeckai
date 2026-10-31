@@ -105,8 +105,8 @@
 - [x] 7.3 Wire `intake_update` to the engine and session store. Escalation must not depend on storage. Verify with:
   - integration tests for "intake update returns next question" and "returns safety escalation";
   - a test for "storage unavailable during a safety trigger".
-- [ ] 7.4 Wire `check_availability`, `book_appointment` and `capture_lead` to the M4 use cases, and create the flagged lead from caller ID on escalation. Verify with integration tests for "booking attempt after escalation", "lead from caller ID" and "no further questions after escalation".
-- [ ] 7.5 Add tool idempotency (AP13), with a stored result and `attribute_not_exists`. Verify with tests for "duplicate booking delivery" and "concurrent duplicate deliveries".
+- [x] 7.4 Wire `check_availability`, `book_appointment` and `capture_lead` to the M4 use cases, and create the flagged lead from caller ID on escalation. Verify with integration tests for "booking attempt after escalation", "lead from caller ID" and "no further questions after escalation".
+- [x] 7.5 Add tool idempotency (AP13), with a stored result and `attribute_not_exists`. Verify with tests for "duplicate booking delivery" and "concurrent duplicate deliveries".
 - [ ] 7.6 Add a failure test: with the emulator stopped, `check_availability` returns HTTP 200 and an error that suggests a callback.
 
 ## 8. M7: Call ingestion and dashboard API

@@ -4,9 +4,8 @@ Five scripted phone calls that prove the whole MVP journey on real phone lines: 
 DynamoDB → dashboard. Run them for task 10.2, and again after any change to the prompt, the tools or the workflow
 definitions.
 
-> **Status (2026-10-30): not runnable yet.** The number, webhook routing, tenant resolution and the assistant itself
-> (tasks 6.1–7.1) are done; the calls also need the tools (tasks 7.2–7.6). The setup and dashboard steps below already
-> work. The question order and the outcome each script expects are checked
+> **Status (2026-10-30): runnable.** The number, routing, assistant and all four tools are in place, and repeated
+> tool deliveries take effect once (tasks 6.1–7.5). The question order and the outcome each script expects are checked
 > automatically against the real workflow definitions by `tests/DispatchAi.UnitTests/Intake/ManualE2eScriptTests.cs`;
 > if that test fails, update this document.
 

@@ -57,19 +57,18 @@ OpenSpec CLI and Node come from nvm (`source ~/.bashrc`). Set `OPENSPEC_TELEMETR
 
 ## Status (2026-10-30)
 
-- **Branch `mvp-first-call-journey-full`: 52/59 tasks.** M0, M1, M3, M4, M5, M7 and M8 complete; M2 except owner task 3.6; M6 tasks 7.1–7.3. This work was built in the old Windows copy and committed here. Branch `mvp-first-call-journey`
+- **Branch `mvp-first-call-journey-full`: 54/59 tasks.** M0, M1, M3, M4, M5, M7 and M8 complete; M2 except owner task 3.6; M6 tasks 7.1–7.5. This work was built in the old Windows copy and committed here. Branch `mvp-first-call-journey`
   (`8a533fd`) holds a separate, earlier M0+M1 implementation and is kept only for comparison.
-- **Next: task 7.4**, `check_availability`, `book_appointment` and `capture_lead` as `IVapiTool`s (pattern:
-  `IntakeUpdateTool` in `src/DispatchAi.Api/Webhooks/Tools/`, registered in `DispatchAiApp`), plus the `life_safety`
-  lead from caller ID on escalation. Tools run in `VapiToolDispatcher`: one result per call, result XOR error, HTTP
-  200, `Vapi:ToolBudgetMilliseconds` (4 s) per tool, then the tool's `Fallback`. Arguments: `ToolArguments` (D9 shapes,
-  capped, E.164; "true"/"false" become booleans). `intake_update` screens for safety before touching storage. The
-  assistant is built from `workflows/prompts/assistant.v1.md` (`AssistantPromptBuilder`, `VapiAssistantBuilder`); its
-  tools call `{Vapi:PublicBaseUrl}/webhooks/vapi`, so start the tunnel first and pass its address to the API
-  (docs/local-development.md section 7). Contract tests run over every fixture in
-  `tests/DispatchAi.IntegrationTests/Fixtures/vapi/` (sanitised real payloads; Vapi facts in design.md D2). New
-  fixtures: `scripts/vapi-fixtures/sanitize.ts`, then `scripts/vapi-fixtures/check-pii.sh`. Raw captures in
-  `captures/` contain caller data and the webhook secret: never commit or paste them.
+- **Next: task 7.6**, the failure test: with DynamoDB Local stopped, `check_availability` returns HTTP 200 and an
+  error that suggests a callback. Then the owner's real calls (task 10.2, docs/manual-e2e-test.md). All four D9 tools
+  are live (`src/DispatchAi.Api/Webhooks/Tools/`), run by `VapiToolDispatcher` (one result per call, result XOR error,
+  HTTP 200, 4 s budget, then the tool's `Fallback`). Tools with `ChangesState` (`book_appointment`, `capture_lead`)
+  run at most once per `toolCallId` through `IToolResultStore` (`T#{t}` / `TOOL#{id}`, 30-day TTL); the life-safety
+  lead is claimed once per call. `intake_update` screens for safety before touching storage. The assistant is built
+  from `workflows/prompts/assistant.v1.md`; its tools call `{Vapi:PublicBaseUrl}/webhooks/vapi`, so start the tunnel
+  first and pass its address to the API (docs/local-development.md section 7). Contract tests run over every fixture
+  in `tests/DispatchAi.IntegrationTests/Fixtures/vapi/` (sanitised real payloads; Vapi facts in design.md D2). Raw
+  captures in `captures/` contain caller data and the webhook secret: never commit them.
 - **Integration tests and hosts:** each `WithWebHostBuilder` host watches its config files, and WSL allows 128
   inotify instances. Share hosts in a class fixture (see `VapiFixtureContractTests.Hosts`) instead of one per test case.
 - **Open items for the owner:**

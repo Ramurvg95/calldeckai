@@ -55,11 +55,12 @@ public sealed class VapiToolDispatcherTests(VapiToolDispatcherTests.Host host) :
     }
 
     [Fact]
-    public async Task A_planned_tool_that_is_not_registered_yet_says_so()
+    public void Every_tool_the_assistant_is_given_is_registered()
     {
-        var result = Assert.Single(await CallAsync(("tc1", "check_availability", "{}")));
+        using var scope = host.App.Services.CreateScope();
+        var registered = scope.ServiceProvider.GetServices<IVapiTool>().Select(t => t.Name).ToHashSet();
 
-        Assert.Equal(VapiToolDispatcher.NotAvailableError, result.GetProperty("error").GetString());
+        Assert.Superset(new HashSet<string> { "intake_update", "check_availability", "book_appointment", "capture_lead" }, registered);
     }
 
     // --- spec: "Invalid tool arguments" ---
@@ -131,6 +132,49 @@ public sealed class VapiToolDispatcherTests(VapiToolDispatcherTests.Host host) :
 
         Assert.DoesNotContain(host.Logs.Messages, m => m.Contains("drop table", StringComparison.Ordinal));
         Assert.Contains(host.Logs.Messages, m => m.Contains("Unknown tool (not shown)", StringComparison.Ordinal));
+    }
+
+    // --- task 7.5: state-changing tools run at most once per tool-call id ---
+
+    [Fact]
+    public async Task Ten_concurrent_deliveries_of_one_call_run_the_tool_once_and_get_the_same_result()
+    {
+        var note = Guid.NewGuid().ToString("N");
+
+        var entries = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => CallAsync(("tc-" + note, "count_tool", $$"""{ "note": "{{note}}" }"""))));
+
+        Assert.Equal(1, CountingTool.Runs(note));
+        Assert.Single(entries.Select(e => e[0].GetProperty("result").GetString()).Distinct());
+    }
+
+    [Fact]
+    public async Task A_tool_that_failed_can_run_again_on_a_retry_of_the_same_call()
+    {
+        var note = Guid.NewGuid().ToString("N");
+
+        var first = Assert.Single(await CallAsync(("tc-" + note, "flaky_tool", $$"""{ "note": "{{note}}" }""")));
+        var retry = Assert.Single(await CallAsync(("tc-" + note, "flaky_tool", $$"""{ "note": "{{note}}" }""")));
+
+        Assert.Equal(FlakyTool.FallbackText, first.GetProperty("error").GetString());
+        Assert.Equal("worked on attempt 2", retry.GetProperty("result").GetString());
+    }
+
+    [Fact]
+    public async Task A_tool_that_changes_nothing_is_not_recorded()
+    {
+        var results = await CallAsync(("tc-same", "echo_tool", """{ "note": "a" }"""));
+        var again = await CallAsync(("tc-same", "echo_tool", """{ "note": "b" }"""));
+
+        Assert.Equal(("echo tc-same a", "echo tc-same b"), (results[0].GetProperty("result").GetString(), again[0].GetProperty("result").GetString()));
+    }
+
+    [Fact]
+    public async Task A_state_changing_call_without_an_id_is_refused()
+    {
+        var result = Assert.Single(await CallAsync(("", "count_tool", """{ "note": "no-id" }""")));
+
+        Assert.Equal(VapiToolDispatcher.MissingIdError, result.GetProperty("error").GetString());
+        Assert.Equal(0, CountingTool.Runs("no-id"));
     }
 
     // --- helpers ---
@@ -225,6 +269,49 @@ public sealed class VapiToolDispatcherTests(VapiToolDispatcherTests.Host host) :
         }
     }
 
+    /// <summary>Changes state; counts how often it really ran, per note.</summary>
+    private sealed class CountingTool : IVapiTool
+    {
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> Counts = new();
+
+        public string Name => "count_tool";
+
+        public string Fallback => "count failed";
+
+        public bool ChangesState => true;
+
+        public static int Runs(string note) => Counts.GetValueOrDefault(note);
+
+        public async Task<ToolOutcome> ExecuteAsync(JsonElement arguments, ToolCallContext context, CancellationToken cancellationToken)
+        {
+            var runs = Counts.AddOrUpdate(arguments.GetProperty("note").GetString()!, 1, (_, n) => n + 1);
+            await Task.Delay(50, cancellationToken);
+            return ToolOutcome.Ok($"ran {runs} time(s)");
+        }
+    }
+
+    /// <summary>Changes state; throws on its first run for a note, then works.</summary>
+    private sealed class FlakyTool : IVapiTool
+    {
+        public const string FallbackText = "flaky failed";
+
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> Attempts = new();
+
+        public string Name => "flaky_tool";
+
+        public string Fallback => FallbackText;
+
+        public bool ChangesState => true;
+
+        public Task<ToolOutcome> ExecuteAsync(JsonElement arguments, ToolCallContext context, CancellationToken cancellationToken)
+        {
+            var attempt = Attempts.AddOrUpdate(arguments.GetProperty("note").GetString()!, 1, (_, n) => n + 1);
+            return attempt == 1
+                ? throw new InvalidOperationException("first attempt fails")
+                : Task.FromResult(ToolOutcome.Ok($"worked on attempt {attempt}"));
+        }
+    }
+
     /// <summary>The real book_appointment argument parser in front of a stub (the booking itself is task 7.4).</summary>
     private sealed class BookingArgumentsTool : IVapiTool
     {
@@ -253,6 +340,8 @@ public sealed class VapiToolDispatcherTests(VapiToolDispatcherTests.Host host) :
 
         public HttpClient Client { get; private set; } = null!;
 
+        public WebApplicationFactory<Program> App => _app!;
+
         public string NumberId { get; } = Guid.NewGuid().ToString();
 
         public async ValueTask InitializeAsync()
@@ -280,6 +369,8 @@ public sealed class VapiToolDispatcherTests(VapiToolDispatcherTests.Host host) :
                     services.AddScoped<IVapiTool, SlowTool>();
                     services.AddScoped<IVapiTool, StubbornTool>();
                     services.AddScoped<IVapiTool, BookingArgumentsTool>();
+                    services.AddScoped<IVapiTool, CountingTool>();
+                    services.AddScoped<IVapiTool, FlakyTool>();
                 });
             });
             Client = _app.CreateClient();
