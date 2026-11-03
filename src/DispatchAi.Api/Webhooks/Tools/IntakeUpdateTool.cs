@@ -92,7 +92,13 @@ public sealed class IntakeUpdateTool(
         var conversationId = context.Conversation.Id;
         var current = await sessions.GetAsync(conversationId, cancellationToken);
         var offerings = await OfferingsAsync(current, cancellationToken);
-        return await sessions.UpdateAsync(conversationId, state => IntakeEngine.Apply(offerings, safetyRules, state, update), cancellationToken);
+        // Safety screening below still sees every submitted answer; only recording is limited to grounded ones.
+        var (grounded, ungrounded) = AnswerGrounding.Check(update, offerings);
+        return await sessions.UpdateAsync(conversationId, state =>
+        {
+            var (next, result) = IntakeEngine.Apply(offerings, safetyRules, state, grounded);
+            return (next, ungrounded.Count == 0 || result is SafetyEscalationResult ? result : result with { Rejected = [.. result.Rejected, .. ungrounded] });
+        }, cancellationToken);
     }
 
     /// <summary>The tenant's enabled trades; the session's own trade at the definition version it started with.</summary>
@@ -128,6 +134,7 @@ public sealed class IntakeUpdateTool(
                 ["answerType"] = Snake(ask.Question.Type.ToString()),
                 ["options"] = ask.Question.Type == AnswerType.Choice ? new JsonArray([.. ask.Question.Options.Select(o => (JsonNode)o)]) : null,
                 ["pending"] = new JsonArray([.. ask.Pending.Take(IntakeEngine.MaxPending).Select(q => (JsonNode)new JsonObject { ["id"] = q.Id, ["text"] = q.Text })]),
+                ["say"] = AskGuidance(ask.Question),
             },
             ClarifyResult clarify => new JsonObject
             {
@@ -167,5 +174,58 @@ public sealed class IntakeUpdateTool(
         return json.ToJsonString();
     }
 
+    /// <summary>How to ask and answer this question: the model must not reshape it or fill in an answer itself.</summary>
+    private static string AskGuidance(QuestionDefinition question) => question.Type switch
+    {
+        AnswerType.Choice => $"Ask this question as written. Submit exactly one of these option ids that matches what the caller said: {string.Join(", ", question.Options)}. If none clearly matches, offer the options.",
+        AnswerType.Boolean => "Ask this question as written. Submit true or false, only from the caller's answer.",
+        _ => "Ask this question as written. Submit the caller's own words; never invent an answer.",
+    };
+
     private static string Snake(string pascal) => JsonNamingPolicy.SnakeCaseLower.ConvertName(pascal);
+}
+
+/// <summary>
+/// Keeps the model from recording answers the caller never gave (found on a real test call: an invented gate code).
+/// A free-text answer is recorded only if it shares at least one word (three or more letters, or any number) with the
+/// caller's words in the same turn; otherwise it is rejected with a reason that tells the assistant to ask. Choice and
+/// yes/no answers are option ids and booleans, so they are not checked this way.
+/// </summary>
+public static partial class AnswerGrounding
+{
+    public const string Reason = "This is not in what the caller just said. Do not invent answers: ask the caller, and submit their own words.";
+
+    private static readonly HashSet<string> Ignored = new(StringComparer.Ordinal)
+    {
+        "the", "and", "for", "are", "was", "yes", "yeah", "not", "you", "your", "our", "there", "that", "this", "with", "have", "has", "any", "anything",
+    };
+
+    public static (IntakeUpdate Grounded, IReadOnlyList<RejectedAnswer> Rejected) Check(IntakeUpdate update, IntakeOfferings offerings)
+    {
+        var textQuestions = offerings.Offered.SelectMany(t => t.Categories).SelectMany(c => c.Questions)
+            .Where(q => q.Type == AnswerType.Text).Select(q => q.Id).ToHashSet(StringComparer.Ordinal);
+        var said = Words(update.Statement);
+
+        var rejected = new List<RejectedAnswer>();
+        var kept = new List<SubmittedAnswer>();
+        foreach (var answer in update.Answers)
+        {
+            if (answer.Value is TextValue text && textQuestions.Contains(answer.QuestionId) && !Words(text.Value).Overlaps(said))
+            {
+                rejected.Add(new RejectedAnswer(answer.QuestionId, Reason));
+            }
+            else
+            {
+                kept.Add(answer);
+            }
+        }
+
+        return (rejected.Count == 0 ? update : update with { Answers = kept }, rejected);
+    }
+
+    private static HashSet<string> Words(string? text) =>
+        [.. Word().Matches(text?.ToLowerInvariant() ?? "").Select(m => m.Value).Where(w => (w.Length >= 3 || w.All(char.IsAsciiDigit)) && !Ignored.Contains(w))];
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"[a-z0-9]+")]
+    private static partial System.Text.RegularExpressions.Regex Word();
 }

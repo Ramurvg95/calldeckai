@@ -106,9 +106,15 @@ public sealed class AssistantBuilderTests
         Assert.Contains("AI assistant", prompt.FirstMessage, StringComparison.Ordinal); // AI disclosure in the greeting
         Assert.Contains("Ask one question at a time: exactly the question `intake_update` returned", prompt.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("Every question you ask comes from the `intake_update` tool.", prompt.SystemPrompt, StringComparison.Ordinal);
-        Assert.Contains("Never ask again for something the caller already told you.", prompt.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("Never ask again for something the caller already told you, including in how they first described the problem", prompt.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("Never promise a price, an arrival time, a repair, a booking or a callback time that a tool has not confirmed.", prompt.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("Never give technical, repair or troubleshooting advice, and never offer a service the business has not approved.", prompt.SystemPrompt, StringComparison.Ordinal);
+
+        // Prompt tuning after the first real call (task 10.2 notes).
+        Assert.Contains("Never invent, guess or assume an answer.", prompt.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("Do not ask for the caller's name, address or phone number until `intake_update` returns `complete`", prompt.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("For a question with `answerType` `choice`, ask it as written.", prompt.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("Read the caller's name and address back to them to confirm them.", prompt.SystemPrompt, StringComparison.Ordinal);
     }
 
     [Theory]

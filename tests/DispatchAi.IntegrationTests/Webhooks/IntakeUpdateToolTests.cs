@@ -74,6 +74,54 @@ public sealed class IntakeUpdateToolTests(IntakeUpdateToolTests.Host host) : ICl
     }
 
     [Fact]
+    public async Task A_choice_question_tells_the_assistant_which_option_ids_to_submit()
+    {
+        var result = await IntakeAsync(host.Normal, NewCallId(), """{ "statement": "my ceiling is leaking" }""");
+
+        var say = result.GetProperty("say").GetString()!;
+        Assert.Contains("Ask this question as written", say, StringComparison.Ordinal);
+        Assert.All(result.GetProperty("options").EnumerateArray(), o => Assert.Contains(o.GetString()!, say, StringComparison.Ordinal));
+    }
+
+    // Found on a real test call: the model recorded "The gate code is 1234" when the caller had only said "Yeah".
+    [Fact]
+    public async Task A_text_answer_the_caller_did_not_give_is_rejected_and_asked_for()
+    {
+        var callId = NewCallId();
+        await LeakUntilStartedWhenAsync(callId);
+
+        var result = await IntakeAsync(host.Normal, callId, """{ "statement": "Yeah.", "answers": [ { "questionId": "started_when", "value": "The leak started 1234 days ago" } ] }""");
+
+        Assert.Equal("started_when", result.GetProperty("questionId").GetString());
+        var rejected = Assert.Single(result.GetProperty("rejected").EnumerateArray());
+        Assert.Equal(("started_when", Api.Webhooks.Tools.AnswerGrounding.Reason), (rejected.GetProperty("questionId").GetString(), rejected.GetProperty("reason").GetString()));
+        Assert.False((await SessionAsync(callId))!.Answers.ContainsKey("started_when"));
+    }
+
+    [Fact]
+    public async Task A_text_answer_in_the_callers_words_is_recorded()
+    {
+        var callId = NewCallId();
+        await LeakUntilStartedWhenAsync(callId);
+
+        var result = await IntakeAsync(host.Normal, callId, """{ "statement": "About an hour ago.", "answers": [ { "questionId": "started_when", "value": "about an hour ago" } ] }""");
+
+        Assert.Equal("complete", result.GetProperty("action").GetString());
+        Assert.False(result.TryGetProperty("rejected", out _));
+        Assert.Equal(Domain.Workflows.AnswerValue.Of("about an hour ago"), (await SessionAsync(callId))!.Answers["started_when"].Value);
+    }
+
+    private async Task LeakUntilStartedWhenAsync(string callId)
+    {
+        await IntakeAsync(host.Normal, callId, """{ "statement": "my ceiling is leaking" }""");
+        var next = await IntakeAsync(host.Normal, callId, """
+            { "statement": "from the ceiling, it's flowing, not near anything electrical",
+              "answers": [ { "questionId": "leak_location", "value": "ceiling" }, { "questionId": "water_flowing_now", "value": true }, { "questionId": "near_electrical", "value": false } ] }
+            """);
+        Assert.Equal("started_when", next.GetProperty("questionId").GetString());
+    }
+
+    [Fact]
     public async Task A_service_the_tenant_does_not_offer_is_not_offered()
     {
         var result = await IntakeAsync(host.Normal, NewCallId(), """{ "statement": "my air conditioner is not cooling at all" }""");

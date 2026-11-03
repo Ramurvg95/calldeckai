@@ -184,6 +184,22 @@ Copy this table into the task 10.2 notes for each run.
   [cost-assumptions.md](cost-assumptions.md), which estimates about $0.09/min (task 10.3).
 - **Prompt tuning:** any wording or behaviour you had to change, and why.
 
+## Findings from test calls
+
+### 2026-10-31, call 1 (leak, booking): not booked
+
+Outcome `info_only`, 2 minutes, ended by the assistant on "goodbye". Intake ran in order, one question at a time, with
+the AI disclosure and no price or repair talk. It did not book:
+
+| Seen | Cause | Change |
+|---|---|---|
+| Asked "Is the water coming from the ceiling?" and never recorded `leak_location`, although the caller had said "kitchen ceiling" | The model turned a choice question into yes/no and ignored the first description | Prompt: use the first description; ask choice questions as written and submit an option id. The `ask` result now says which ids to submit (`say`). |
+| Asked for name, address and phone before intake was complete, then called `capture_lead` (refused: `missing leak_location`) instead of `check_availability` | The prompt did not forbid collecting contact details early | Prompt: no name, address or phone until `intake_update` returns `complete` (or the caller asks for a callback) |
+| Stored "The gate code is 1234"; the caller only said "Yeah" | **The model invented an answer** | Prompt: never invent answers. Backend: a free-text answer is recorded only if it shares a word with the caller's words in that turn; otherwise it is rejected with "ask the caller" (`AnswerGrounding`) |
+| "Ram" heard as "Sam" | Speech recognition | Prompt: read the name and address back; ask to spell a name if unsure |
+| 25 s of silence after the caller said their name | The short answer was not transcribed at all, so the assistant never received it | Not fixed: transcriber and end-of-speech settings in Vapi (unverified); see "Latency" |
+| Slow turns, "1 moment" / "This will just take a sec" before most answers | Each turn is one tool round trip (model, then our API through the tunnel, then the model again); the fillers are Vapi's default tool messages | Not fixed yet: the backend answers in 20–50 ms. Options: fewer round trips (design D15 open question), Vapi tool `messages` and speaking settings (unverified) |
+
 ## After the test
 
 - Stop the tunnel. Do not leave the API reachable from the internet when you are not testing.
