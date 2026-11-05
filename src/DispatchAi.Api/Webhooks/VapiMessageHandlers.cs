@@ -85,6 +85,24 @@ public sealed class VapiAssistantRequestHandler(
 
     public async Task<IResult> HandleAsync(VapiAssistantRequest message, CancellationToken cancellationToken)
     {
+        // Vapi waits 7.5 s for the assistant (design D2): with storage down, decline politely well before that.
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        budget.CancelAfter(TimeSpan.FromMilliseconds(webhook.Value.AssistantBudgetMilliseconds));
+        try
+        {
+            return await BuildAsync(message, budget.Token);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogError(
+                "Storage unavailable while building the assistant for call {CallId} ({ExceptionType}); declined.",
+                message.ProviderCallId, exception.GetType().Name);
+            return Results.Json(new { error = NotReadyMessage });
+        }
+    }
+
+    private async Task<IResult> BuildAsync(VapiAssistantRequest message, CancellationToken cancellationToken)
+    {
         if (!await tenants.TryResolveAsync(message, cancellationToken))
         {
             return Results.Json(new { error = UnknownNumberMessage });
@@ -116,19 +134,42 @@ public sealed class VapiAssistantRequestHandler(
 
 /// <summary><c>tool-calls</c>: one result per call, always HTTP 200 (the tools run in <see cref="VapiToolDispatcher"/>).</summary>
 public sealed class VapiToolCallsHandler(
-    VapiTenantResolver tenants, VapiConversations conversations, VapiToolDispatcher dispatcher, ILogger<VapiToolCallsHandler> logger)
+    VapiTenantResolver tenants,
+    VapiConversations conversations,
+    VapiToolDispatcher dispatcher,
+    IOptions<VapiWebhookOptions> options,
+    ILogger<VapiToolCallsHandler> logger)
     : IVapiMessageHandler<VapiToolCalls>
 {
     public const string UnknownNumberError = "This phone number is not set up. Apologise, tell the caller to try again later, and end the call.";
 
     public async Task<IResult> HandleAsync(VapiToolCalls message, CancellationToken cancellationToken)
     {
-        if (!await tenants.TryResolveAsync(message, cancellationToken))
+        // Routing reads storage too (tenant mapping, conversation). It gets the same budget as a tool, and if storage is
+        // down every call still gets HTTP 200 and a usable answer (task 7.6), instead of a 500 long after Vapi gave up.
+        Application.Conversations.Conversation? conversation;
+        using (var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
         {
-            return VapiToolDispatcher.Errors(message, UnknownNumberError);
+            budget.CancelAfter(TimeSpan.FromMilliseconds(options.Value.ToolBudgetMilliseconds));
+            try
+            {
+                if (!await tenants.TryResolveAsync(message, budget.Token))
+                {
+                    return VapiToolDispatcher.Errors(message, UnknownNumberError);
+                }
+
+                conversation = await conversations.GetOrCreateAsync(message, budget.Token);
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                logger.LogError(
+                    "Storage unavailable while routing tool calls for call {CallId} ({ExceptionType}); answered without storage.",
+                    message.ProviderCallId, exception.GetType().Name);
+                return dispatcher.WithoutStorage(message);
+            }
         }
 
-        if (await conversations.GetOrCreateAsync(message, cancellationToken) is not { } conversation)
+        if (conversation is null)
         {
             logger.LogWarning("Vapi tool-calls without a usable call id; every call answered with an error.");
             return VapiToolDispatcher.Errors(message, UnknownNumberError);

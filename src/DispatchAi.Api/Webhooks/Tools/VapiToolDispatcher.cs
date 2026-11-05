@@ -32,6 +32,12 @@ public interface IVapiTool
     string Fallback { get; }
 
     /// <summary>
+    /// The answer when storage cannot be reached at all, before the tool could run; null means "use <see cref="Fallback"/>".
+    /// <c>intake_update</c> uses it to screen for safety without storage.
+    /// </summary>
+    ToolOutcome? WithoutStorage(JsonElement arguments) => null;
+
+    /// <summary>
     /// True for a tool that changes state (books, stores a lead): it then takes effect at most once per tool-call id,
     /// and a repeated delivery gets the stored outcome back (AP13).
     /// </summary>
@@ -75,6 +81,24 @@ public sealed class VapiToolDispatcher(
 
         return Results.Json(new JsonObject { ["results"] = results });
     }
+
+    /// <summary>
+    /// Answers every call when storage could not be reached while routing (task 7.6): each tool's storage-free answer if
+    /// it has one (the safety screen), otherwise its fallback, which offers a callback. Still one entry per call, HTTP 200.
+    /// </summary>
+    public IResult WithoutStorage(VapiToolCalls message) =>
+        Results.Json(new JsonObject
+        {
+            ["results"] = new JsonArray([.. message.ToolCallList.Select(call =>
+            {
+                var outcome = _tools.TryGetValue(call.Function.Name, out var tool)
+                    ? tool.WithoutStorage(call.Function.ArgumentsObject()) ?? ToolOutcome.Fail(tool.Fallback)
+                    : ToolOutcome.Fail(UnknownToolError);
+                return (JsonNode)(outcome is ToolResult r
+                    ? new JsonObject { ["toolCallId"] = call.Id, ["result"] = r.Result }
+                    : new JsonObject { ["toolCallId"] = call.Id, ["error"] = ((ToolError)outcome).Error });
+            })]),
+        });
 
     /// <summary>Answers for every call with the same error (an unknown number, or a call that cannot be used).</summary>
     public static IResult Errors(VapiToolCalls message, string error) =>

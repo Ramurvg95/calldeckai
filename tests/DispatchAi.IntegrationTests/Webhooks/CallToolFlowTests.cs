@@ -71,6 +71,42 @@ public sealed class CallToolFlowTests(CallToolFlowTests.Host host) : IClassFixtu
         Assert.Equal(ConversationOutcome.Booked, (await ConversationAsync(call)).Outcome);
     }
 
+    // Found on a real test call: after booking, the model booked again (new tool-call id) to "confirm" the number.
+    [Fact]
+    public async Task A_call_that_already_has_a_booking_is_never_booked_again()
+    {
+        var call = await CompletedLeakIntakeAsync();
+        var slots = (await ToolAsync(call, "check_availability", "{}")).GetProperty("slots").EnumerateArray().Select(s => s.GetProperty("slotId").GetString()).ToList();
+        var first = await ToolAsync(call, "book_appointment", $$"""{ "slotId": "{{slots[0]}}", "name": "Pat Tester", "address": "{{Address}}" }""");
+
+        var second = await ToolAsync(call, "book_appointment", $$"""{ "slotId": "{{slots[1]}}", "name": "Pat Tester", "address": "{{Address}}", "phone": "(217) 555-0142" }""");
+
+        Assert.Equal("already_booked", second.GetProperty("action").GetString());
+        Assert.Equal(first.GetProperty("time").GetString(), second.GetProperty("time").GetString());
+        Assert.Equal(1, await CountAsync("APPT#", await ConversationIdAsync(call)));
+        var stillFree = await ToolAsync(await CompletedLeakIntakeAsync(), "check_availability", "{}");
+        Assert.Contains(stillFree.GetProperty("slots").EnumerateArray(), s => s.GetProperty("slotId").GetString() == slots[1]);
+    }
+
+    // Found on a real test call: a booking for "Caller".
+    [Theory]
+    [InlineData("Caller")]
+    [InlineData("the customer.")]
+    [InlineData("Unknown")]
+    public async Task A_placeholder_name_is_not_accepted(string name)
+    {
+        var call = await CompletedLeakIntakeAsync();
+        var slot = (await ToolAsync(call, "check_availability", "{}")).GetProperty("slots")[0].GetProperty("slotId").GetString();
+
+        var booking = await ToolEntryAsync(call, "book_appointment", $$"""{ "slotId": "{{slot}}", "name": "{{name}}", "address": "{{Address}}" }""");
+        var lead = await ToolAsync(call, "capture_lead", $$"""{ "name": "{{name}}" }""");
+
+        Assert.Contains("'name' (ask the caller for their name)", booking.GetProperty("error").GetString(), StringComparison.Ordinal);
+        Assert.Equal("missing", lead.GetProperty("action").GetString());
+        Assert.Contains("name", lead.GetProperty("fields").EnumerateArray().Select(f => f.GetString()));
+        Assert.Null((await ConversationAsync(call)).AppointmentId);
+    }
+
     [Fact]
     public async Task Booking_before_intake_is_complete_asks_the_next_question_instead()
     {

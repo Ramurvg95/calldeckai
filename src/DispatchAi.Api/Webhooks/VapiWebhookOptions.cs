@@ -36,4 +36,7 @@ public sealed class VapiWebhookOptions
     /// (design D2).
     /// </summary>
     public int ToolBudgetMilliseconds { get; set; } = 4000;
+
+    /// <summary>Time to build the assistant before the call is declined politely; Vapi allows 7.5 s in all (design D2).</summary>
+    public int AssistantBudgetMilliseconds { get; set; } = 5000;
 }

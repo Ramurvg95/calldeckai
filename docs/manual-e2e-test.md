@@ -200,6 +200,25 @@ the AI disclosure and no price or repair talk. It did not book:
 | 25 s of silence after the caller said their name | The short answer was not transcribed at all, so the assistant never received it | Not fixed: transcriber and end-of-speech settings in Vapi (unverified); see "Latency" |
 | Slow turns, "1 moment" / "This will just take a sec" before most answers | Each turn is one tool round trip (model, then our API through the tunnel, then the model again); the fillers are Vapi's default tool messages | Not fixed yet: the backend answers in 20–50 ms. Options: fewer round trips (design D15 open question), Vapi tool `messages` and speaking settings (unverified) |
 
+### 2026-11-02, call 1 again (after the fixes above): not booked
+
+Location asked with its options ("filling" understood as ceiling), no early contact details, nothing invented. It then
+looped on the gate-code question and ended with a callback request (`lead_captured`).
+
+| Seen | Cause | Change |
+|---|---|---|
+| "No." / "Nothing." / "1 2 3 4 is the gate code" rejected again and again | **The new grounding check was too strict**: it ignored two-letter words such as "no" and did not join spoken digits | Negatives ("no", "none", "nothing", "nope") count as one word; spoken digits are joined. Unit tests with every answer from the real calls |
+
+### 2026-11-02, call 1 a third time: booked, with two problems
+
+Outcome `booked`, Tuesday at 2 PM. Intake, the gate code and the times worked.
+
+| Seen | Cause | Change |
+|---|---|---|
+| "Sorry, that time is no longer available", then a second set of times | The first booking (12 PM) **had succeeded**; the model then asked for the phone number "to confirm" and booked again, so its own booking blocked the slot. **Two appointments for one call** | Backend: a call that already has an appointment is never booked again (`already_booked`). Prompt: collect name, address and callback number first, book once |
+| Booking under the name "Caller" | The model never asked the name and filled in a placeholder | Backend: placeholder names are rejected ("ask the caller for their name"). Prompt: never use a placeholder |
+| Said goodbye but did not hang up | The model did not use the `endCall` tool | `endCallPhrases: ["goodbye"]`: Vapi hangs up when the assistant says it (documented). Prompt: say "goodbye" only at the end |
+
 ## After the test
 
 - Stop the tunnel. Do not leave the API reachable from the internet when you are not testing.

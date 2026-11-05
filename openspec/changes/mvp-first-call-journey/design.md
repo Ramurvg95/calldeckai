@@ -174,6 +174,9 @@ timeout). `scripts/vapi-fixtures/sanitize.ts` makes them and
 - **Declining a call.** An `assistant-request` answered with `{ "error": "<text>" }` is documented as "an error
   message to be spoken to the caller" (server-events page, checked 2026-10-30); the page does not say whether Vapi then
   ends the call (unverified). The backend uses it for an unknown or deactivated number (task 6.6).
+- **Hanging up without the model.** `endCallPhrases` (assistant): "phrases that, if spoken by the assistant, will
+  trigger the call to be hung up. Case insensitive." (assistants/create reference, checked 2026-11-02). The model did
+  not always use `endCall` on real calls, so the assistant also has `endCallPhrases: ["goodbye"]`.
 - **Silence.** Without `silenceTimeoutSeconds`, Vapi ended a call with no caller speech after about 30 s
   (`endedReason: "silence-timed-out"`). The production assistant must not keep the caller waiting silently that long.
 

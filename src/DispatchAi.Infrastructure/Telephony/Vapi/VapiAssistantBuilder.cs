@@ -30,6 +30,9 @@ public static class VapiAssistantBuilder
     /// </summary>
     public static readonly IReadOnlyList<string> ServerMessages = ["tool-calls", "end-of-call-report"];
 
+    /// <summary>Said by the assistant only at the end of a call (the prompt tells it so); Vapi then hangs up.</summary>
+    public static readonly IReadOnlyList<string> EndCallPhrases = ["goodbye"];
+
     /// <param name="toolServerUrl">Absolute URL of this backend's webhook, which every tool calls.</param>
     /// <param name="webhookSecret">
     /// Sent in each tool's <c>server.headers</c>: Vapi attaches the org credential only to URLs from saved configuration
@@ -112,6 +115,10 @@ public static class VapiAssistantBuilder
                         new JsonObject { ["type"] = "endCall" }),
                 },
                 ["serverMessages"] = new JsonArray([.. ServerMessages.Select(m => (JsonNode)m)]),
+
+                // Vapi hangs up when the assistant itself says one of these (documented, checked 2026-11-02), so ending
+                // the call does not depend on the model remembering the endCall tool (it did not on a real test call).
+                ["endCallPhrases"] = new JsonArray([.. EndCallPhrases.Select(p => (JsonNode)p)]),
                 ["artifactPlan"] = new JsonObject { ["recordingEnabled"] = false }, // Vapi records by default
             },
         };

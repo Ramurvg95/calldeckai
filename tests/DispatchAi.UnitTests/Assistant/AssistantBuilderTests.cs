@@ -114,7 +114,9 @@ public sealed class AssistantBuilderTests
         Assert.Contains("Never invent, guess or assume an answer.", prompt.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("Do not ask for the caller's name, address or phone number until `intake_update` returns `complete`", prompt.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("For a question with `answerType` `choice`, ask it as written.", prompt.SystemPrompt, StringComparison.Ordinal);
-        Assert.Contains("Read the caller's name and address back to them to confirm them.", prompt.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("Read the name and address back to confirm", prompt.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("never book a second time in the same call", prompt.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("Never use a placeholder such as \"Caller\" for the name.", prompt.SystemPrompt, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -212,6 +214,7 @@ public sealed class AssistantBuilderTests
         });
         Assert.Single(tools, t => t!["type"]!.GetValue<string>() == "endCall");
         Assert.Equal(["tool-calls", "end-of-call-report"], assistant["serverMessages"]!.AsArray().Select(m => m!.GetValue<string>()));
+        Assert.Equal(["goodbye"], assistant["endCallPhrases"]!.AsArray().Select(m => m!.GetValue<string>()));
         Assert.Equal(["statement"], Required(functions[0]));
         Assert.Equal(["slotId", "name", "address"], Required(functions[2]));
         Assert.DoesNotContain("tenant", functions.ToJsonArray().ToJsonString(), StringComparison.OrdinalIgnoreCase); // tenantId is never a parameter (D9)

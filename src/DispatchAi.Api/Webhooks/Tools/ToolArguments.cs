@@ -72,7 +72,7 @@ public static class ToolArguments
     {
         var missing = new List<string>();
         var slotId = Text(arguments, "slotId", SlotIdMaxLength);
-        var name = Text(arguments, "name", NameMaxLength);
+        var name = Name(arguments);
         var address = Text(arguments, "address", TextMaxLength);
         if (slotId is null)
         {
@@ -110,7 +110,21 @@ public static class ToolArguments
     }
 
     public static Parsed<LeadArguments> CaptureLead(JsonElement arguments) =>
-        Parsed<LeadArguments>.Ok(new LeadArguments(Text(arguments, "name", NameMaxLength), Text(arguments, "phone", 40), Text(arguments, "address", TextMaxLength)));
+        Parsed<LeadArguments>.Ok(new LeadArguments(Name(arguments), Text(arguments, "phone", 40), Text(arguments, "address", TextMaxLength)));
+
+    /// <summary>
+    /// Words the model uses when it has no name (found on a real test call: a booking for "Caller"). Treated as no name,
+    /// so the tool asks for it.
+    /// </summary>
+    public static readonly IReadOnlySet<string> PlaceholderNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "caller", "the caller", "customer", "the customer", "client", "unknown", "n/a", "na", "none", "no name", "name", "sir", "madam", "ma'am", "user",
+    };
+
+    private static string? Name(JsonElement arguments) =>
+        Text(arguments, "name", NameMaxLength) is { } name && !PlaceholderNames.Contains(name.Trim().TrimEnd('.', '!', ','))
+            ? name
+            : null;
 
     /// <summary>A trimmed, capped string, or null if the field is missing, empty or not text.</summary>
     private static string? Text(JsonElement arguments, string field, int maxLength)

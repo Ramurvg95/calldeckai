@@ -37,6 +37,13 @@ public sealed class IntakeUpdateTool(
         "The intake system is not responding. Apologise. If the caller has described any danger, say: \"If anyone is in "
         + "danger, leave the building and call 911 from outside.\" Otherwise offer to take a callback request with capture_lead.";
 
+    /// <summary>Storage is down before the turn could be loaded: still escalate if the caller's words call for it.</summary>
+    public ToolOutcome? WithoutStorage(JsonElement arguments) =>
+        ToolArguments.IntakeUpdate(arguments).Value is { } update
+        && IntakeEngine.Apply(new IntakeOfferings([], [.. definitions.Latest]), safetyRules, IntakeState.Empty, update).Result is SafetyEscalationResult escalation
+            ? ToolOutcome.Ok(Format(escalation))
+            : null;
+
     public async Task<ToolOutcome> ExecuteAsync(JsonElement arguments, ToolCallContext context, CancellationToken cancellationToken)
     {
         var parsed = ToolArguments.IntakeUpdate(arguments);
@@ -94,6 +101,13 @@ public sealed class IntakeUpdateTool(
         var offerings = await OfferingsAsync(current, cancellationToken);
         // Safety screening below still sees every submitted answer; only recording is limited to grounded ones.
         var (grounded, ungrounded) = AnswerGrounding.Check(update, offerings);
+        if (ungrounded.Count > 0)
+        {
+            logger.LogInformation(
+                "intake_update on call {CallId}: answers for {QuestionIds} rejected as not in the caller's words.",
+                context.Conversation.ProviderCallId, string.Join(",", ungrounded.Select(r => r.QuestionId)));
+        }
+
         return await sessions.UpdateAsync(conversationId, state =>
         {
             var (next, result) = IntakeEngine.Apply(offerings, safetyRules, state, grounded);
@@ -190,6 +204,8 @@ public sealed class IntakeUpdateTool(
 /// A free-text answer is recorded only if it shares at least one word (three or more letters, or any number) with the
 /// caller's words in the same turn; otherwise it is rejected with a reason that tells the assistant to ask. Choice and
 /// yes/no answers are option ids and booleans, so they are not checked this way.
+/// Spoken digits are joined first ("1 2 3 4" is 1234), and every negative ("no", "none", "nothing", "nope") counts as
+/// the same word, so "No gate code" grounds in a caller's "No." (both found on the second real test call).
 /// </summary>
 public static partial class AnswerGrounding
 {
@@ -223,9 +239,22 @@ public static partial class AnswerGrounding
         return (rejected.Count == 0 ? update : update with { Answers = kept }, rejected);
     }
 
-    private static HashSet<string> Words(string? text) =>
-        [.. Word().Matches(text?.ToLowerInvariant() ?? "").Select(m => m.Value).Where(w => (w.Length >= 3 || w.All(char.IsAsciiDigit)) && !Ignored.Contains(w))];
+    private static readonly HashSet<string> Negatives = new(StringComparer.Ordinal) { "no", "none", "nothing", "nope", "nah", "na" };
+
+    private static HashSet<string> Words(string? text)
+    {
+        var joined = DigitGap().Replace(text?.ToLowerInvariant() ?? "", "");
+        return
+        [
+            .. Word().Matches(joined).Select(m => m.Value)
+                .Select(w => Negatives.Contains(w) ? "no" : w)
+                .Where(w => (w.Length >= 3 || w == "no" || w.All(char.IsAsciiDigit)) && !Ignored.Contains(w)),
+        ];
+    }
 
     [System.Text.RegularExpressions.GeneratedRegex(@"[a-z0-9]+")]
     private static partial System.Text.RegularExpressions.Regex Word();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<=\d)[\s,.-]+(?=\d)")]
+    private static partial System.Text.RegularExpressions.Regex DigitGap();
 }

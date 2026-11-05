@@ -139,6 +139,8 @@ public sealed class CheckAvailabilityTool(CallFactsReader facts, AppointmentBook
 public sealed class BookAppointmentTool(
     CallFactsReader facts,
     AppointmentBookingService bookings,
+    IScheduleStore schedule,
+    BusinessProfileService profiles,
     IntakeSessionService sessions,
     TradeConfigurationService tradeConfigurations,
     TradeDefinitionRegistry definitions,
@@ -165,6 +167,14 @@ public sealed class BookAppointmentTool(
         }
 
         var conversationId = context.Conversation.Id;
+
+        // One booking per call (found on a real test call: the model booked again to "confirm" the phone number).
+        // A repeat of the same tool call is already answered by the dispatcher; this catches a new call id.
+        if ((await facts.GetConversationAsync(conversationId, cancellationToken))?.AppointmentId is { } existingId)
+        {
+            return ToolOutcome.Ok(await AlreadyBookedAsync(existingId, cancellationToken));
+        }
+
         if (booking.Answers.Count > 0)
         {
             // Booking answers go through the intake engine first: recorded with the session, and screened for safety.
@@ -211,6 +221,23 @@ public sealed class BookAppointmentTool(
                 throw new InvalidOperationException("Unknown booking result.");
         }
     }
+
+    private async Task<string> AlreadyBookedAsync(string appointmentId, CancellationToken cancellationToken)
+    {
+        var appointment = await schedule.GetAppointmentAsync(appointmentId, cancellationToken);
+        var zone = (await profiles.GetAsync(cancellationToken))?.TimeZone is { } id ? TimeZoneInfo.FindSystemTimeZoneById(id) : TimeZoneInfo.Utc;
+        return new JsonObject
+        {
+            ["action"] = "already_booked",
+            ["time"] = appointment is null ? null : SlotCalculator.Spoken(TimeZoneInfo.ConvertTime(appointment.StartUtc, zone)),
+            ["say"] = BookAppointmentReplies.AlreadyBookedSay,
+        }.ToJsonString();
+    }
+}
+
+public static class BookAppointmentReplies
+{
+    public const string AlreadyBookedSay = "This call already has a booking. Do not book again: confirm this time, and tell the caller the team will contact them about any change.";
 }
 
 /// <summary><c>capture_lead</c> (design D9, task 7.4): a callback request. No time is ever promised.</summary>
