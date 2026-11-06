@@ -57,9 +57,10 @@ OpenSpec CLI and Node come from nvm (`source ~/.bashrc`). Set `OPENSPEC_TELEMETR
 
 ## Status (2026-10-30)
 
-- **Branch `mvp-first-call-journey-full`: 55/59 tasks.** M0, M1, M3, M4, M5, M7 and M8 complete; M2 except owner task 3.6; M6 complete. This work was built in the old Windows copy and committed here. Branch `mvp-first-call-journey`
+- **Branch `mvp-first-call-journey-full`: 56/59 tasks.** M0, M1, M3, M4, M5, M7 and M8 complete; M2 except owner task 3.6; M6 complete; M9 task 10.1. This work was built in the old Windows copy and committed here. Branch `mvp-first-call-journey`
   (`8a533fd`) holds a separate, earlier M0+M1 implementation and is kept only for comparison.
-- **Next: task 10.1** (verify the manual call script), then 10.2 (the owner's five real calls) and 10.3.
+- **Next: task 10.2** (the owner's five real calls, docs/manual-e2e-test.md; the scripts are also checked automatically by
+  `ManualCallScriptTests`), then 10.3 (final quality gate and cost update).
   **Pending in the pipeline (owner, 2026-11-02):** one more real call 1 (leak, booking) to confirm the fixes from
   calls 2 and 3 (one booking per call, placeholder names rejected, `endCallPhrases`, grounding of "no"/spoken digits);
   findings so far are in docs/manual-e2e-test.md. Also open: silence after short answers and slow turns (Vapi

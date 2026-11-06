@@ -133,7 +133,7 @@
 
 ## 10. M9: End-to-end verification (local, Stage 1)
 
-- [ ] 10.1 Write `docs/manual-e2e-test.md` with scripted calls:
+- [x] 10.1 Write `docs/manual-e2e-test.md` with scripted calls:
   - a plumbing active leak, booked;
   - an HVAC no-heat call, captured as a lead;
   - an electrical flickering-lights call, booked;

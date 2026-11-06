@@ -6,7 +6,10 @@ namespace DispatchAi.Domain.Intake;
 /// The structured service summary for the technician (trade-intake spec). Everything in it is what the caller
 /// reported; there is deliberately no field for a diagnosis or a cause.
 /// </summary>
-/// <param name="Urgency">From the category's urgency rules; null while the problem is not identified.</param>
+/// <param name="Urgency">
+/// From the category's urgency rules; always urgent for a call escalated for safety; otherwise null while the problem is
+/// not identified.
+/// </param>
 /// <param name="SafetyFlags">For example <c>life_safety</c> when the call was escalated.</param>
 /// <param name="EscalatedRuleId">The safety rule that escalated the call, if any.</param>
 /// <param name="Answers">Every recorded answer: summary fields first, in definition order, then the rest.</param>
@@ -46,7 +49,8 @@ public static class SummaryBuilder
             var unidentified = state.IsEscalated
                 ? $"Customer reports a problem that was not identified before the call was escalated for safety ({Words(state.EscalatedRuleId!)})."
                 : "Customer reports a problem that was not identified during the call.";
-            return new ServiceSummary(state.Trade, state.CategoryId, null, null, flags, state.EscalatedRuleId, [], [], unidentified);
+            // An escalated call is urgent even when the problem was never identified (as its life-safety lead is).
+            return new ServiceSummary(state.Trade, state.CategoryId, null, state.IsEscalated ? UrgencyLevel.Urgent : null, flags, state.EscalatedRuleId, [], [], unidentified);
         }
 
         var order = category.SummaryFields
@@ -61,7 +65,7 @@ public static class SummaryBuilder
             .Where(q => !q.Required)
             .Select(q => q.Id)
             .ToList();
-        var urgency = UrgencyClassifier.Classify(category, state.Answers);
+        var urgency = state.IsEscalated ? UrgencyLevel.Urgent : UrgencyClassifier.Classify(category, state.Answers);
 
         return new ServiceSummary(
             definition!.Trade,

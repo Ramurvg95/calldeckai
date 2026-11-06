@@ -4,10 +4,12 @@ Five scripted phone calls that prove the whole MVP journey on real phone lines: 
 DynamoDB → dashboard. Run them for task 10.2, and again after any change to the prompt, the tools or the workflow
 definitions.
 
-> **Status (2026-10-30): runnable.** The number, routing, assistant and all four tools are in place, and repeated
-> tool deliveries take effect once (tasks 6.1–7.5). The question order and the outcome each script expects are checked
-> automatically against the real workflow definitions by `tests/DispatchAi.UnitTests/Intake/ManualE2eScriptTests.cs`;
-> if that test fails, update this document.
+> **Status (2026-11-05): runnable and checked (task 10.1).** The setup steps below were run as written. The five calls
+> are also played automatically through the real webhook and checked against each "Expected dashboard" by
+> `tests/DispatchAi.IntegrationTests/Webhooks/ManualCallScriptTests.cs` (the question order alone by
+> `tests/DispatchAi.UnitTests/Intake/ManualE2eScriptTests.cs`). Those tests use the tools the way a well-behaved
+> assistant would; only the real calls show what the AI model actually does.
+> If either test fails, fix the system or update this document.
 
 ## What each call proves
 
@@ -58,11 +60,11 @@ All commands are bash, in WSL, from the repository root (`~/src/dispatch-ai`). U
 
    Then check that `https://<tunnel>/health` returns `Healthy` from a browser.
 
-5. **The dashboard** (terminal 4):
+5. **The dashboard** (terminal 4). Create the sign-in token first: the dev server keeps the terminal busy.
 
    ```bash
-   cd web && npm ci && npm run dev          # http://localhost:5173
-   dotnet user-jwts create --name demo-owner --project ../src/DispatchAi.Api --output token
+   dotnet user-jwts create --name demo-owner --project src/DispatchAi.Api --output token   # copy the token it prints
+   cd web && npm ci && npm run dev          # http://localhost:5173 (keeps running)
    ```
 
    Open http://localhost:5173, paste the token and sign in. The header shows "Dispatch AI · Main Street Home Services"

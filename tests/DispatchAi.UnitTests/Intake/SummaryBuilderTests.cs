@@ -113,6 +113,17 @@ public sealed class SummaryBuilderTests
         Assert.Contains("SAFETY ESCALATION: water electrical contact", summary.TechnicianSummary);
     }
 
+    // Found by the task 10.1 script check: a call escalated before its problem was identified showed no urgency.
+    [Fact]
+    public void A_call_escalated_before_the_problem_was_identified_is_urgent()
+    {
+        var summary = SummaryBuilder.Build(IntakeState.Empty with { EscalatedRuleId = "electrical_arcing" }, definition: null);
+
+        Assert.Equal(UrgencyLevel.Urgent, summary.Urgency);
+        Assert.Equal([SummaryBuilder.LifeSafetyFlag], summary.SafetyFlags);
+        Assert.Contains("escalated for safety (electrical arcing)", summary.TechnicianSummary, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Unidentified_problem_still_gets_a_customer_reports_summary()
     {
