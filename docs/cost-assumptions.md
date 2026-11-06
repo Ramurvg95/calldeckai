@@ -32,7 +32,7 @@ below assumes **no free tier at all**, so it holds either way.
 |---|---|---|---|---|---|
 | AWS (any service) | $0. Nothing in Stage 1 uses AWS. | n/a | No | Design D11 | n/a |
 | DynamoDB Local | $0 (free download, runs on your machine) | n/a | No | AWS DynamoDB Local docs | 2026-10-27 |
-| Development tunnel (Cloudflare quick tunnel, ngrok free or VS Code Dev Tunnels) | $0 for the free tiers | n/a | No | Vendor sites | **Unverified** (from memory). Re-check in task 6.1. |
+| Development tunnel (Cloudflare quick tunnel, chosen in task 6.1) | $0: quick tunnels need no Cloudflare account or payment method | n/a | No | Used in practice | 2026-10-30 to 2026-11-05 (used without an account; the pricing page was not checked) |
 | Vapi live test calls | See the Vapi table: per minute | $5 credit for new accounts | No | vapi.ai/pricing | 2026-10-27 |
 
 ## Stage 2: AWS pilot line items
@@ -91,10 +91,30 @@ prices are listed so the cost of adding one is visible:
 | Item | Pricing unit | Ongoing price | Free tier / credits (separate) | Fixed? | Source | Verified |
 |---|---|---|---|---|---|---|
 | Platform (hosting) fee | per call minute | $0.05/min | $5 credit for new accounts | No | vapi.ai/pricing | 2026-10-27 |
-| Provider costs (STT, LLM, TTS) | per minute (provider-dependent) | Passed through without markup; depends on the chosen models. The deck estimates **≈ $0.09/min in total** including the platform fee. | Included in the $5 credit | No | vapi.ai/pricing; deck | Pass-through model verified 2026-10-27; **the $0.09/min total is unverified** and is measured in task 10.2. |
+| Provider costs (STT, LLM, TTS) | per minute (provider-dependent) | Passed through without markup; depends on the chosen models. **Measured: ≈ $0.063/min in total** including the platform fee (below). The deck estimated ≈ $0.09/min. | Included in the $5 credit | No | vapi.ai/pricing; Vapi end-of-call reports | Pass-through model verified 2026-10-27; total measured 2026-11-06 (test assistant). Billed cost with the real assistant: task 10.2. |
 | Telephony on the Vapi-managed number | per minute | $0 | n/a | No | vapi.ai/pricing | 2026-10-27 |
 | Phone number | per number per month | 1 number included in the base plan; extra lines $10/line/month | The first number is free and needs no payment method (US area codes, inbound only) | Extra lines: **Yes** | docs.vapi.ai/phone-calling; vapi.ai/pricing | 2026-10-27 |
 | Concurrent calls | per plan | 4 included in the base plan | n/a | n/a | vapi.ai/pricing | 2026-10-27 |
+
+#### Measured cost per minute (task 10.3)
+
+From the `cost` and `costBreakdown` fields of Vapi's end-of-call reports for the six capture-mode test calls of
+2026-10-30 (raw captures, git-ignored). Model `gpt-4o-mini` (OpenAI), Vapi's default transcriber (Deepgram
+`nova-2-phonecall`) and voice (`vapi-v2`), recording off.
+
+| Calls | Minutes | Cost | Per minute | Of which (83-second call) |
+|---|---|---|---|---|
+| 6 (19 s to 115 s) | 5.27 | $0.3343 | **$0.063** (range $0.060–0.071) | Vapi platform $0.069 ($0.05/min), transcriber $0.014, voice $0.002, model $0.0002, call analysis $0.0013 |
+
+**Caveats:**
+- **The test assistant was small:** a short prompt, and a tool call on only 2 of the 6 calls. The real assistant sends a
+  prompt of about 1,000 tokens and makes one tool round trip per caller turn (two model calls), so its model cost is
+  higher. At `gpt-4o-mini` prices that is still a fraction of a cent per minute, but it is **unverified** until task
+  10.2's calls.
+- **These are Vapi's reported costs, not an invoice.** Task 10.2 records the billed cost per minute from the Vapi
+  dashboard.
+- **Call analysis (summary) was charged by default** ($0.0013 per call). Our backend does not use it. Turning it off is a
+  small saving, to look at with the 10.2 data.
 
 ### Others
 
@@ -116,7 +136,7 @@ and **no free tier**.
 | CloudFront Free plan + S3 | ≈ $0–1 |
 | CloudWatch logs and 3 alarms | ≈ $0–1 |
 | **AWS total** | **≈ $0–3** |
-| **Vapi** (1,500 × 3 min × ≈ $0.09) | **≈ $400**, variable, per customer usage |
+| **Vapi** (1,500 × 3 min × ≈ $0.063 measured; ≈ $0.09 deck estimate) | **≈ $285–405**, variable, per customer usage |
 
 **Fixed monthly cost at zero traffic:** ≈ $0 on AWS (at most ≈ $0.30 for alarms beyond the free 10), plus $0 for
 Vapi's first number. Vapi minutes dominate, and they scale with customer usage, which subscription pricing covers.
@@ -125,4 +145,4 @@ Vapi's first number. Vapi minutes dominate, and they scale with customer usage, 
 
 1. Check the account plan in **Billing → Free Tier** (see above).
 2. Re-check every **unverified** row, especially the Lambda arm64 rate, the CloudWatch rates and KMS.
-3. Replace the Vapi ≈ $0.09/min estimate with the billed cost per minute measured in task 10.2.
+3. Confirm the measured Vapi ≈ $0.063/min with the billed cost per minute of the real assistant (task 10.2).

@@ -142,7 +142,7 @@
 
   Verify that every step runs as written.
 - [ ] 10.2 **Owner and Claude:** run the five calls. Verify that each one shows the expected outcome, summary and flags in the dashboard. Record the per-turn latency, any prompt tuning, and the Vapi cost per minute as billed.
-- [ ] 10.3 Run the full quality gate: `dotnet build`, `dotnet test` (with DynamoDB Local), `npm run lint`, `npm test` and `npm run build`. Record the commands and their results in the change summary, and update `docs/cost-assumptions.md` with the measured Vapi cost.
+- [x] 10.3 Run the full quality gate: `dotnet build`, `dotnet test` (with DynamoDB Local), `npm run lint`, `npm test` and `npm run build`. Record the commands and their results in the change summary, and update `docs/cost-assumptions.md` with the measured Vapi cost.
 
 ## Workflow follow-up
 
@@ -150,3 +150,21 @@
 - Propose `deploy-aws-pilot` (Stage 2): Lambda + API Gateway HTTP API + DynamoDB + Cognito + Parameter Store + CloudWatch, deployed with IaC. Include a CDK synth assertion that rules out NAT gateways, load balancers, EC2/ECS, RDS and provisioned concurrency; a cloud smoke test (a real concurrent booking race and cold-start p95); and a teardown procedure.
 - Propose `urgent-lead-notifications` before any real pilot customer goes live (see the design risk about urgent leads not being seen in time).
 - Later, as separate changes: an SMS and telephony provider comparison, a calendar integration, Stripe billing, and the Stage 3 hosting re-evaluation using measured data.
+
+## Verification record (task 10.3, 2026-11-06)
+
+Run in WSL from `~/src/dispatch-ai` at commit `e9482ab` plus the 10.3 documentation changes, with DynamoDB Local on
+port 8000:
+
+| Command | Result |
+|---|---|
+| `dotnet build DispatchAi.slnx --no-incremental` | 0 warnings, 0 errors |
+| `dotnet test --solution DispatchAi.slnx` | 809 passed, 0 failed, 0 skipped (7.9 s) |
+| `npm run lint` (in `web/`) | `eslint . --max-warnings 0`: no problems |
+| `npm test` (in `web/`) | 5 test files, 58 tests passed |
+| `npm run build` (in `web/`) | built (JS 328 kB, 103 kB gzipped); bundle secret scan passed (4 configured values checked) |
+| `scripts/vapi-fixtures/check-pii.sh` | no personal information or secrets in 17 fixtures |
+
+Measured Vapi cost: ≈ $0.063/min (docs/cost-assumptions.md). Re-run this gate if anything changes after the task 10.2
+calls.
+
