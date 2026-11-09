@@ -26,6 +26,7 @@ public static partial class BusinessProfileValidator
         ValidateHours(errors, profile.Hours ?? []);
         ValidatePostalCodes(errors, profile.ServicedPostalCodes ?? [], limits);
         ValidateTrades(errors, profile.EnabledTrades ?? [], knownTrades);
+        ValidateNotificationEmails(errors, profile.NotificationEmails ?? []);
 
         return errors;
     }
@@ -120,4 +121,29 @@ public static partial class BusinessProfileValidator
 
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9 -]{1,9}$")]
     private static partial Regex PostalCodePattern();
+
+    public const int MaxNotificationEmails = 5;
+
+    /// <summary>0–5 addresses, each of at most 254 characters with one "@", no duplicates whatever their case.</summary>
+    private static void ValidateNotificationEmails(List<ValidationError> errors, IReadOnlyList<string> emails)
+    {
+        if (emails.Count > MaxNotificationEmails)
+        {
+            errors.Add(new("notificationEmails", $"At most {MaxNotificationEmails} notification addresses are allowed."));
+        }
+
+        foreach (var email in emails.Where(e => e is null || e.Length > 254 || !EmailPattern().IsMatch(e)))
+        {
+            errors.Add(new("notificationEmails", $"'{email}' is not a valid email address."));
+        }
+
+        if (emails.Where(e => e is not null).Distinct(StringComparer.OrdinalIgnoreCase).Count() != emails.Count(e => e is not null))
+        {
+            errors.Add(new("notificationEmails", "An address is listed more than once."));
+        }
+    }
+
+    // Deliberately simple: one "@", no spaces, a dot in the domain. The mail service is the final judge.
+    [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
+    private static partial Regex EmailPattern();
 }

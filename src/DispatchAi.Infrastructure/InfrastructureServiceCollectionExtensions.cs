@@ -1,9 +1,11 @@
 using Amazon.DynamoDBv2;
+using Amazon.SimpleEmailV2;
 using DispatchAi.Application.Assistant;
 using DispatchAi.Application.Calendar;
 using DispatchAi.Application.Conversations;
 using DispatchAi.Application.Intake;
 using DispatchAi.Application.Leads;
+using DispatchAi.Application.Notifications;
 using DispatchAi.Application.Profiles;
 using DispatchAi.Application.Scheduling;
 using DispatchAi.Application.Telephony;
@@ -14,6 +16,7 @@ using DispatchAi.Infrastructure.Calendar;
 using DispatchAi.Infrastructure.Conversations;
 using DispatchAi.Infrastructure.Intake;
 using DispatchAi.Infrastructure.Leads;
+using DispatchAi.Infrastructure.Notifications;
 using DispatchAi.Infrastructure.Persistence;
 using DispatchAi.Infrastructure.Profiles;
 using DispatchAi.Infrastructure.Safety;
@@ -98,6 +101,29 @@ public static class InfrastructureServiceCollectionExtensions
             services.AddHttpClient<GoogleCalendarProvider>();
             services.AddTransient<ICalendarProvider>(sp => sp.GetRequiredService<GoogleCalendarProvider>());
             services.AddTransient<ICalendarAuthorization>(sp => sp.GetRequiredService<GoogleAccessTokens>());
+        }
+
+        // Business alerts (business-notifications). Unset sends nothing; tests register the fake explicitly.
+        services.AddOptions<NotificationOptions>().Bind(configuration.GetSection(NotificationOptions.SectionName));
+        services.AddScoped<INotificationStore, DynamoNotificationStore>();
+        services.AddSingleton(configuration.GetSection(NotificationOptions.SectionName).Get<NotificationSettings>() ?? new NotificationSettings());
+        services.AddScoped<NotificationService>();
+        services.AddScoped<CallNotifier>();
+        switch (configuration["Notifications:Sender"])
+        {
+            case FolderEmailSender.SenderName:
+                services.AddSingleton<IEmailSender, FolderEmailSender>();
+                break;
+            case SesEmailSender.SenderName:
+                // Created on first use, so startup makes no network calls; credentials and region from the default
+                // AWS chain (the Lambda role in Stage 2). No SDK retries: the send has its own short timeout.
+                services.AddSingleton<IAmazonSimpleEmailServiceV2>(_ => new AmazonSimpleEmailServiceV2Client(new AmazonSimpleEmailServiceV2Config { MaxErrorRetry = 0 }));
+                services.AddSingleton<IEmailSender, SesEmailSender>();
+                break;
+            case FakeEmailSender.SenderName:
+                services.AddSingleton<FakeEmailSender>();
+                services.AddSingleton<IEmailSender>(sp => sp.GetRequiredService<FakeEmailSender>());
+                break;
         }
 
         services.AddScoped<AppointmentBookingService>();

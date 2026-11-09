@@ -16,7 +16,8 @@
     "greeting": "Thanks for calling Main Street Home Services. I'm an AI assistant. How can I help?",
     "approvedGuidance": "",
     "additionalInstructions": "Keep answers short and friendly.",
-    "enabledTrades": ["plumbing", "hvac", "electrical"]
+    "enabledTrades": ["plumbing", "hvac", "electrical"],
+    "notificationEmails": ["owner@example.com"]
   },
   "phoneNumbers": [
     {

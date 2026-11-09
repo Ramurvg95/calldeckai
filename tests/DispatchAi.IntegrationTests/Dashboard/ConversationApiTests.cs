@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using DispatchAi.Application.Conversations;
+using DispatchAi.Application.Notifications;
 using DispatchAi.Application.Scheduling;
 using DispatchAi.Domain.Conversations;
 using DispatchAi.Domain.Intake;
@@ -8,6 +9,7 @@ using DispatchAi.Domain.Profiles;
 using DispatchAi.Domain.Scheduling;
 using DispatchAi.Domain.Workflows;
 using DispatchAi.Infrastructure.Conversations;
+using DispatchAi.Infrastructure.Notifications;
 using DispatchAi.Infrastructure.Persistence;
 using DispatchAi.Infrastructure.Profiles;
 using DispatchAi.Infrastructure.Scheduling;
@@ -188,6 +190,32 @@ public sealed class ConversationApiTests(WebApplicationFactory<Program> factory,
         Assert.Equal(new DateTimeOffset(2026, 11, 30, 14, 0, 0, TimeSpan.FromHours(-6)), booked.GetProperty("startLocal").GetDateTimeOffset());
         Assert.Equal(TimeSpan.FromHours(-6), booked.GetProperty("startLocal").GetDateTimeOffset().Offset);
         Assert.Equal(JsonValueKind.Null, detail.GetProperty("lead").ValueKind);
+        Assert.Empty(detail.GetProperty("notifications").EnumerateArray());
+    }
+
+    // --- business-notifications spec: "Failed notification visible" ---
+
+    [Fact]
+    public async Task Detail_lists_the_calls_notifications_with_time_or_reason()
+    {
+        var (tenantId, token, store) = await TenantAsync();
+        var conversation = await StoreCallAsync(store, Base);
+        var context = _host.Context(tenantId);
+        var notifications = new DynamoNotificationStore(new TenantScopedTable(table.Client, context, _host.Options), new TenantKeys(context));
+        var safety = (await notifications.ClaimAsync(conversation.Id, NotificationKind.Safety, Base, TimeSpan.FromSeconds(30), Ct))!;
+        await notifications.MarkSentAsync(safety, Base.AddSeconds(2), 2, Ct);
+        var callback = (await notifications.ClaimAsync(conversation.Id, NotificationKind.UrgentCallback, Base, TimeSpan.FromSeconds(30), Ct))!;
+        await notifications.MarkFailedAsync(callback, "unavailable", Ct);
+
+        var detail = await GetJsonAsync($"/api/conversations/{conversation.Id}", token);
+
+        var list = detail.GetProperty("notifications").EnumerateArray().ToList();
+        Assert.Equal(2, list.Count);
+        Assert.Equal(("safety", "sent", 2), (list[0].GetProperty("kind").GetString(), list[0].GetProperty("status").GetString(), list[0].GetProperty("recipients").GetInt32()));
+        Assert.Equal(Base.AddSeconds(2), list[0].GetProperty("sentAtUtc").GetDateTimeOffset());
+        Assert.Equal(("urgent_callback", "failed", "unavailable"),
+            (list[1].GetProperty("kind").GetString(), list[1].GetProperty("status").GetString(), list[1].GetProperty("reason").GetString()));
+        Assert.Equal(JsonValueKind.Null, list[1].GetProperty("sentAtUtc").ValueKind);
     }
 
     [Fact]
@@ -201,6 +229,20 @@ public sealed class ConversationApiTests(WebApplicationFactory<Program> factory,
         var me = await GetJsonAsync("/api/me", token);
 
         Assert.Equal(("Main Street Plumbing", "America/Chicago"), (me.GetProperty("businessName").GetString(), me.GetProperty("timeZone").GetString()));
+        Assert.False(me.GetProperty("notificationsConfigured").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Me_says_whether_notification_addresses_are_set()
+    {
+        var (tenantId, token, _) = await TenantAsync();
+        var context = _host.Context(tenantId);
+        await new DynamoBusinessProfileStore(new TenantScopedTable(table.Client, context, _host.Options), new TenantKeys(context))
+            .SaveAsync(new BusinessProfile("Main Street Plumbing", "America/Chicago", [], "", [], "Hi", "", "", ["plumbing"]) { NotificationEmails = ["owner@example.com"] }, Ct);
+
+        var me = await GetJsonAsync("/api/me", token);
+
+        Assert.True(me.GetProperty("notificationsConfigured").GetBoolean());
     }
 
     // --- spec: "Detail of another tenant's conversation" ---

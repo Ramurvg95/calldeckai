@@ -50,6 +50,7 @@ public static class DispatchAiApp
         builder.Services.AddScoped<VapiToolDispatcher>();
         builder.Services.AddScoped<CallFactsReader>();
         builder.Services.AddScoped<LifeSafetyLeads>();
+        builder.Services.AddScoped<CallAlertTrigger>();
         builder.Services.AddScoped<IVapiTool, IntakeUpdateTool>();
         builder.Services.AddScoped<IVapiTool, CheckAvailabilityTool>();
         builder.Services.AddScoped<IVapiTool, BookAppointmentTool>();

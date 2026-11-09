@@ -27,6 +27,7 @@ public sealed class IntakeUpdateTool(
     TradeDefinitionRegistry definitions,
     SafetyRuleSet safetyRules,
     LifeSafetyLeads lifeSafetyLeads,
+    CallAlertTrigger alerts,
     IOptions<VapiWebhookOptions> options,
     ILogger<IntakeUpdateTool> logger)
     : IVapiTool
@@ -62,6 +63,7 @@ public sealed class IntakeUpdateTool(
             {
                 var (state, stored) = await ApplyAsync(context, update, slice.Token);
                 await lifeSafetyLeads.EnsureAsync(context, slice.Token);
+                await alerts.NotifyAsync(context.Conversation.Id, context.CallerNumber, slice.Token);
                 return ToolOutcome.Ok(stored is SafetyEscalationResult ? Format(stored, state) : Format(escalation));
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
@@ -82,6 +84,7 @@ public sealed class IntakeUpdateTool(
             try
             {
                 await lifeSafetyLeads.EnsureAsync(context, slice.Token);
+                await alerts.NotifyAsync(context.Conversation.Id, context.CallerNumber, slice.Token);
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {

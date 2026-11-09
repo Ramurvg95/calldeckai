@@ -71,6 +71,9 @@ npm-debug.log*
 # Raw Vapi payload captures (dev-only; may contain caller PII)
 captures/
 
+# Local business-alert emails written by the folder sender (contain caller details)
+outbox/
+
 # DynamoDB Local data files
 .dynamodb/
 docker/dynamodb/

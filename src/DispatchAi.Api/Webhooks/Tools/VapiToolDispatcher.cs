@@ -53,7 +53,11 @@ public interface IVapiTool
 /// fallback text instead, so the assistant can offer a callback.
 /// </summary>
 public sealed class VapiToolDispatcher(
-    IEnumerable<IVapiTool> tools, IToolResultStore results, IOptions<VapiWebhookOptions> options, ILogger<VapiToolDispatcher> logger)
+    IEnumerable<IVapiTool> tools,
+    IToolResultStore results,
+    CallAlertTrigger alerts,
+    IOptions<VapiWebhookOptions> options,
+    ILogger<VapiToolDispatcher> logger)
 {
     /// <summary>How often a duplicate delivery checks whether the first one has finished.</summary>
     public static readonly TimeSpan DuplicatePollInterval = TimeSpan.FromMilliseconds(100);
@@ -88,6 +92,8 @@ public sealed class VapiToolDispatcher(
             });
         }
 
+        // A later tool call retries the call's failed business alerts (design N3), unless a tool here already ran a pass.
+        await alerts.RetryAsync(conversation.Id, message.CallerNumber, cancellationToken);
         return Results.Json(new JsonObject { ["results"] = results });
     }
 

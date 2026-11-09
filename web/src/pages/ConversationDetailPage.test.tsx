@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import type { ConversationDetail } from '../api/types.ts'
-import { call, detail, meHandler } from '../test/fixtures.ts'
+import { call, demoBusiness, detail, meHandler } from '../test/fixtures.ts'
 import { renderApp } from '../test/renderApp.tsx'
 import { server } from '../test/server.ts'
 
@@ -192,5 +192,65 @@ describe('conversation detail', () => {
 
     await screen.findByRole('region', { name: 'Transcript' })
     expect(requested).toBe('conv-42')
+  })
+
+  // business-notifications spec: "Notification status is visible on the call"
+  it('shows a sent email alert with its local time and recipients', async () => {
+    server.use(
+      meHandler(),
+      detailReturns(detail({ notifications: [{ kind: 'safety', status: 'sent', sentAtUtc: '2026-11-30T15:01:00Z', recipients: 2, reason: null }] })),
+    )
+    renderApp('/conversations/conv-1', signedIn)
+
+    const alerts = within(await screen.findByRole('region', { name: 'Email alerts' }))
+
+    expect(alerts.getByText('Safety alert: Email alert sent at Nov 30, 2026, 9:01 AM to 2 addresses')).toBeInTheDocument()
+  })
+
+  it('shows a failed email alert as not sent, with the reason', async () => {
+    server.use(
+      meHandler(),
+      detailReturns(detail({ notifications: [{ kind: 'urgent_booking', status: 'failed', sentAtUtc: null, recipients: 0, reason: 'unavailable' }] })),
+    )
+    renderApp('/conversations/conv-1', signedIn)
+
+    const alerts = within(await screen.findByRole('region', { name: 'Email alerts' }))
+
+    expect(alerts.getByText('Urgent booking alert: Email alert not sent: delivery failed (unavailable)')).toBeInTheDocument()
+  })
+
+  it('shows an alert skipped because no address is set', async () => {
+    server.use(
+      meHandler(),
+      detailReturns(detail({ notifications: [{ kind: 'urgent_callback', status: 'skipped', sentAtUtc: null, recipients: 0, reason: 'no_address' }] })),
+    )
+    renderApp('/conversations/conv-1', signedIn)
+
+    const alerts = within(await screen.findByRole('region', { name: 'Email alerts' }))
+
+    expect(alerts.getByText('Urgent callback alert: Email alert not sent: no notification address is set')).toBeInTheDocument()
+  })
+
+  it('has no alerts section for a call without alerts', async () => {
+    server.use(meHandler(), detailReturns(detail()))
+    renderApp('/conversations/conv-1', signedIn)
+
+    await screen.findByRole('region', { name: 'Transcript' })
+    expect(screen.queryByRole('region', { name: 'Email alerts' })).not.toBeInTheDocument()
+  })
+
+  it('warns on every page while no notification address is set', async () => {
+    server.use(meHandler({ ...demoBusiness, notificationsConfigured: false }), detailReturns(detail()))
+    renderApp('/conversations/conv-1', signedIn)
+
+    expect(await screen.findByText(/No notification address is set/)).toBeInTheDocument()
+  })
+
+  it('does not warn when an address is set', async () => {
+    server.use(meHandler(), detailReturns(detail()))
+    renderApp('/conversations/conv-1', signedIn)
+
+    await screen.findByRole('region', { name: 'Transcript' })
+    expect(screen.queryByText(/No notification address is set/)).not.toBeInTheDocument()
   })
 })

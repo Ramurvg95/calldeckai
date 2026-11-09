@@ -17,7 +17,14 @@ public sealed record BusinessProfile(
     string Greeting,
     string ApprovedGuidance,
     string AdditionalInstructions,
-    IReadOnlyList<string> EnabledTrades);
+    IReadOnlyList<string> EnabledTrades)
+{
+    /// <summary>
+    /// Where urgent and safety alerts are emailed (urgent-lead-notifications): 0–5 addresses. None means calls are not
+    /// emailed and the dashboard says so.
+    /// </summary>
+    public IReadOnlyList<string> NotificationEmails { get; init; } = [];
+}
 
 /// <summary>One opening interval in the business's local time. <see cref="Closes"/> must be after <see cref="Opens"/>.</summary>
 public sealed record BusinessHours(DayOfWeek Day, TimeOnly Opens, TimeOnly Closes);

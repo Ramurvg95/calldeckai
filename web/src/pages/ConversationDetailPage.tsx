@@ -2,7 +2,14 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError, UnauthorizedError } from '../api/client.ts'
 import { useApi } from '../api/context.ts'
-import type { ConversationDetail, LinkedAppointment, LinkedLead, ServiceSummary, TranscriptTurn } from '../api/types.ts'
+import type {
+  ConversationDetail,
+  ConversationNotification,
+  LinkedAppointment,
+  LinkedLead,
+  ServiceSummary,
+  TranscriptTurn,
+} from '../api/types.ts'
 import { useBusiness } from '../business/context.ts'
 import { SafetyBadge } from '../components/SafetyBadge.tsx'
 import {
@@ -106,12 +113,52 @@ function CallDetail({ call, timeZone }: { call: ConversationDetail; timeZone: st
         </p>
       )}
 
+      {call.notifications.length > 0 && <Notifications notifications={call.notifications} timeZone={timeZone} />}
       {call.summary && <Summary summary={call.summary} />}
       {call.appointment && <Appointment appointment={call.appointment} />}
       {call.lead && <Lead lead={call.lead} />}
       <Transcript turns={call.transcript} truncated={call.transcriptTruncated} />
     </>
   )
+}
+
+const alertNames: Record<ConversationNotification['kind'], string> = {
+  safety: 'Safety alert',
+  urgent_booking: 'Urgent booking alert',
+  urgent_callback: 'Urgent callback alert',
+}
+
+/** The email alerts sent to the business for this call, or why they were not (design N5). */
+function Notifications({ notifications, timeZone }: { notifications: ConversationNotification[]; timeZone: string | null }) {
+  return (
+    <section aria-labelledby="notifications-heading" className="rounded border border-slate-200 bg-white p-4">
+      <h3 id="notifications-heading" className="mb-2 font-semibold">
+        Email alerts
+      </h3>
+      <ul className="space-y-1 text-sm">
+        {notifications.map((n) => (
+          <li key={n.kind} className={n.status === 'sent' ? 'text-slate-800' : 'text-red-800'}>
+            {alertNames[n.kind]}: {notificationText(n, timeZone)}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function notificationText(n: ConversationNotification, timeZone: string | null): string {
+  switch (n.status) {
+    case 'sent':
+      return `Email alert sent ${n.sentAtUtc ? `at ${formatLocalDateTime(n.sentAtUtc, timeZone)} ` : ''}to ${n.recipients} ${n.recipients === 1 ? 'address' : 'addresses'}`
+    case 'sending':
+      return 'Email alert being sent'
+    case 'skipped':
+      return n.reason === 'no_address'
+        ? 'Email alert not sent: no notification address is set'
+        : 'Email alert not sent: email sending is not set up'
+    case 'failed':
+      return `Email alert not sent: delivery failed${n.reason ? ` (${words(n.reason)})` : ''}`
+  }
 }
 
 function Summary({ summary }: { summary: ServiceSummary }) {

@@ -144,7 +144,8 @@ public sealed class BookAppointmentTool(
     IntakeSessionService sessions,
     TradeConfigurationService tradeConfigurations,
     TradeDefinitionRegistry definitions,
-    SafetyRuleSet safetyRules)
+    SafetyRuleSet safetyRules,
+    CallAlertTrigger alerts)
     : IVapiTool
 {
     public string Name => VapiAssistantBuilder.BookAppointment;
@@ -201,6 +202,7 @@ public sealed class BookAppointmentTool(
         {
             case BookingConfirmed confirmed:
                 await facts.LinkAsync(conversationId, c => c with { AppointmentId = confirmed.Appointment.Id }, cancellationToken);
+                await alerts.NotifyAsync(conversationId, context.CallerNumber, cancellationToken); // an urgent booking
                 return ToolOutcome.Ok(new JsonObject
                 {
                     ["action"] = "booked",
@@ -242,7 +244,7 @@ public static class BookAppointmentReplies
 }
 
 /// <summary><c>capture_lead</c> (design D9, task 7.4): a callback request. No time is ever promised.</summary>
-public sealed class CaptureLeadTool(CallFactsReader facts, LeadCaptureService leads, SafetyRuleSet safetyRules) : IVapiTool
+public sealed class CaptureLeadTool(CallFactsReader facts, LeadCaptureService leads, SafetyRuleSet safetyRules, CallAlertTrigger alerts) : IVapiTool
 {
     public string Name => VapiAssistantBuilder.CaptureLead;
 
@@ -269,6 +271,7 @@ public sealed class CaptureLeadTool(CallFactsReader facts, LeadCaptureService le
         {
             case LeadCaptured captured:
                 await facts.LinkAsync(conversationId, c => c with { LeadId = captured.Lead.Id }, cancellationToken);
+                await alerts.NotifyAsync(conversationId, context.CallerNumber, cancellationToken); // an urgent callback request
                 return ToolOutcome.Ok(new JsonObject
                 {
                     ["action"] = "lead_captured",

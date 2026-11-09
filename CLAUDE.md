@@ -74,6 +74,13 @@ OpenSpec CLI and Node come from nvm (`source ~/.bashrc`). Set `OPENSPEC_TELEMETR
   flow, availability from the connected calendar, bookings written into it, dashboard Calendar page, docs
   (docs/google-calendar.md). Open: task 6.2 (owner creates the Google Cloud project, then a real booking). Archive it
   only after `mvp-first-call-journey`. Local try-out without Google: `--Calendar:Provider=fake`.
+- **Change `urgent-lead-notifications` (2026-11-09): 14/14 tasks.** Safety, urgent-booking and urgent-callback emails
+  to the business's `notificationEmails`, at most once per call and kind (`NOTIFY#` records with a lease), retried at
+  later tool calls and the end-of-call report; status on the call page, banner without an address; senders `folder`
+  (`dotnet run` launch profile; files in `src/DispatchAi.Api/outbox/`, git-ignored, caller PII), `ses` (Stage 2, not
+  set up) and `fake` (tests). docs/notifications.md. Gate 2026-11-09: build 0 warnings, 1008 .NET tests, lint, 74
+  Vitest tests, web build and secret scan pass. Archive after `mvp-first-call-journey`. **Next:** `live-transfer`,
+  then `caller-confirmations` (planned, committed in 9403fcd).
 - **How calls work:** all four D9 tools are live (`src/DispatchAi.Api/Webhooks/Tools/`), run by `VapiToolDispatcher`
   (one result per call, result XOR error, HTTP 200, 4 s budget, then the tool's `Fallback`); `ChangesState` tools run
   once per `toolCallId` (`IToolResultStore`). Routing (tenant, conversation) has the same budget; if storage is down,

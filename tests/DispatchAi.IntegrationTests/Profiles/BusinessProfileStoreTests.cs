@@ -38,7 +38,7 @@ public sealed class BusinessProfileStoreTests(DynamoDbTableFixture fixture) : IC
     public async Task Saved_profile_round_trips()
     {
         var service = ServiceFor("tenant-roundtrip");
-        var profile = Profile();
+        var profile = Profile() with { NotificationEmails = ["owner@example.com", "office@example.com"] };
 
         await service.SaveAsync(profile, Ct);
         var loaded = await service.GetAsync(Ct);
@@ -48,6 +48,7 @@ public sealed class BusinessProfileStoreTests(DynamoDbTableFixture fixture) : IC
         Assert.Equal(profile.Hours, loaded.Hours);
         Assert.Equal(profile.ServicedPostalCodes, loaded.ServicedPostalCodes);
         Assert.Equal(profile.EnabledTrades, loaded.EnabledTrades);
+        Assert.Equal(profile.NotificationEmails, loaded.NotificationEmails);
     }
 
     [Fact]
@@ -76,6 +77,7 @@ public sealed class BusinessProfileStoreTests(DynamoDbTableFixture fixture) : IC
         { "over-long instructions", "additionalInstructions" },
         { "no trade", "enabledTrades" },
         { "unknown trade", "enabledTrades" },
+        { "invalid notification address", "notificationEmails" },
     };
 
     [Theory]
@@ -90,6 +92,7 @@ public sealed class BusinessProfileStoreTests(DynamoDbTableFixture fixture) : IC
             "over-long instructions" => Profile() with { AdditionalInstructions = new string('x', 1001) },
             "no trade" => Profile() with { EnabledTrades = [] },
             "unknown trade" => Profile() with { EnabledTrades = ["roofing"] },
+            "invalid notification address" => Profile() with { NotificationEmails = ["owner(at)example"] },
             _ => throw new ArgumentOutOfRangeException(nameof(scenario)),
         };
         var service = ServiceFor(tenantId);

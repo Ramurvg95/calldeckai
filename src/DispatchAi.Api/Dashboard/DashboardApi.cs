@@ -30,7 +30,8 @@ public static class DashboardApi
                 http.User.FindFirst(TenantMembershipFilter.SubjectClaim)!.Value,
                 tenant.TenantId,
                 profile?.BusinessName,
-                profile?.TimeZone));
+                profile?.TimeZone,
+                profile?.NotificationEmails.Count > 0));
         })
             .WithName("GetMe")
             .WithSummary("The signed-in user and the business the request acts for.")
@@ -75,7 +76,7 @@ public static class DashboardApi
             }
         })
             .WithName("GetConversation")
-            .WithSummary("One conversation: transcript, intake summary, safety flags and the appointment or lead it produced.")
+            .WithSummary("One conversation: transcript, intake summary, safety flags, the appointment or lead it produced, and its business alerts.")
             .Produces<ConversationDetail>()
             .Produces(StatusCodes.Status404NotFound);
 
@@ -84,5 +85,6 @@ public static class DashboardApi
 
     /// <param name="BusinessName">Null if the business has no profile yet.</param>
     /// <param name="TimeZone">IANA time zone of the business, for example America/Chicago; null without a profile.</param>
-    public sealed record MeResponse(string UserId, string TenantId, string? BusinessName, string? TimeZone);
+    /// <param name="NotificationsConfigured">False while the business has no address for urgent and safety alerts.</param>
+    public sealed record MeResponse(string UserId, string TenantId, string? BusinessName, string? TimeZone, bool NotificationsConfigured);
 }

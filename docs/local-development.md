@@ -297,7 +297,7 @@ the name you give, and it must be a member of a tenant: the demo seed makes `dem
 dotnet user-jwts create --name demo-owner --project src/DispatchAi.Api --output token   # prints the token
 dotnet run --project src/DispatchAi.Api --urls http://127.0.0.1:5099                      # in another terminal
 curl.exe -H "Authorization: Bearer <token>" http://127.0.0.1:5099/api/me
-# expect: {"userId":"demo-owner","tenantId":"demo-main-street","businessName":"Main Street Home Services","timeZone":"America/Chicago"}
+# expect: {"userId":"demo-owner","tenantId":"demo-main-street","businessName":"Main Street Home Services","timeZone":"America/Chicago","notificationsConfigured":true}
 ```
 
 No token gives 401; a token whose user is not a member of any business gives 403. A user in several businesses picks
@@ -375,6 +375,12 @@ When you finish, stop the tunnel (Ctrl+C) and, ideally, clear the server URL in 
 
 Connecting a business's Google Calendar, trying it with the built-in fake calendar, and the owner's one-time Google
 Cloud setup: [google-calendar.md](google-calendar.md).
+
+## 7c. Alert emails to the business
+
+Safety escalations and urgent requests are emailed to the business. Locally they are written as `.eml` files to
+`src/DispatchAi.Api/outbox/` (git-ignored: they contain caller details) instead of being sent:
+[notifications.md](notifications.md).
 
 ## 8. Troubleshooting
 

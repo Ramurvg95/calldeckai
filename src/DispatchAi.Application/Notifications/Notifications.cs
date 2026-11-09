@@ -1,0 +1,57 @@
+namespace DispatchAi.Application.Notifications;
+
+/// <summary>Which alert a call raised (design N3). Stored as <c>safety</c>, <c>urgent_booking</c>, <c>urgent_callback</c>.</summary>
+public enum NotificationKind
+{
+    Safety,
+    UrgentBooking,
+    UrgentCallback,
+}
+
+public enum NotificationStatus
+{
+    /// <summary>Claimed and being sent; another attempt may take over once the lease has expired.</summary>
+    Sending,
+    Sent,
+
+    /// <summary>The send failed; the call's later events retry it.</summary>
+    Failed,
+
+    /// <summary>Nothing to send to (no address, no sender); final.</summary>
+    Skipped,
+}
+
+/// <param name="Reason">A failure class or skip reason such as <c>unavailable</c> or <c>no_address</c>; never the message.</param>
+public sealed record NotificationRecord(
+    string ConversationId,
+    NotificationKind Kind,
+    NotificationStatus Status,
+    int Attempts,
+    int Recipients,
+    DateTimeOffset? SentAtUtc,
+    string? Reason);
+
+/// <summary>The right to send one notification, held until <see cref="LeaseUntilUtc"/>.</summary>
+public sealed record NotificationClaim(string ConversationId, NotificationKind Kind, string LeaseId, DateTimeOffset LeaseUntilUtc);
+
+/// <summary>
+/// One record per call and kind (design N2), claimed before sending so that every notification is sent at most once.
+/// Scoped to the current tenant.
+/// </summary>
+public interface INotificationStore
+{
+    /// <summary>
+    /// Creates the record as <see cref="NotificationStatus.Sending"/>, or takes over a failed one or one whose lease
+    /// has expired. Null when it was sent or skipped, or another attempt holds a live lease.
+    /// </summary>
+    Task<NotificationClaim?> ClaimAsync(string conversationId, NotificationKind kind, DateTimeOffset nowUtc, TimeSpan lease, CancellationToken cancellationToken = default);
+
+    /// <summary>False when the claim was lost (its lease expired and another attempt took over).</summary>
+    Task<bool> MarkSentAsync(NotificationClaim claim, DateTimeOffset sentAtUtc, int recipients, CancellationToken cancellationToken = default);
+
+    Task<bool> MarkFailedAsync(NotificationClaim claim, string reason, CancellationToken cancellationToken = default);
+
+    Task<bool> MarkSkippedAsync(NotificationClaim claim, string reason, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<NotificationRecord>> ListAsync(string conversationId, CancellationToken cancellationToken = default);
+}

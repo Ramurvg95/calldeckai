@@ -84,6 +84,12 @@ export function Layout() {
             </button>
           </div>
         )}
+        {state.status === 'ready' && !state.me.notificationsConfigured && (
+          <p className="mb-4 rounded border border-amber-300 bg-amber-50 p-3 text-amber-950">
+            No notification address is set: safety escalations and urgent requests are not emailed to you. Ask your
+            administrator to add one to the business profile.
+          </p>
+        )}
         {state.status === 'ready' && (
           <BusinessContext.Provider value={state.me}>
             <Outlet />

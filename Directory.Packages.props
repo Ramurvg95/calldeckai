@@ -15,6 +15,10 @@
   <ItemGroup Label="Persistence">
     <PackageVersion Include="AWSSDK.DynamoDBv2" Version="4.0.107.2" />
   </ItemGroup>
+  <ItemGroup Label="Notifications">
+    <!-- Business alert emails in Stage 2 (urgent-lead-notifications design N1); published 2026-10-12. -->
+    <PackageVersion Include="AWSSDK.SimpleEmailV2" Version="4.0.106.3" />
+  </ItemGroup>
   <ItemGroup Label="Testing">
     <PackageVersion Include="Amazon.Lambda.TestUtilities" Version="4.3.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.14" />

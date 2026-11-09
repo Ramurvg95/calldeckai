@@ -179,8 +179,12 @@ public sealed class VapiToolCallsHandler(
     }
 }
 
-/// <summary><c>end-of-call-report</c>: stored as the call's conversation (task 8.1) for a known number; ignored otherwise.</summary>
-public sealed class VapiEndOfCallReportHandler(VapiTenantResolver tenants, ConversationIngestionService ingestion, ILogger<VapiEndOfCallReportHandler> logger)
+/// <summary>
+/// <c>end-of-call-report</c>: stored as the call's conversation (task 8.1) for a known number, then the call's business alerts
+/// are completed; ignored otherwise.
+/// </summary>
+public sealed class VapiEndOfCallReportHandler(
+    VapiTenantResolver tenants, ConversationIngestionService ingestion, CallAlertTrigger alerts, ILogger<VapiEndOfCallReportHandler> logger)
     : IVapiMessageHandler<VapiEndOfCallReport>
 {
     public async Task<IResult> HandleAsync(VapiEndOfCallReport message, CancellationToken cancellationToken)
@@ -207,7 +211,10 @@ public sealed class VapiEndOfCallReportHandler(VapiTenantResolver tenants, Conve
             return VapiMessageRouter.Acknowledge();
         }
 
-        await ingestion.IngestAsync(report, cancellationToken);
+        var conversation = await ingestion.IngestAsync(report, cancellationToken);
+
+        // Retries failed alerts and creates any the call should have but does not (design N3).
+        await alerts.NotifyAsync(conversation.Id, conversation.CallerNumber, cancellationToken);
         return VapiMessageRouter.Acknowledge();
     }
 }

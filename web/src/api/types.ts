@@ -14,6 +14,8 @@ export interface Me {
   businessName: string | null
   /** IANA time zone of the business, for showing times in its local time. Null without a profile. */
   timeZone: string | null
+  /** False while the business has no address for urgent and safety alert emails. */
+  notificationsConfigured: boolean
 }
 
 export interface ConversationListItem {
@@ -82,6 +84,20 @@ export interface LinkedLead {
   safetyFlags: SafetyFlag[]
 }
 
+export type NotificationKind = 'safety' | 'urgent_booking' | 'urgent_callback'
+
+/** An email alert to the business for this call (business-notifications spec). */
+export interface ConversationNotification {
+  kind: NotificationKind
+  status: 'sending' | 'sent' | 'failed' | 'skipped'
+  /** Set when sent. */
+  sentAtUtc: string | null
+  /** How many addresses it was sent to. */
+  recipients: number
+  /** Why it was not sent: `no_address`, `no_sender`, or a delivery failure (`unavailable`, `throttled`, `rejected`, `timeout`). */
+  reason: string | null
+}
+
 export interface ConversationDetail {
   id: string
   startedAtUtc: string
@@ -96,6 +112,7 @@ export interface ConversationDetail {
   summary: ServiceSummary | null
   appointment: LinkedAppointment | null
   lead: LinkedLead | null
+  notifications: ConversationNotification[]
 }
 
 /** The business's calendar connection (calendar-integration spec). Never contains a token. */

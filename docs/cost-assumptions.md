@@ -125,6 +125,15 @@ From the `cost` and `costBreakdown` fields of Vapi's end-of-call reports for the
 | Google Cloud project and OAuth client | per project | $0 (no billing account needed for the Calendar API) | | No | from memory | **Unverified** |
 | Token encryption keys (Stage 2) | | Decided in `deploy-aws-pilot` (a KMS customer key would be a fixed monthly cost) | | Possibly | design C6 | **Unverified** |
 
+### Alert emails (change `urgent-lead-notifications`)
+
+| Item | Pricing unit | Ongoing price | Free tier / credits (separate) | Fixed? | Source | Verified |
+|---|---|---|---|---|---|---|
+| Stage 1: folder sender | n/a | $0: emails are written to a local folder, nothing is sent | n/a | No | design N1 | n/a |
+| Amazon SES outbound email (Stage 2) | per 1,000 emails | $0.10 on the default (à la carte) plan; fixed-fee plans and dedicated IPs not used | Not relied on | No | aws.amazon.com/ses/pricing | 2026-11-09 |
+| SES sandbox | per region | $0; only to verified recipients, 200 messages per 24 h, 1 per second, until production access is granted | n/a | No | SES docs, "Request production access" | 2026-11-09 |
+| Expected use | per month | One email per safety escalation or urgent request: a few hundred at the pilot volume, so a few cents | | No | estimate | estimate |
+
 ### Others
 
 Twilio and every other telephony or messaging provider are **not used** in this change (design D3). They are compared

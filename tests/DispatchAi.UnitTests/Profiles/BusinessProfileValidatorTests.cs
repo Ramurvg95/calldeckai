@@ -41,6 +41,55 @@ public sealed class BusinessProfileValidatorTests
         Assert.Equal("timeZone", error.Field);
     }
 
+    // --- urgent-lead-notifications: notification addresses ---
+
+    [Fact]
+    public void Invalid_notification_address_rejected()
+    {
+        var error = Assert.Single(Validate(ValidProfile() with { NotificationEmails = ["owner(at)example"] }));
+
+        Assert.Equal("notificationEmails", error.Field);
+        Assert.Contains("owner(at)example", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("owner@example.com")]
+    [InlineData("Pat.Owner+alerts@mail.example.co.uk")]
+    public void Valid_notification_addresses_are_accepted(string email) =>
+        Assert.Empty(Validate(ValidProfile() with { NotificationEmails = [email] }));
+
+    [Fact]
+    public void No_notification_address_is_valid() => Assert.Empty(Validate(ValidProfile() with { NotificationEmails = [] }));
+
+    [Fact]
+    public void At_most_five_notification_addresses()
+    {
+        var six = Enumerable.Range(1, 6).Select(i => $"owner{i}@example.com").ToList();
+
+        Assert.Equal("notificationEmails", Assert.Single(Validate(ValidProfile() with { NotificationEmails = six })).Field);
+        Assert.Empty(Validate(ValidProfile() with { NotificationEmails = six[..5] }));
+    }
+
+    [Fact]
+    public void A_notification_address_listed_twice_in_different_case_is_rejected()
+    {
+        var error = Assert.Single(Validate(ValidProfile() with { NotificationEmails = ["owner@example.com", "Owner@Example.com"] }));
+
+        Assert.Contains("more than once", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("owner@example")]
+    [InlineData("owner example.com")]
+    [InlineData("@example.com")]
+    [InlineData("owner@@example.com")]
+    public void Malformed_notification_addresses_are_rejected(string email) =>
+        Assert.Equal("notificationEmails", Assert.Single(Validate(ValidProfile() with { NotificationEmails = [email] })).Field);
+
+    [Fact]
+    public void An_over_long_notification_address_is_rejected() =>
+        Assert.Single(Validate(ValidProfile() with { NotificationEmails = [new string('a', 250) + "@example.com"] }));
+
     [Fact]
     public void Hours_with_end_before_start_are_rejected()
     {

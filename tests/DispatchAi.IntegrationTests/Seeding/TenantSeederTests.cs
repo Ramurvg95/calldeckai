@@ -46,6 +46,7 @@ public sealed class TenantSeederTests(DynamoDbTableFixture fixture) : IClassFixt
         var seed = TenantSeeder.Load(DemoSeedFile());
 
         Assert.Equal(["electrical", "hvac", "plumbing"], seed.Profile.EnabledTrades.Order());
+        Assert.Equal(["owner@example.com"], seed.Profile.NotificationEmails);
     }
 
     [Fact]

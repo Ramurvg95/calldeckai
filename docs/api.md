@@ -34,10 +34,11 @@ values are lowercase snake_case strings, for example `"urgent"`, `"safety_escala
 ### `GET /api/me`
 
 The signed-in user and the business the request acts for. `timeZone` (IANA) is the business's time zone: show
-times in it. `businessName` and `timeZone` are `null` if the business has no profile yet.
+times in it. `businessName` and `timeZone` are `null` if the business has no profile yet. `notificationsConfigured`
+is `false` while the business has no address for alert emails: show a warning.
 
 ```json
-{ "userId": "demo-owner", "tenantId": "demo-main-street", "businessName": "Main Street Home Services", "timeZone": "America/Chicago" }
+{ "userId": "demo-owner", "tenantId": "demo-main-street", "businessName": "Main Street Home Services", "timeZone": "America/Chicago", "notificationsConfigured": true }
 ```
 
 ### `GET /api/conversations`
@@ -115,13 +116,20 @@ One call in full. `404` if the business has no such call, including when another
     "customerPhone": "+15555550123",
     "serviceAddress": "1 Main St, Springfield 62701"
   },
-  "lead": null
+  "lead": null,
+  "notifications": [
+    { "kind": "urgent_booking", "status": "sent", "sentAtUtc": "2026-11-30T15:02:10Z", "recipients": 1, "reason": null }
+  ]
 }
 ```
 
 - `summary` is **customer-reported**: what the caller said, never a diagnosis. Show it labelled that way.
 - `transcriptTruncated: true` means the call was too long to store whole; the oldest turns were dropped.
 - `appointment` times are in the business's time zone; `lead` is the callback request if one was taken.
+- `notifications` are the call's alert emails to the business ([notifications.md](notifications.md)): `kind` is
+  `safety`, `urgent_booking` or `urgent_callback`; `status` is `sending`, `sent`, `failed` or `skipped`. `reason`
+  explains one not sent: `no_address`, `no_sender`, or a delivery failure (`unavailable`, `throttled`, `rejected`,
+  `timeout`).
 
 ## Vapi webhook
 

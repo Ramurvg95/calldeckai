@@ -80,7 +80,7 @@ public sealed class DashboardAuthTests(WebApplicationFactory<Program> factory, D
         using var response = await GetMe(Token(user));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(new DashboardApi.MeResponse(user, tenant, null, null), await response.Content.ReadFromJsonAsync<DashboardApi.MeResponse>(Ct));
+        Assert.Equal(new DashboardApi.MeResponse(user, tenant, null, null, false), await response.Content.ReadFromJsonAsync<DashboardApi.MeResponse>(Ct));
     }
 
     // --- tenancy spec: "Tenant id in query string is ignored" ---

@@ -6,6 +6,7 @@ export const demoBusiness: Me = {
   tenantId: 'demo-main-street',
   businessName: 'Main Street Home Services',
   timeZone: 'America/Chicago',
+  notificationsConfigured: true,
 }
 
 /** /api/me for a signed-in member of the demo business. */
@@ -67,6 +68,7 @@ export function detail(overrides: Partial<ConversationDetail> = {}): Conversatio
       serviceAddress: '1 Main St, Springfield 62701',
     },
     lead: null,
+    notifications: [],
     ...overrides,
   }
 }

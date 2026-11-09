@@ -1,4 +1,5 @@
 using DispatchAi.Application.Leads;
+using DispatchAi.Application.Notifications;
 using DispatchAi.Application.Profiles;
 using DispatchAi.Application.Scheduling;
 using DispatchAi.Domain.Conversations;
@@ -30,6 +31,11 @@ public sealed record LinkedAppointment(
 public sealed record LinkedLead(
     string Id, string? Name, string? Phone, UrgencyLevel? Urgency, string? ServiceAddress, string? Description, IReadOnlyList<string> SafetyFlags);
 
+/// <summary>A business alert for the call (design N5): sent with the time, or not sent with the reason.</summary>
+/// <param name="Reason">For a notification not sent: <c>no_address</c>, <c>no_sender</c>, or the failure class.</param>
+public sealed record ConversationNotification(
+    NotificationKind Kind, NotificationStatus Status, DateTimeOffset? SentAtUtc, int Recipients, string? Reason);
+
 /// <summary>One conversation in full (conversation-history spec).</summary>
 public sealed record ConversationDetail(
     string Id,
@@ -44,11 +50,12 @@ public sealed record ConversationDetail(
     IReadOnlyList<TranscriptTurn> Transcript,
     ServiceSummary? Summary,
     LinkedAppointment? Appointment,
-    LinkedLead? Lead);
+    LinkedLead? Lead,
+    IReadOnlyList<ConversationNotification> Notifications);
 
 /// <summary>Read-only views of the current tenant's conversations for the dashboard.</summary>
 public sealed class ConversationQueries(
-    IConversationStore conversations, IScheduleStore schedule, ILeadStore leads, IBusinessProfileStore profiles)
+    IConversationStore conversations, IScheduleStore schedule, ILeadStore leads, IBusinessProfileStore profiles, INotificationStore notifications)
 {
     public const int DefaultPageSize = 25;
     public const int MaxPageSize = 100;
@@ -92,10 +99,13 @@ public sealed class ConversationQueries(
             lead = new LinkedLead(stored.Id, stored.Name, stored.Phone, stored.Urgency, stored.ServiceAddress, stored.Description, stored.SafetyFlags);
         }
 
+        var alerts = await notifications.ListAsync(conversationId, cancellationToken);
+
         return new ConversationDetail(
             conversation.Id, conversation.StartedAtUtc, conversation.EndedAtUtc, conversation.DurationSeconds, conversation.EndedReason,
             conversation.CallerNumber, conversation.Outcome, conversation.SafetyFlags, conversation.TranscriptTruncated,
-            transcript, conversation.Summary, appointment, lead);
+            transcript, conversation.Summary, appointment, lead,
+            [.. alerts.Select(n => new ConversationNotification(n.Kind, n.Status, n.SentAtUtc, n.Recipients, n.Reason))]);
     }
 
     private async Task<TimeZoneInfo> ZoneAsync(CancellationToken cancellationToken) =>

@@ -51,7 +51,7 @@ describe('conversation list', () => {
   })
 
   it('uses a different business time zone when the business has one', async () => {
-    server.use(meHandler({ userId: 'u', tenantId: 't', businessName: 'West', timeZone: 'America/Los_Angeles' }), listReturns(call()))
+    server.use(meHandler({ userId: 'u', tenantId: 't', businessName: 'West', timeZone: 'America/Los_Angeles', notificationsConfigured: true }), listReturns(call()))
 
     renderApp('/', signedIn)
 
