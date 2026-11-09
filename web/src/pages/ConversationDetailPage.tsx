@@ -115,7 +115,10 @@ function CallDetail({ call, timeZone }: { call: ConversationDetail; timeZone: st
       )}
 
       {call.transfer && <Transfer transfer={call.transfer} timeZone={timeZone} />}
-      {call.notifications.length > 0 && <Notifications notifications={call.notifications} timeZone={timeZone} />}
+      {call.notifications.some((n) => !isText(n)) && (
+        <Notifications notifications={call.notifications.filter((n) => !isText(n))} timeZone={timeZone} />
+      )}
+      {call.notifications.some(isText) && <CallerTexts texts={call.notifications.filter(isText)} timeZone={timeZone} />}
       {call.summary && <Summary summary={call.summary} />}
       {call.appointment && <Appointment appointment={call.appointment} />}
       {call.lead && <Lead lead={call.lead} />}
@@ -129,6 +132,50 @@ const alertNames: Record<ConversationNotification['kind'], string> = {
   urgent_booking: 'Urgent booking alert',
   urgent_callback: 'Urgent callback alert',
   transfer_requested: 'Transfer alert',
+  booking_confirmation: 'Booking confirmation',
+  callback_confirmation: 'Callback confirmation',
+}
+
+function isText(n: ConversationNotification): boolean {
+  return n.kind === 'booking_confirmation' || n.kind === 'callback_confirmation'
+}
+
+const textReasons: Record<string, string> = {
+  no_consent: 'the caller did not ask for one',
+  opted_out: 'the caller has opted out of texts',
+  no_number: 'no number that can receive texts',
+  no_sender: 'text sending is not set up',
+}
+
+/** Confirmation texts to the caller (caller-confirmations spec): sent, not wanted, or failed. */
+function CallerTexts({ texts, timeZone }: { texts: ConversationNotification[]; timeZone: string | null }) {
+  return (
+    <section aria-labelledby="texts-heading" className="rounded border border-slate-200 bg-white p-4">
+      <h3 id="texts-heading" className="mb-2 font-semibold">
+        Texts to the caller
+      </h3>
+      <ul className="space-y-1 text-sm">
+        {texts.map((n) => (
+          <li key={n.kind} className={n.status === 'failed' ? 'text-red-800' : 'text-slate-800'}>
+            {alertNames[n.kind]}: {textStatus(n, timeZone)}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function textStatus(n: ConversationNotification, timeZone: string | null): string {
+  switch (n.status) {
+    case 'sent':
+      return `Text sent${n.sentAtUtc ? ` at ${formatLocalDateTime(n.sentAtUtc, timeZone)}` : ''}`
+    case 'sending':
+      return 'Text being sent'
+    case 'skipped':
+      return `Not sent: ${(n.reason && textReasons[n.reason]) ?? 'not needed'}`
+    case 'failed':
+      return `Not sent: delivery failed${n.reason ? ` (${words(n.reason)})` : ''}`
+  }
 }
 
 /** The caller asked for a person (live-transfer spec: "Dashboard shows the transfer"). */

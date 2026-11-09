@@ -102,6 +102,7 @@ public static class VapiAssistantBuilder
                                 ["phone"] = Text("Optional callback number; the caller's own number is used if omitted."),
                                 ["address"] = Text("The service address, including the postal code."),
                                 ["answers"] = Answers("Answers to any booking questions the tools asked for."),
+                                ["textConfirmation"] = TextConsent(),
                             },
                             "slotId", "name", "address"),
                         Tool(CaptureLead,
@@ -111,6 +112,7 @@ public static class VapiAssistantBuilder
                                 ["name"] = Text("The caller's name."),
                                 ["phone"] = Text("Optional callback number; the caller's own number is used if omitted."),
                                 ["address"] = Text("Optional service address."),
+                                ["textConfirmation"] = TextConsent(),
                             },
                             "name"),
                         // No destination parameter: the backend decides whether and where to transfer (live-transfer X1).
@@ -130,6 +132,13 @@ public static class VapiAssistantBuilder
     }
 
     private static JsonObject Text(string description) => new() { ["type"] = "string", ["description"] = description };
+
+    /// <summary>caller-confirmations design T3: consent is only ever the caller's yes, never assumed.</summary>
+    private static JsonObject TextConsent() => new()
+    {
+        ["type"] = "boolean",
+        ["description"] = "True only if the caller said yes to a text confirmation. Leave out otherwise.",
+    };
 
     private static JsonObject Answers(string description) => new()
     {

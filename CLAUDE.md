@@ -85,7 +85,13 @@ OpenSpec CLI and Node come from nvm (`source ~/.bashrc`). Set `OPENSPEC_TELEMETR
   first, then a POST to Vapi's control URL (HTTPS on `Vapi:ControlUrlHostSuffix` only, 1.5 s; never logged or
   stored). Outcome from the ended reason; "Asked for a person" on the call page. docs/live-transfer.md. Gate
   2026-11-09: 1069 .NET tests, lint, 79 Vitest tests, web build pass. Open: owner task 4.2 (real call; does the free
-  Vapi number transfer?). Real phone numbers only in `seed/*.local.json` (git-ignored). **Next:** `caller-confirmations`.
+  Vapi number transfer?). Real phone numbers only in `seed/*.local.json` (git-ignored).
+- **Change `caller-confirmations` (2026-11-09): 9/10 tasks.** With consent (`textConfirmation: true` only), booking
+  and callback confirmation texts to the caller, composed by the backend (GSM-7, at most 2 segments, the dialled number
+  as the business number), through the same at-most-once records as the alerts (kinds sent in parallel); platform
+  opt-out list (`OPTOUT#`); "Texts to the caller" on the call page. Senders `folder` (`dotnet run`), `twilio` (not set
+  up), `fake`. docs/caller-confirmations.md. Gate 2026-11-09: 1122 .NET tests, lint, 81 Vitest tests, web build pass.
+  Open: owner task 4.3 (Twilio number, A2P 10DLC, one real text; consent is a legal check for the owner).
 - **How calls work:** all four D9 tools are live (`src/DispatchAi.Api/Webhooks/Tools/`), run by `VapiToolDispatcher`
   (one result per call, result XOR error, HTTP 200, 4 s budget, then the tool's `Fallback`); `ChangesState` tools run
   once per `toolCallId` (`IToolResultStore`). Routing (tenant, conversation) has the same budget; if storage is down,

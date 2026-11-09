@@ -5,6 +5,7 @@ using DispatchAi.Application.Calendar;
 using DispatchAi.Application.Conversations;
 using DispatchAi.Application.Intake;
 using DispatchAi.Application.Leads;
+using DispatchAi.Application.Messaging;
 using DispatchAi.Application.Notifications;
 using DispatchAi.Application.Profiles;
 using DispatchAi.Application.Scheduling;
@@ -16,6 +17,7 @@ using DispatchAi.Infrastructure.Calendar;
 using DispatchAi.Infrastructure.Conversations;
 using DispatchAi.Infrastructure.Intake;
 using DispatchAi.Infrastructure.Leads;
+using DispatchAi.Infrastructure.Messaging;
 using DispatchAi.Infrastructure.Notifications;
 using DispatchAi.Infrastructure.Persistence;
 using DispatchAi.Infrastructure.Profiles;
@@ -125,6 +127,25 @@ public static class InfrastructureServiceCollectionExtensions
             case FakeEmailSender.SenderName:
                 services.AddSingleton<FakeEmailSender>();
                 services.AddSingleton<IEmailSender>(sp => sp.GetRequiredService<FakeEmailSender>());
+                break;
+        }
+
+        // Caller confirmation texts (caller-confirmations). Unset sends nothing; tests register the fake explicitly.
+        services.AddOptions<MessagingOptions>().Bind(configuration.GetSection(MessagingOptions.SectionName));
+        services.AddSingleton<IOptOutStore, DynamoOptOutStore>();
+        switch (configuration["Messaging:Sender"])
+        {
+            case FolderTextSender.SenderName:
+                services.AddSingleton<ITextSender, FolderTextSender>();
+                break;
+            case TwilioTextSender.SenderName:
+                services.AddOptions<TwilioOptions>().Bind(configuration.GetSection(TwilioOptions.SectionName));
+                services.AddHttpClient<TwilioTextSender>();
+                services.AddTransient<ITextSender>(sp => sp.GetRequiredService<TwilioTextSender>());
+                break;
+            case FakeTextSender.SenderName:
+                services.AddSingleton<FakeTextSender>();
+                services.AddSingleton<ITextSender>(sp => sp.GetRequiredService<FakeTextSender>());
                 break;
         }
 

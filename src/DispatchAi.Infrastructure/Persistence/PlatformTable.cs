@@ -19,7 +19,13 @@ public sealed class PlatformTable(IAmazonDynamoDB client, IOptions<DynamoDbOptio
     /// <summary>A calendar consent in progress (calendar design C5): how the provider's redirect finds its tenant.</summary>
     public const string OAuthPrefix = "OAUTH#";
 
-    private static readonly string[] AllowedPrefixes = [PhonePrefix, E164Prefix, UserPrefix, CallPrefix, OAuthPrefix];
+    /// <summary>
+    /// A caller number that opted out of texts (caller-confirmations design T5). Platform-wide: one sender number serves
+    /// every business in the pilot, so a STOP applies to all of them.
+    /// </summary>
+    public const string OptOutPrefix = "OPTOUT#";
+
+    private static readonly string[] AllowedPrefixes = [PhonePrefix, E164Prefix, UserPrefix, CallPrefix, OAuthPrefix, OptOutPrefix];
 
     protected override string Scope => "the platform items (" + string.Join(", ", AllowedPrefixes) + ")";
 

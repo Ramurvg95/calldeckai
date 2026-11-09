@@ -141,4 +141,22 @@ public sealed class ToolArgumentsTests
 
         Assert.Equal((ToolArguments.NameMaxLength, "217 555 0142", null), (lead.Name!.Length, lead.Phone, lead.Address));
     }
+
+    // --- caller-confirmations task 2.1: textConfirmation ---
+
+    [Theory]
+    [InlineData("", false)] // missing
+    [InlineData(""", "textConfirmation": false""", false)]
+    [InlineData(""", "textConfirmation": true""", true)]
+    [InlineData(""", "textConfirmation": "yes" """, false)] // not a boolean: no consent
+    [InlineData(""", "textConfirmation": 1""", false)]
+    [InlineData(""", "textConfirmation": null""", false)]
+    public void Text_consent_counts_only_when_it_is_true(string field, bool consent)
+    {
+        var booking = ToolArguments.BookAppointment(Args($$"""{ "slotId": "slot_1", "name": "Pat", "address": "1 Main St 62701"{{field}} }"""), "+15555550123");
+        var lead = ToolArguments.CaptureLead(Args($$"""{ "name": "Pat"{{field}} }"""));
+
+        Assert.Null(booking.Error);
+        Assert.Equal((consent, consent), (booking.Value!.TextConfirmation, lead.Value!.TextConfirmation));
+    }
 }

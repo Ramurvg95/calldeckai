@@ -141,10 +141,21 @@ From the `cost` and `costBreakdown` fields of Vapi's end-of-call reports for the
 | Transferred call leg | per minute | Billed by Vapi for the outbound leg; amount **unverified** until the real-call test (task 4.2) | Vapi credit | No | vapi.ai/pricing | **Unverified** |
 | Imported number, if the free Vapi number cannot transfer | per number per month | Owner decision (for example the manager's Twilio account) | | **Yes** | design X6 | **Unverified** |
 
+### Confirmation texts (change `caller-confirmations`)
+
+| Item | Pricing unit | Ongoing price | Free tier / credits (separate) | Fixed? | Source | Verified |
+|---|---|---|---|---|---|---|
+| Stage 1: folder sender | n/a | $0: texts are written to a local folder, nothing is sent | n/a | No | design T2 | n/a |
+| Twilio SMS, US long code | per outbound segment | $0.0083 | Trial credit only | No | twilio.com/en-us/sms/pricing/us | 2026-11-09 |
+| US carrier fees | per outbound segment | $0.0035 (AT&T) to $0.005 (Verizon, US Cellular) | n/a | No | same | 2026-11-09 |
+| Twilio local number | per number per month | $1.15 | n/a | **Yes** | same | 2026-11-09 |
+| A2P 10DLC brand and campaign registration | one-off and monthly | Amounts on Twilio's 10DLC page | n/a | **Yes** (campaign fee) | same ("subject to registration onboarding fees") | **Unverified** |
+| Expected use | per text | At most two segments: about $0.025 at the dearest carrier; a few dollars a month at the pilot volume if most callers agree | | No | design T4 | estimate |
+
 ### Others
 
-Twilio and every other telephony or messaging provider are **not used** in this change (design D3). They are compared
-in a later change when SMS or customer-owned numbers are needed.
+Twilio is used for texts only (`caller-confirmations`); voice stays on Vapi (owner decision 2026-10-30). Other
+telephony and messaging providers are compared in a later change if customer-owned numbers are needed.
 
 ## Pilot estimate
 

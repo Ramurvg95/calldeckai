@@ -1,8 +1,9 @@
 namespace DispatchAi.Application.Notifications;
 
 /// <summary>
-/// Which alert a call raised (design N3). Stored as <c>safety</c>, <c>urgent_booking</c>, <c>urgent_callback</c> and
-/// <c>transfer_requested</c> (live-transfer design X3).
+/// What a call sends (design N3). Alerts to the business: <c>safety</c>, <c>urgent_booking</c>, <c>urgent_callback</c>,
+/// <c>transfer_requested</c> (live-transfer design X3). Texts to the caller: <c>booking_confirmation</c> and
+/// <c>callback_confirmation</c> (caller-confirmations).
 /// </summary>
 public enum NotificationKind
 {
@@ -10,6 +11,8 @@ public enum NotificationKind
     UrgentBooking,
     UrgentCallback,
     TransferRequested,
+    BookingConfirmation,
+    CallbackConfirmation,
 }
 
 public enum NotificationStatus
@@ -21,7 +24,7 @@ public enum NotificationStatus
     /// <summary>The send failed; the call's later events retry it.</summary>
     Failed,
 
-    /// <summary>Nothing to send to (no address, no sender); final.</summary>
+    /// <summary>Nothing to send, or nobody to send to (no address, no consent, opted out, no sender); final.</summary>
     Skipped,
 }
 

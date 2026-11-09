@@ -194,6 +194,27 @@ public sealed class ConversationApiTests(WebApplicationFactory<Program> factory,
         Assert.Equal(JsonValueKind.Null, detail.GetProperty("transfer").ValueKind);
     }
 
+    // --- caller-confirmations task 3.2: the caller's texts on the call ---
+
+    [Fact]
+    public async Task Detail_lists_the_callers_texts_with_their_status()
+    {
+        var (tenantId, token, store) = await TenantAsync();
+        var conversation = await StoreCallAsync(store, Base);
+        var context = _host.Context(tenantId);
+        var notifications = new DynamoNotificationStore(new TenantScopedTable(table.Client, context, _host.Options), new TenantKeys(context));
+        var booking = (await notifications.ClaimAsync(conversation.Id, NotificationKind.BookingConfirmation, Base, TimeSpan.FromSeconds(30), Ct))!;
+        await notifications.MarkSentAsync(booking, Base.AddSeconds(3), 1, Ct);
+        var callback = (await notifications.ClaimAsync(conversation.Id, NotificationKind.CallbackConfirmation, Base, TimeSpan.FromSeconds(30), Ct))!;
+        await notifications.MarkSkippedAsync(callback, NotificationService.OptedOut, Ct);
+
+        var list = (await GetJsonAsync($"/api/conversations/{conversation.Id}", token)).GetProperty("notifications").EnumerateArray()
+            .Select(n => (n.GetProperty("kind").GetString(), n.GetProperty("status").GetString(), n.GetProperty("reason").GetString()))
+            .ToList();
+
+        Assert.Equal([("booking_confirmation", "sent", null), ("callback_confirmation", "skipped", "opted_out")], list);
+    }
+
     // --- live-transfer spec: "Dashboard shows the transfer" ---
 
     [Fact]

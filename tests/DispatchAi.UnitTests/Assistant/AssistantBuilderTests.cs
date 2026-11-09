@@ -133,6 +133,10 @@ public sealed class AssistantBuilderTests
         Assert.True(prompt.SystemPrompt.IndexOf("Speech recognition can mishear danger words", StringComparison.Ordinal) > prompt.SystemPrompt.IndexOf("# 6. Safety", StringComparison.Ordinal));
         Assert.Contains("Never use a placeholder such as \"Caller\" for the name.", prompt.SystemPrompt, StringComparison.Ordinal);
 
+        // caller-confirmations task 2.1.
+        Assert.Contains("ask whether they would like a text confirmation to their\n  callback number. Set `textConfirmation` to true only if they say yes", prompt.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("Never say a text was\n  sent.", prompt.SystemPrompt, StringComparison.Ordinal);
+
         // live-transfer task 2.3.
         Assert.Contains("If the caller asks to speak to a person, a human or a representative, call `transfer_to_person`. Never promise a\n  transfer before it answers.", prompt.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("offer a callback with `capture_lead`. Never\n  call it during a safety emergency", prompt.SystemPrompt, StringComparison.Ordinal);
@@ -236,6 +240,13 @@ public sealed class AssistantBuilderTests
         Assert.Equal(["goodbye"], assistant["endCallPhrases"]!.AsArray().Select(m => m!.GetValue<string>()));
         Assert.Equal(["statement"], Required(functions[0]));
         Assert.Equal(["slotId", "name", "address"], Required(functions[2]));
+
+        // caller-confirmations task 2.1: consent is an optional boolean on both tools.
+        Assert.All(new[] { functions[2], functions[3] }, f =>
+        {
+            Assert.Equal("boolean", f!["function"]!["parameters"]!["properties"]!["textConfirmation"]!["type"]!.GetValue<string>());
+            Assert.DoesNotContain("textConfirmation", Required(f));
+        });
 
         // live-transfer X1: the model cannot choose a destination.
         Assert.Empty(Required(functions[4]));

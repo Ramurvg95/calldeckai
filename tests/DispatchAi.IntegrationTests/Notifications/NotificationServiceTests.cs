@@ -190,6 +190,6 @@ public sealed class NotificationServiceTests(DynamoDbTableFixture fixture) : ICl
         var sent = services.GetRequiredService<FakeEmailSender>().Sent;
         Assert.Equal(emails, sent.Count);
         Assert.All(sent, e => Assert.Contains("Callback number: +12175550123", e.Body, StringComparison.Ordinal));
-        Assert.Equal(emails, (await call.RecordsAsync()).Count);
+        Assert.Equal(emails, (await call.RecordsAsync()).Count(r => r.Kind == NotificationKind.UrgentCallback));
     }
 }

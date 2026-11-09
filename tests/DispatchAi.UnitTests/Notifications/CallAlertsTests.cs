@@ -33,6 +33,8 @@ public sealed class CallAlertsTests
         new("appt-1", "default", new(2026, 11, 10, 20, 0, 0, TimeSpan.Zero), new(2026, 11, 10, 22, 0, 0, TimeSpan.Zero),
             "Ram Patel", "+12175550123", "12 Oak St, Springfield IL 62701", "call-1", AppointmentStatus.Confirmed, DateTimeOffset.UnixEpoch);
 
+    private static IEnumerable<NotificationKind> Emails(CallAlertFacts facts) => CallAlerts.Expected(facts).Where(k => !CallAlerts.IsText(k));
+
     private static CallAlertFacts Facts(ServiceSummary summary, Lead? lead = null, Appointment? appointment = null, string? callerNumber = "+12175550999") =>
         new("call-1", Profile, summary, callerNumber, lead, appointment);
 
@@ -50,8 +52,8 @@ public sealed class CallAlertsTests
     [InlineData(UrgencyLevel.Routine, false)]
     public void Only_urgent_callbacks_and_bookings_are_emailed(UrgencyLevel urgency, bool emailed)
     {
-        Assert.Equal(emailed ? [NotificationKind.UrgentCallback] : [], CallAlerts.Expected(Facts(Summary(urgency), Lead(urgency))));
-        Assert.Equal(emailed ? [NotificationKind.UrgentBooking] : [], CallAlerts.Expected(Facts(Summary(urgency), appointment: Appointment())));
+        Assert.Equal(emailed ? [NotificationKind.UrgentCallback] : [], Emails(Facts(Summary(urgency), Lead(urgency))));
+        Assert.Equal(emailed ? [NotificationKind.UrgentBooking] : [], Emails(Facts(Summary(urgency), appointment: Appointment())));
     }
 
     [Fact]
@@ -108,7 +110,7 @@ public sealed class CallAlertsTests
     [Fact]
     public void Messages_carry_the_summary_marked_as_reported_and_no_transcript_or_prices()
     {
-        foreach (var kind in Enum.GetValues<NotificationKind>())
+        foreach (var kind in Enum.GetValues<NotificationKind>().Where(k => !CallAlerts.IsText(k)))
         {
             var summary = kind == NotificationKind.Safety ? Summary(UrgencyLevel.Urgent, "gas_odor") : Summary(UrgencyLevel.Urgent);
             var body = CallAlerts.Compose(kind, Facts(summary, Lead(UrgencyLevel.Urgent), Appointment()), Settings).Body;

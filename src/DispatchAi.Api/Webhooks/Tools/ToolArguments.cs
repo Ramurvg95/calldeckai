@@ -19,10 +19,13 @@ public sealed record Parsed<T>(T? Value, string? Error)
 public sealed record AvailabilityArguments(DateOnly? Day);
 
 /// <param name="Phone">E.164; the caller ID when the model gave no number (<paramref name="PhoneFromCallerId"/>).</param>
-public sealed record BookingArguments(string SlotId, string Name, string Phone, bool PhoneFromCallerId, string Address, IReadOnlyList<SubmittedAnswer> Answers);
+/// <param name="TextConfirmation">The caller agreed to a confirmation text (caller-confirmations design T3).</param>
+public sealed record BookingArguments(
+    string SlotId, string Name, string Phone, bool PhoneFromCallerId, string Address, IReadOnlyList<SubmittedAnswer> Answers, bool TextConfirmation = false);
 
 /// <summary>Whatever the model gave; which fields a lead needs is the lead service's decision (lead-capture spec).</summary>
-public sealed record LeadArguments(string? Name, string? Phone, string? Address);
+/// <param name="TextConfirmation">The caller agreed to a confirmation text (caller-confirmations design T3).</param>
+public sealed record LeadArguments(string? Name, string? Phone, string? Address, bool TextConfirmation = false);
 
 /// <summary>
 /// Reads the D9 tool arguments, which the model generates and so are untrusted: unknown fields are ignored, text is
@@ -106,11 +109,20 @@ public static class ToolArguments
 
         return missing.Count > 0
             ? Parsed<BookingArguments>.Invalid("Invalid arguments: " + string.Join("; ", missing) + ".")
-            : Parsed<BookingArguments>.Ok(new BookingArguments(slotId!, name!, phone!, given is null, address!, answers));
+            : Parsed<BookingArguments>.Ok(new BookingArguments(slotId!, name!, phone!, given is null, address!, answers, TextConsent(arguments)));
     }
 
     public static Parsed<LeadArguments> CaptureLead(JsonElement arguments) =>
-        Parsed<LeadArguments>.Ok(new LeadArguments(Name(arguments), Text(arguments, "phone", 40), Text(arguments, "address", TextMaxLength)));
+        Parsed<LeadArguments>.Ok(new LeadArguments(Name(arguments), Text(arguments, "phone", 40), Text(arguments, "address", TextMaxLength), TextConsent(arguments)));
+
+    /// <summary>
+    /// Consent must be explicit: only a JSON <c>true</c> counts. Missing, <c>false</c> or anything else ("yes", 1) means
+    /// no text, without failing the booking or callback request.
+    /// </summary>
+    public static bool TextConsent(JsonElement arguments) =>
+        arguments.ValueKind == JsonValueKind.Object
+        && arguments.TryGetProperty("textConfirmation", out var consent)
+        && consent.ValueKind == JsonValueKind.True;
 
     /// <summary>
     /// Words the model uses when it has no name (found on a real test call: a booking for "Caller"). Treated as no name,

@@ -201,8 +201,8 @@ public sealed class BookAppointmentTool(
         switch (result)
         {
             case BookingConfirmed confirmed:
-                await facts.LinkAsync(conversationId, c => c with { AppointmentId = confirmed.Appointment.Id }, cancellationToken);
-                await alerts.NotifyAsync(conversationId, context.CallerNumber, cancellationToken); // an urgent booking
+                await facts.LinkAsync(conversationId, c => c with { AppointmentId = confirmed.Appointment.Id, BookingTextConsent = booking.TextConfirmation }, cancellationToken);
+                await alerts.NotifyAsync(conversationId, context.CallerNumber, cancellationToken); // an urgent booking, the caller's text
                 return ToolOutcome.Ok(new JsonObject
                 {
                     ["action"] = "booked",
@@ -270,8 +270,8 @@ public sealed class CaptureLeadTool(CallFactsReader facts, LeadCaptureService le
         switch (result)
         {
             case LeadCaptured captured:
-                await facts.LinkAsync(conversationId, c => c with { LeadId = captured.Lead.Id }, cancellationToken);
-                await alerts.NotifyAsync(conversationId, context.CallerNumber, cancellationToken); // an urgent callback request
+                await facts.LinkAsync(conversationId, c => c with { LeadId = captured.Lead.Id, CallbackTextConsent = request.TextConfirmation }, cancellationToken);
+                await alerts.NotifyAsync(conversationId, context.CallerNumber, cancellationToken); // an urgent callback request, the caller's text
                 return ToolOutcome.Ok(new JsonObject
                 {
                     ["action"] = "lead_captured",

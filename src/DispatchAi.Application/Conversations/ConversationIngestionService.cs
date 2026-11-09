@@ -34,6 +34,12 @@ public sealed record Conversation(
 
     /// <summary>The call's request to speak to a person, if any (live-transfer). At most one attempt per call.</summary>
     public CallTransfer? Transfer { get; init; }
+
+    /// <summary>The caller agreed to a text confirming the booking (caller-confirmations design T3).</summary>
+    public bool BookingTextConsent { get; init; }
+
+    /// <summary>The caller agreed to a text confirming the callback request.</summary>
+    public bool CallbackTextConsent { get; init; }
 }
 
 public enum TransferStatus

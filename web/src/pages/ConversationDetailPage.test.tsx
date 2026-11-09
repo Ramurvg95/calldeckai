@@ -301,4 +301,48 @@ describe('conversation detail', () => {
     await screen.findByRole('region', { name: 'Transcript' })
     expect(screen.queryByRole('region', { name: 'Asked for a person' })).not.toBeInTheDocument()
   })
+
+  // caller-confirmations task 3.2: sent, declined, failed and opted out
+  it('shows each text to the caller with its status, apart from the email alerts', async () => {
+    server.use(
+      meHandler(),
+      detailReturns(
+        detail({
+          notifications: [
+            { kind: 'urgent_booking', status: 'sent', sentAtUtc: '2026-11-30T15:02:00Z', recipients: 1, reason: null },
+            { kind: 'booking_confirmation', status: 'sent', sentAtUtc: '2026-11-30T15:02:00Z', recipients: 1, reason: null },
+            { kind: 'callback_confirmation', status: 'skipped', sentAtUtc: null, recipients: 0, reason: 'no_consent' },
+          ],
+        }),
+      ),
+    )
+    renderApp('/conversations/conv-1', signedIn)
+
+    const texts = within(await screen.findByRole('region', { name: 'Texts to the caller' }))
+
+    expect(texts.getByText('Booking confirmation: Text sent at Nov 30, 2026, 9:02 AM')).toBeInTheDocument()
+    expect(texts.getByText('Callback confirmation: Not sent: the caller did not ask for one')).toBeInTheDocument()
+    expect(within(section('Email alerts')).queryByText(/confirmation/)).not.toBeInTheDocument()
+  })
+
+  it('shows a failed and an opted-out text', async () => {
+    server.use(
+      meHandler(),
+      detailReturns(
+        detail({
+          notifications: [
+            { kind: 'booking_confirmation', status: 'failed', sentAtUtc: null, recipients: 0, reason: 'unavailable' },
+            { kind: 'callback_confirmation', status: 'skipped', sentAtUtc: null, recipients: 0, reason: 'opted_out' },
+          ],
+        }),
+      ),
+    )
+    renderApp('/conversations/conv-1', signedIn)
+
+    const texts = within(await screen.findByRole('region', { name: 'Texts to the caller' }))
+
+    expect(texts.getByText('Booking confirmation: Not sent: delivery failed (unavailable)')).toBeInTheDocument()
+    expect(texts.getByText('Callback confirmation: Not sent: the caller has opted out of texts')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Email alerts' })).not.toBeInTheDocument()
+  })
 })

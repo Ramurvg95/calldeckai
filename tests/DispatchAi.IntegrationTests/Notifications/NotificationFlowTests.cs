@@ -125,7 +125,7 @@ public sealed class NotificationFlowTests(NotificationFlowTests.Host host) : ICl
 
         var conversationId = await ConversationIdAsync(call);
         Assert.Empty(EmailsFor(conversationId));
-        Assert.Empty(await RecordsAsync(host.TenantA, conversationId));
+        Assert.DoesNotContain(await RecordsAsync(host.TenantA, conversationId), r => r.Kind is NotificationKind.UrgentBooking or NotificationKind.UrgentCallback);
     }
 
     [Fact]
@@ -157,14 +157,14 @@ public sealed class NotificationFlowTests(NotificationFlowTests.Host host) : ICl
         Email.Failing = EmailFailure.Unavailable;
         await ToolAsync(host.NumberA, call, "capture_lead", """{ "name": "Pat Tester", "phone": "217-555-0188" }""");
         var conversationId = await ConversationIdAsync(call);
-        Assert.Equal(NotificationStatus.Failed, (await RecordsAsync(host.TenantA, conversationId)).Single().Status);
+        Assert.Equal(NotificationStatus.Failed, (await RecordsAsync(host.TenantA, conversationId)).Single(r => r.Kind == NotificationKind.UrgentCallback).Status);
         Email.Failing = null;
 
         await ToolAsync(host.NumberA, call, "check_availability", "{}");
         await ToolAsync(host.NumberA, call, "check_availability", "{}");
 
         Assert.Single(EmailsFor(conversationId));
-        Assert.Equal((NotificationStatus.Sent, 2), (await RecordsAsync(host.TenantA, conversationId)).Select(r => (r.Status, r.Attempts)).Single());
+        Assert.Equal((NotificationStatus.Sent, 2), (await RecordsAsync(host.TenantA, conversationId)).Where(r => r.Kind == NotificationKind.UrgentCallback).Select(r => (r.Status, r.Attempts)).Single());
     }
 
     [Fact]

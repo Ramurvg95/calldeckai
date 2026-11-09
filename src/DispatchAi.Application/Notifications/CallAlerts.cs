@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using DispatchAi.Application.Conversations;
 using DispatchAi.Application.Leads;
+using DispatchAi.Application.Messaging;
 using DispatchAi.Application.Scheduling;
 using DispatchAi.Domain.Intake;
 using DispatchAi.Domain.Profiles;
@@ -16,6 +17,7 @@ namespace DispatchAi.Application.Notifications;
 /// <param name="Lead">The call's linked lead, if any (for an escalated call, its life-safety lead).</param>
 /// <param name="Appointment">The call's confirmed booking, if any.</param>
 /// <param name="Transfer">The call's request to speak to a person, if any.</param>
+/// <param name="BusinessNumber">The number the caller dialled (E.164), for the confirmation texts.</param>
 public sealed record CallAlertFacts(
     string ConversationId,
     BusinessProfile Profile,
@@ -23,7 +25,13 @@ public sealed record CallAlertFacts(
     string? CallerNumber,
     Lead? Lead,
     Appointment? Appointment,
-    CallTransfer? Transfer = null);
+    CallTransfer? Transfer = null,
+    string? BusinessNumber = null)
+{
+    public bool BookingTextConsent { get; init; }
+
+    public bool CallbackTextConsent { get; init; }
+}
 
 /// <summary>Settings for business alerts (design N3, N4).</summary>
 public sealed record NotificationSettings
@@ -68,6 +76,18 @@ public static class CallAlerts
         if (facts.Transfer is { Status: not TransferStatus.Refused })
         {
             kinds.Add(NotificationKind.TransferRequested);
+        }
+
+        // Caller texts (caller-confirmations): one record per booking or callback request, whether or not the caller
+        // agreed, so the call shows "not sent: no consent" rather than nothing.
+        if (facts.Appointment is not null)
+        {
+            kinds.Add(NotificationKind.BookingConfirmation);
+        }
+
+        if (facts.Lead is not null)
+        {
+            kinds.Add(NotificationKind.CallbackConfirmation);
         }
 
         return kinds;
@@ -139,6 +159,42 @@ public static class CallAlerts
         }
 
         return new EmailMessage(facts.Profile.NotificationEmails, subject, body.ToString());
+    }
+
+    public static bool IsText(NotificationKind kind) => kind is NotificationKind.BookingConfirmation or NotificationKind.CallbackConfirmation;
+
+    public static bool HasTextConsent(NotificationKind kind, CallAlertFacts facts) => kind switch
+    {
+        NotificationKind.BookingConfirmation => facts.BookingTextConsent,
+        NotificationKind.CallbackConfirmation => facts.CallbackTextConsent,
+        _ => false,
+    };
+
+    /// <summary>The callback number the caller confirmed: the booking's or the lead's.</summary>
+    public static string? TextRecipient(NotificationKind kind, CallAlertFacts facts) => kind switch
+    {
+        NotificationKind.BookingConfirmation => facts.Appointment?.CustomerPhone,
+        NotificationKind.CallbackConfirmation => facts.Lead?.Phone,
+        _ => null,
+    };
+
+    /// <summary>The caller's text (design T4); <see cref="TextMessage.To"/> is the unchecked callback number.</summary>
+    public static TextMessage ComposeText(NotificationKind kind, CallAlertFacts facts)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        var business = facts.Profile.BusinessName;
+        return kind switch
+        {
+            NotificationKind.BookingConfirmation when facts.Appointment is { } appointment => new TextMessage(
+                appointment.CustomerPhone,
+                ConfirmationTexts.Booking(
+                    business,
+                    TimeZoneInfo.ConvertTime(appointment.StartUtc, TimeZoneInfo.FindSystemTimeZoneById(facts.Profile.TimeZone)),
+                    appointment.ServiceAddress,
+                    facts.BusinessNumber)),
+            NotificationKind.CallbackConfirmation => new TextMessage(facts.Lead?.Phone ?? "", ConfirmationTexts.Callback(business, facts.BusinessNumber)),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        };
     }
 
     /// <summary>The safety rule in words, for example <c>gas_odor</c> → "Gas odor".</summary>

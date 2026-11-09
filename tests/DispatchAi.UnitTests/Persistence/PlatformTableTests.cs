@@ -29,6 +29,7 @@ public sealed class PlatformTableTests
     [InlineData("USER#sub-1", "MEMBER#tenant-a")]
     [InlineData("CALL#call-1", "CALL")]
     [InlineData("OAUTH#state-1", "OAUTH")]
+    [InlineData("OPTOUT#+15555550123", "OPTOUT")]
     public async Task Platform_keys_are_allowed(string pk, string sk)
     {
         await _table.GetItemAsync(new GetItemRequest { Key = Key(pk, sk) }, Ct);
@@ -40,6 +41,7 @@ public sealed class PlatformTableTests
     [InlineData("T#tenant-a")]
     [InlineData("PHONE#")] // a bare prefix names no item
     [InlineData("OAUTH#")]
+    [InlineData("OPTOUT#")]
     [InlineData("SOMETHING#else")]
     public async Task Other_keys_are_rejected_before_any_request_is_sent(string pk)
     {

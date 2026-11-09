@@ -18,6 +18,9 @@ public sealed class VapiTenantResolver(IPhoneNumberStore numbers, ITenantContext
     /// <summary>The provider recorded on Vapi number mappings (seed/demo-tenant.json).</summary>
     public const string Provider = "vapi";
 
+    /// <summary>The number the caller dialled (E.164), once resolved: the business's number in caller texts.</summary>
+    public string? DialledNumber { get; private set; }
+
     /// <summary>
     /// True, with the tenant context set, if the message is for an active number. False for a missing, unknown or
     /// deactivated number; the warning names the message type, the number's Vapi id and the call id, never the caller.
@@ -36,6 +39,7 @@ public sealed class VapiTenantResolver(IPhoneNumberStore numbers, ITenantContext
         }
 
         tenant.Set(mapping.TenantId);
+        DialledNumber = mapping.E164;
         return true;
     }
 }

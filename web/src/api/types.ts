@@ -84,9 +84,16 @@ export interface LinkedLead {
   safetyFlags: SafetyFlag[]
 }
 
-export type NotificationKind = 'safety' | 'urgent_booking' | 'urgent_callback' | 'transfer_requested'
+/** Alert emails to the business, and (`*_confirmation`) texts to the caller. */
+export type NotificationKind =
+  | 'safety'
+  | 'urgent_booking'
+  | 'urgent_callback'
+  | 'transfer_requested'
+  | 'booking_confirmation'
+  | 'callback_confirmation'
 
-/** An email alert to the business for this call (business-notifications spec). */
+/** An alert email to the business, or a confirmation text to the caller, for this call. */
 export interface ConversationNotification {
   kind: NotificationKind
   status: 'sending' | 'sent' | 'failed' | 'skipped'
@@ -94,7 +101,10 @@ export interface ConversationNotification {
   sentAtUtc: string | null
   /** How many addresses it was sent to. */
   recipients: number
-  /** Why it was not sent: `no_address`, `no_sender`, or a delivery failure (`unavailable`, `throttled`, `rejected`, `timeout`). */
+  /**
+   * Why it was not sent: `no_address`, `no_sender`, `no_consent`, `no_number`, `opted_out`, or a delivery failure
+   * (`unavailable`, `throttled`, `rejected`, `timeout`).
+   */
   reason: string | null
 }
 

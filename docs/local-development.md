@@ -387,6 +387,11 @@ Safety escalations and urgent requests are emailed to the business. Locally they
 When a caller asks for a person, the backend decides whether to transfer the call to the business's transfer number,
 and leaves a callback lead first: [live-transfer.md](live-transfer.md).
 
+## 7e. Confirmation texts to the caller
+
+With the caller's consent, bookings and callback requests are confirmed by text. Locally they are written as
+`.sms.txt` files to `src/DispatchAi.Api/outbox/` instead of being sent: [caller-confirmations.md](caller-confirmations.md).
+
 ## 8. Troubleshooting
 
 | Symptom | Cause | Fix |
