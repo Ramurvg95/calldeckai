@@ -21,6 +21,10 @@ public sealed class ArchitectureTests
         Assert.Empty(ArchitectureRules.UnexpectedGuardedTables(ArchitectureRules.ProductionTypes()));
 
     [Fact]
+    public void The_application_layer_uses_no_http_or_google_types() =>
+        Assert.Empty(ArchitectureRules.ApplicationMembersUsingProviderTypes(ArchitectureRules.ProductionTypes()));
+
+    [Fact]
     public void The_rules_see_the_production_types()
     {
         // Guards against the scan silently covering nothing (for example, a wrong assembly).
@@ -43,6 +47,12 @@ public sealed class ArchitectureTests
         Assert.Equal(
             [typeof(Violations.DirectDynamoDbStore).FullName!],
             ArchitectureRules.TypesInjectingDynamoDbClient([typeof(Violations.DirectDynamoDbStore), typeof(TenantScopedTable)]));
+
+    [Fact]
+    public void Application_type_using_an_http_type_is_reported() =>
+        Assert.Equal(
+            [$"{typeof(DispatchAi.Application.ArchitectureViolations.LeakyCalendarProvider).FullName} uses System.Net.Http.HttpClient"],
+            ArchitectureRules.ApplicationMembersUsingProviderTypes([typeof(DispatchAi.Application.ArchitectureViolations.LeakyCalendarProvider)]));
 
     [Fact]
     public void Unknown_guarded_table_is_reported() =>

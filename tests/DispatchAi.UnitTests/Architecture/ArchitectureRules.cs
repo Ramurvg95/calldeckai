@@ -54,6 +54,38 @@ public static class ArchitectureRules
            select type.FullName!,
     ];
 
+    /// <summary>
+    /// The Application layer stays provider-neutral (calendar design C1): no field, property, parameter or return type
+    /// of an Application type comes from <c>System.Net.Http</c> or from a Google namespace. Adapters live in
+    /// Infrastructure.
+    /// </summary>
+    public static IReadOnlyList<string> ApplicationMembersUsingProviderTypes(IEnumerable<Type> types) =>
+    [
+        .. ApplicationMemberUses(types).Distinct(StringComparer.Ordinal),
+    ];
+
+    private static IEnumerable<string> ApplicationMemberUses(IEnumerable<Type> types) =>
+    [
+        .. from type in types
+           where type.Namespace?.StartsWith("DispatchAi.Application", StringComparison.Ordinal) == true
+           from used in MemberTypes(type)
+           where IsProviderType(used)
+           select $"{type.FullName} uses {used.FullName}",
+    ];
+
+    private static IEnumerable<Type> MemberTypes(Type type) =>
+        type.GetFields(AllDeclared).Select(f => f.FieldType)
+            .Concat(type.GetProperties(AllDeclared).Select(p => p.PropertyType))
+            .Concat(type.GetConstructors(AllDeclared).SelectMany(c => c.GetParameters()).Select(p => p.ParameterType))
+            .Concat(type.GetMethods(AllDeclared).SelectMany(m => m.GetParameters().Select(p => p.ParameterType).Append(m.ReturnType)))
+            .SelectMany(Unwrap);
+
+    private static IEnumerable<Type> Unwrap(Type type) =>
+        type.IsGenericType ? type.GetGenericArguments().SelectMany(Unwrap).Prepend(type) : type.HasElementType ? Unwrap(type.GetElementType()!) : [type];
+
+    private static bool IsProviderType(Type type) =>
+        type.Namespace is { } ns && (ns.StartsWith("System.Net.Http", StringComparison.Ordinal) || ns.Contains("Google", StringComparison.Ordinal));
+
     /// <summary>All types of the production assemblies (Api, Application, Domain, Infrastructure).</summary>
     public static IEnumerable<Type> ProductionTypes() =>
         new[]

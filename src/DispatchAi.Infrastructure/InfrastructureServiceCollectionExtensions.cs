@@ -1,5 +1,6 @@
 using Amazon.DynamoDBv2;
 using DispatchAi.Application.Assistant;
+using DispatchAi.Application.Calendar;
 using DispatchAi.Application.Conversations;
 using DispatchAi.Application.Intake;
 using DispatchAi.Application.Leads;
@@ -9,6 +10,7 @@ using DispatchAi.Application.Telephony;
 using DispatchAi.Application.Tenancy;
 using DispatchAi.Application.Workflows;
 using DispatchAi.Domain.Profiles;
+using DispatchAi.Infrastructure.Calendar;
 using DispatchAi.Infrastructure.Conversations;
 using DispatchAi.Infrastructure.Intake;
 using DispatchAi.Infrastructure.Leads;
@@ -21,6 +23,7 @@ using DispatchAi.Infrastructure.Telephony;
 using DispatchAi.Infrastructure.Telephony.Vapi;
 using DispatchAi.Infrastructure.Tenancy;
 using DispatchAi.Infrastructure.Workflows;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -76,6 +79,27 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<ITradeConfigurationStore, DynamoTradeConfigurationStore>();
         services.AddScoped<TradeConfigurationService>();
         services.AddScoped<IScheduleStore, DynamoScheduleStore>();
+        // The connected calendar (calendar-integration). The fake serves local development before a Google account
+        // exists; tests register it explicitly.
+        services.AddDataProtection().SetApplicationName("DispatchAi");
+        services.AddOptions<CalendarOptions>().Bind(configuration.GetSection(CalendarOptions.SectionName));
+        services.AddScoped<ICalendarConnectionStore, DynamoCalendarConnectionStore>();
+        services.AddScoped<ICalendarConsentStore, DynamoCalendarConsentStore>();
+        services.AddScoped<IBusinessCalendar, BusinessCalendar>();
+        if (string.Equals(configuration["Calendar:Provider"], FakeCalendarProvider.ProviderName, StringComparison.Ordinal))
+        {
+            services.AddSingleton<FakeCalendarProvider>();
+            services.AddSingleton<ICalendarProvider>(sp => sp.GetRequiredService<FakeCalendarProvider>());
+            services.AddSingleton<ICalendarAuthorization, FakeCalendarAuthorization>();
+        }
+        else if (string.Equals(configuration["Calendar:Provider"], GoogleCalendarProvider.ProviderName, StringComparison.Ordinal))
+        {
+            services.AddHttpClient<GoogleAccessTokens>();
+            services.AddHttpClient<GoogleCalendarProvider>();
+            services.AddTransient<ICalendarProvider>(sp => sp.GetRequiredService<GoogleCalendarProvider>());
+            services.AddTransient<ICalendarAuthorization>(sp => sp.GetRequiredService<GoogleAccessTokens>());
+        }
+
         services.AddScoped<AppointmentBookingService>();
         services.AddScoped<ILeadStore, DynamoLeadStore>();
         services.AddScoped<LeadCaptureService>();

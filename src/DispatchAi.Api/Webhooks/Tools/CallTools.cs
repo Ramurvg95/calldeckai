@@ -194,7 +194,8 @@ public sealed class BookAppointmentTool(
 
         var result = await bookings.BookForIntakeAsync(
             call.Profile, SchedulingSettings.Default, call.Intake, call.Category, safetyRules,
-            new BookingDetails(start, booking.Name, booking.Phone, booking.Address, conversationId), cancellationToken);
+            new BookingDetails(start, booking.Name, booking.Phone, booking.Address, conversationId,
+                call.Category?.Label, SummaryBuilder.Build(call.Intake, call.Definition).TechnicianSummary), cancellationToken);
 
         switch (result)
         {

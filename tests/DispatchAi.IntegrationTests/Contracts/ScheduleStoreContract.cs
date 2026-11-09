@@ -57,6 +57,63 @@ public abstract class ScheduleStoreContract
         Assert.Empty(await store.GetBusyUnitsAsync(Resource, At(16), At(17), Ct));
     }
 
+    // --- calendar task 3.1: releasing a booking that could not be completed ---
+
+    [Fact]
+    public async Task A_released_booking_frees_its_slot_for_a_new_booking()
+    {
+        var store = CreateStore(NewTenant());
+        var first = Request(At(14));
+        await store.TryBookAsync(first, Ct);
+
+        await store.ReleaseAsync(first, Ct);
+
+        Assert.Null(await store.GetAppointmentAsync(first.Appointment.Id, Ct));
+        Assert.Empty(await store.GetBusyUnitsAsync(Resource, Day, Day.AddDays(1), Ct));
+        Assert.IsType<Booked>(await store.TryBookAsync(Request(At(14)), Ct));
+    }
+
+    [Fact]
+    public async Task Releasing_a_booking_that_does_not_exist_does_nothing()
+    {
+        var store = CreateStore(NewTenant());
+        var kept = Request(At(14));
+        await store.TryBookAsync(kept, Ct);
+
+        await store.ReleaseAsync(Request(At(9)), Ct);         // never booked
+        await store.ReleaseAsync(Request(At(14)), Ct);        // same slot, another appointment: its claims are not touched
+        await store.ReleaseAsync(kept, Ct);
+        await store.ReleaseAsync(kept, Ct);                    // twice
+
+        Assert.Null(await store.GetAppointmentAsync(kept.Appointment.Id, Ct));
+    }
+
+    [Fact]
+    public async Task Releasing_another_appointments_claims_keeps_them()
+    {
+        var store = CreateStore(NewTenant());
+        var kept = Request(At(14));
+        await store.TryBookAsync(kept, Ct);
+
+        await store.ReleaseAsync(Request(At(14)), Ct);
+
+        Assert.Equal(kept.Appointment, await store.GetAppointmentAsync(kept.Appointment.Id, Ct));
+        Assert.Equal(4, (await store.GetBusyUnitsAsync(Resource, Day, Day.AddDays(1), Ct)).Count);
+    }
+
+    [Fact]
+    public async Task Another_tenant_cannot_release_a_booking()
+    {
+        var owner = NewTenant();
+        var booking = Request(At(14));
+        await CreateStore(owner).TryBookAsync(booking, Ct);
+
+        await CreateStore(NewTenant()).ReleaseAsync(booking, Ct);
+
+        Assert.Equal(booking.Appointment, await CreateStore(owner).GetAppointmentAsync(booking.Appointment.Id, Ct));
+        Assert.Equal(4, (await CreateStore(owner).GetBusyUnitsAsync(Resource, Day, Day.AddDays(1), Ct)).Count);
+    }
+
     [Fact]
     public async Task Busy_units_are_per_resource()
     {

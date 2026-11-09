@@ -116,6 +116,15 @@ From the `cost` and `costBreakdown` fields of Vapi's end-of-call reports for the
 - **Call analysis (summary) was charged by default** ($0.0013 per call). Our backend does not use it. Turning it off is a
   small saving, to look at with the 10.2 data.
 
+### Google Calendar (change `google-calendar-booking`)
+
+| Item | Pricing unit | Ongoing price | Free tier / credits (separate) | Fixed? | Source | Verified |
+|---|---|---|---|---|---|---|
+| Calendar API requests | per request | $0 for standard use, up to 1,000,000 requests per day per project; charges for exceeding quota limits are "planned … later in 2026" | n/a | No | developers.google.com, Calendar API "Manage quotas" | 2026-11-08 |
+| Expected use | per call | One request per availability check, two per booking (free/busy and insert), one token refresh per instance per hour: a few thousand requests a month at the pilot volume | | No | design C8 | estimate |
+| Google Cloud project and OAuth client | per project | $0 (no billing account needed for the Calendar API) | | No | from memory | **Unverified** |
+| Token encryption keys (Stage 2) | | Decided in `deploy-aws-pilot` (a KMS customer key would be a fixed monthly cost) | | Possibly | design C6 | **Unverified** |
+
 ### Others
 
 Twilio and every other telephony or messaging provider are **not used** in this change (design D3). They are compared

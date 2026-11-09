@@ -45,4 +45,10 @@ public interface IScheduleStore
     Task<BookingOutcome> TryBookAsync(BookingRequest request, CancellationToken cancellationToken = default);
 
     Task<Appointment?> GetAppointmentAsync(string appointmentId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Undoes a booking that could not be completed (calendar design C3): deletes the appointment and those of its unit
+    /// claims that still belong to it, in one transaction. Does nothing if the appointment no longer exists.
+    /// </summary>
+    Task ReleaseAsync(BookingRequest booking, CancellationToken cancellationToken = default);
 }

@@ -180,6 +180,21 @@ public static class SlotCalculator
         return withinHours && !Units(startUtc, settings).Any(busyUnits.Contains);
     }
 
+    /// <summary>
+    /// Every unit a busy period overlaps (calendar design C2): from the unit containing <paramref name="startUtc"/> up
+    /// to the last unit that starts before <paramref name="endUtc"/> (exclusive). Units are UTC-aligned, so daylight
+    /// saving changes cannot shift them.
+    /// </summary>
+    public static IEnumerable<DateTimeOffset> UnitsCovering(DateTimeOffset startUtc, DateTimeOffset endUtc, TimeSpan granularity)
+    {
+        var start = startUtc.ToUniversalTime();
+        var first = new DateTimeOffset(start.UtcTicks - (start.UtcTicks % granularity.Ticks), TimeSpan.Zero);
+        for (var unit = first; unit < endUtc; unit += granularity)
+        {
+            yield return unit;
+        }
+    }
+
     /// <summary>The booking units a slot claims: one per granularity step, in UTC (the <c>UNIT#</c> keys of AP7).</summary>
     public static IEnumerable<DateTimeOffset> Units(DateTimeOffset startUtc, SchedulingSettings settings)
     {

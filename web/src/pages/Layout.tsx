@@ -46,6 +46,11 @@ export function Layout() {
               <span className="ml-2 font-normal text-slate-500">· {state.me.businessName}</span>
             )}
           </Link>
+          <nav className="ml-auto mr-4 text-sm">
+            <Link to="/calendar" className="text-slate-600 underline">
+              Calendar
+            </Link>
+          </nav>
           <button
             type="button"
             onClick={() => {

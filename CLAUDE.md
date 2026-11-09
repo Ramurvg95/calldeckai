@@ -70,6 +70,10 @@ OpenSpec CLI and Node come from nvm (`source ~/.bashrc`). Set `OPENSPEC_TELEMETR
   calls 2 and 3 (one booking per call, placeholder names rejected, `endCallPhrases`, grounding of "no"/spoken digits);
   findings so far are in docs/manual-e2e-test.md. Also open: silence after short answers and slow turns (Vapi
   transcriber/speaking settings and fewer tool round trips, design D15), not yet investigated.
+- **Change `google-calendar-booking` (2026-11-09): 16/17 tasks.** Calendar port, fake and Google adapters, connection
+  flow, availability from the connected calendar, bookings written into it, dashboard Calendar page, docs
+  (docs/google-calendar.md). Open: task 6.2 (owner creates the Google Cloud project, then a real booking). Archive it
+  only after `mvp-first-call-journey`. Local try-out without Google: `--Calendar:Provider=fake`.
 - **How calls work:** all four D9 tools are live (`src/DispatchAi.Api/Webhooks/Tools/`), run by `VapiToolDispatcher`
   (one result per call, result XOR error, HTTP 200, 4 s budget, then the tool's `Fallback`); `ChangesState` tools run
   once per `toolCallId` (`IToolResultStore`). Routing (tenant, conversation) has the same budget; if storage is down,

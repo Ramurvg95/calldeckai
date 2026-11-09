@@ -1,5 +1,6 @@
 import { Navigate, type RouteObject } from 'react-router'
 import { ApiProvider } from './api/ApiProvider.tsx'
+import { CalendarPage } from './pages/CalendarPage.tsx'
 import { ConversationDetailPage } from './pages/ConversationDetailPage.tsx'
 import { ConversationsPage } from './pages/ConversationsPage.tsx'
 import { Layout } from './pages/Layout.tsx'
@@ -20,6 +21,7 @@ export const routes: RouteObject[] = [
             children: [
               { index: true, element: <ConversationsPage /> },
               { path: 'conversations/:id', element: <ConversationDetailPage /> },
+              { path: 'calendar', element: <CalendarPage /> },
             ],
           },
         ],

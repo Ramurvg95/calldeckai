@@ -371,6 +371,11 @@ design.md D2.
 
 When you finish, stop the tunnel (Ctrl+C) and, ideally, clear the server URL in Vapi.
 
+## 7b. Google Calendar
+
+Connecting a business's Google Calendar, trying it with the built-in fake calendar, and the owner's one-time Google
+Cloud setup: [google-calendar.md](google-calendar.md).
+
 ## 8. Troubleshooting
 
 | Symptom | Cause | Fix |

@@ -97,3 +97,21 @@ export interface ConversationDetail {
   appointment: LinkedAppointment | null
   lead: LinkedLead | null
 }
+
+/** The business's calendar connection (calendar-integration spec). Never contains a token. */
+export interface CalendarStatus {
+  connected: boolean
+  /** For example "google". Null when not connected. */
+  provider: string | null
+  calendarId: string | null
+  calendarName: string | null
+  /** "reconnect_needed": the provider rejected the stored access; calls offer callbacks until reconnected. */
+  status: 'connected' | 'reconnect_needed' | null
+  connectedAtUtc: string | null
+}
+
+export interface CalendarInfo {
+  id: string
+  name: string
+  primary: boolean
+}

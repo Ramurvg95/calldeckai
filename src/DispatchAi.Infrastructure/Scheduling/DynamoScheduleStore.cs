@@ -137,6 +137,56 @@ public sealed class DynamoScheduleStore(TenantScopedTable table, TenantKeys keys
         return response.IsItemSet ? JsonSerializer.Deserialize<Appointment>(response.Item[DataAttribute].S, Json) : null;
     }
 
+    public async Task ReleaseAsync(BookingRequest booking, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(booking);
+        Validate(booking);
+        var appointment = booking.Appointment;
+        var id = new Dictionary<string, AttributeValue> { [":id"] = new() { S = appointment.Id } };
+
+        var items = new List<TransactWriteItem>
+        {
+            new()
+            {
+                Delete = new Delete
+                {
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        [DispatchTable.PartitionKey] = new() { S = keys.Tenant },
+                        [DispatchTable.SortKey] = new() { S = AppointmentPrefix + appointment.Id },
+                    },
+                    ConditionExpression = "attribute_exists(PK)",
+                },
+            },
+        };
+
+        var resource = keys.Resource(appointment.ResourceId);
+        items.AddRange(booking.Units.Select(unit => new TransactWriteItem
+        {
+            Delete = new Delete
+            {
+                Key = new Dictionary<string, AttributeValue>
+                {
+                    [DispatchTable.PartitionKey] = new() { S = resource },
+                    [DispatchTable.SortKey] = new() { S = UnitKey(unit) },
+                },
+                // Only this appointment's own claims: never another booking's.
+                ConditionExpression = "#appointment = :id",
+                ExpressionAttributeNames = new() { ["#appointment"] = AppointmentIdAttribute },
+                ExpressionAttributeValues = id,
+            },
+        }));
+
+        try
+        {
+            await table.TransactWriteItemsAsync(new TransactWriteItemsRequest { TransactItems = items }, cancellationToken);
+        }
+        catch (TransactionCanceledException ex) when (ex.CancellationReasons?.Any(r => r.Code == "ConditionalCheckFailed") == true)
+        {
+            // Already released (or never booked): nothing to undo, and all or nothing means nothing was deleted.
+        }
+    }
+
     /// <summary>
     /// A booking that loses to another one is cancelled with <c>ConditionalCheckFailed</c> (a unit is already claimed)
     /// or <c>TransactionConflict</c> (a concurrent transaction touched the same unit). Both mean the slot is taken.

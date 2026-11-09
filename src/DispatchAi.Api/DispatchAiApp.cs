@@ -99,6 +99,7 @@ public static class DispatchAiApp
         app.MapHealthChecks("/health");
         app.MapVapiWebhook();
         app.MapDashboardApi();
+        app.MapCalendarApi();
 
         return app;
     }

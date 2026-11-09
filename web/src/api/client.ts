@@ -1,5 +1,5 @@
 import type { Session } from '../session/session.ts'
-import type { ConversationDetail, ConversationListPage, Me } from './types.ts'
+import type { CalendarInfo, CalendarStatus, ConversationDetail, ConversationListPage, Me } from './types.ts'
 
 /** An API response that was not a success. `status` is the HTTP status code. */
 export class ApiError extends Error {
@@ -32,6 +32,9 @@ export interface ApiClientOptions {
 
 interface RequestOptions {
   signal?: AbortSignal
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
+  /** Sent as JSON. */
+  body?: unknown
   /** Use this session instead of the stored one, for example to check a token before saving it. */
   session?: Session
   /** False while signing in, so a rejected token shows an error instead of redirecting. */
@@ -44,9 +47,12 @@ export type ApiClient = ReturnType<typeof createApiClient>
 export function createApiClient(options: ApiClientOptions) {
   const fetchImpl = options.fetch ?? ((input, init) => fetch(input, init))
 
-  async function request<T>(path: string, { signal, session, redirectOnUnauthorized = true }: RequestOptions = {}): Promise<T> {
+  async function request<T>(path: string, { signal, session, method = 'GET', body, redirectOnUnauthorized = true }: RequestOptions = {}): Promise<T> {
     const current = session ?? options.getSession()
     const headers: Record<string, string> = { Accept: 'application/json' }
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json'
+    }
     if (current) {
       headers.Authorization = `Bearer ${current.token}`
       if (current.tenantId) {
@@ -55,7 +61,7 @@ export function createApiClient(options: ApiClientOptions) {
     }
 
     const url = new URL(path, options.baseUrl ?? window.location.origin)
-    const response = await fetchImpl(url.toString(), { headers, signal })
+    const response = await fetchImpl(url.toString(), { method, headers, signal, body: body === undefined ? undefined : JSON.stringify(body) })
 
     if (response.status === 401) {
       if (redirectOnUnauthorized) {
@@ -66,6 +72,10 @@ export function createApiClient(options: ApiClientOptions) {
 
     if (!response.ok) {
       throw new ApiError(response.status, await problemTitle(response))
+    }
+
+    if (response.status === 204) {
+      return undefined as T
     }
 
     return (await response.json()) as T
@@ -88,6 +98,19 @@ export function createApiClient(options: ApiClientOptions) {
 
     getConversation: (id: string, opts?: RequestOptions) =>
       request<ConversationDetail>(`/api/conversations/${encodeURIComponent(id)}`, opts),
+
+    // The business's calendar (calendar-integration spec). Nothing here ever carries a calendar token.
+    getCalendar: (opts?: RequestOptions) => request<CalendarStatus>('/api/calendar', opts),
+
+    /** Starts connecting: returns the provider's consent page to send the member to. */
+    connectCalendar: (opts?: RequestOptions) => request<{ authorizationUrl: string }>('/api/calendar/connect', { ...opts, method: 'POST' }),
+
+    listCalendars: (opts?: RequestOptions) => request<CalendarInfo[]>('/api/calendar/calendars', opts),
+
+    chooseCalendar: (calendarId: string, opts?: RequestOptions) =>
+      request<CalendarStatus>('/api/calendar', { ...opts, method: 'PUT', body: { calendarId } }),
+
+    disconnectCalendar: (opts?: RequestOptions) => request<undefined>('/api/calendar', { ...opts, method: 'DELETE' }),
   }
 }
 
