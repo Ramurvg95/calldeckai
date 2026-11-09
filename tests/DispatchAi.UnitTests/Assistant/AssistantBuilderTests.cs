@@ -73,6 +73,16 @@ public sealed class AssistantBuilderTests
     }
 
     [Fact]
+    public void The_prompt_says_todays_date_and_local_time_in_the_business_time_zone()
+    {
+        // 2026-11-06 17:05 UTC is Friday 11:05 AM in Chicago.
+        var prompt = AssistantPromptBuilder.Build(Template, Profile(), [Effective("plumbing")], new ProfileLimits(), new DateTimeOffset(2026, 11, 6, 17, 5, 0, TimeSpan.Zero));
+
+        Assert.Contains("- Today is Friday, November 6, 2026; the local time is 11:05 AM. Use this for words such as today and tomorrow.", prompt.SystemPrompt, StringComparison.Ordinal);
+        Assert.True(prompt.SystemPrompt.IndexOf("- Today is", StringComparison.Ordinal) > prompt.SystemPrompt.IndexOf("# 3. Approved business facts", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Categories_the_tenant_disabled_are_not_listed()
     {
         var prompt = Build(Profile(), Effective("plumbing", ["active_leak", "clogged_drain"]));

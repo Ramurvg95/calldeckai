@@ -102,7 +102,10 @@ public static partial class AssistantPromptBuilder
     /// <summary>Added before a greeting that does not say the caller is talking to an AI (voice-agent-integration spec).</summary>
     public const string DisclosureFormat = "Hi, you've reached the AI assistant for {0}.";
 
-    public static AssistantPrompt Build(PromptTemplate template, BusinessProfile profile, IReadOnlyList<TradeDefinition> offered, ProfileLimits limits)
+    /// <param name="now">The current time: the prompt then says today's date and the local time (found on a real test
+    /// call: without them the assistant said "tomorrow is not available" and then offered tomorrow).</param>
+    public static AssistantPrompt Build(
+        PromptTemplate template, BusinessProfile profile, IReadOnlyList<TradeDefinition> offered, ProfileLimits limits, DateTimeOffset? now = null)
     {
         ArgumentNullException.ThrowIfNull(template);
         ArgumentNullException.ThrowIfNull(profile);
@@ -117,7 +120,7 @@ public static partial class AssistantPromptBuilder
         }
 
         var system = template.Text
-            .Replace(PromptTemplate.BusinessFacts, Facts(profile, limits), StringComparison.Ordinal)
+            .Replace(PromptTemplate.BusinessFacts, Facts(profile, limits, now), StringComparison.Ordinal)
             .Replace(PromptTemplate.Services, Services(offered), StringComparison.Ordinal)
             .Replace(PromptTemplate.AdditionalInstructions, Quoted(profile.AdditionalInstructions, limits.AdditionalInstructionsMaxLength, "(none)"), StringComparison.Ordinal)
             .Replace(PromptTemplate.BusinessName, name, StringComparison.Ordinal);
@@ -125,9 +128,18 @@ public static partial class AssistantPromptBuilder
         return new AssistantPrompt(greeting, system);
     }
 
-    private static string Facts(BusinessProfile profile, ProfileLimits limits)
+    private static string Facts(BusinessProfile profile, ProfileLimits limits, DateTimeOffset? now)
     {
-        var facts = new StringBuilder()
+        var facts = new StringBuilder();
+        if (now is { } utc && TimeZoneInfo.TryFindSystemTimeZoneById(profile.TimeZone, out var zone))
+        {
+            var local = TimeZoneInfo.ConvertTime(utc, zone);
+            facts.Append("- Today is ").Append(local.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture))
+                .Append("; the local time is ").Append(local.ToString("h:mm tt", CultureInfo.InvariantCulture))
+                .AppendLine(". Use this for words such as today and tomorrow.");
+        }
+
+        facts
             .Append("- Business name: ").AppendLine(OneLine(profile.BusinessName, limits.BusinessNameMaxLength))
             .Append("- Opening hours (").Append(profile.TimeZone).Append(" time): ").AppendLine(Hours(profile.Hours))
             .Append("- Service area: ").AppendLine(OneLine(profile.ServiceAreaDescription, limits.ServiceAreaDescriptionMaxLength));
@@ -184,7 +196,7 @@ public static partial class AssistantPromptBuilder
 
 /// <summary>Builds the current tenant's assistant prompt from its stored profile and enabled trades.</summary>
 public sealed class AssistantService(
-    BusinessProfileService profiles, TradeConfigurationService tradeConfigurations, PromptTemplate template, ProfileLimits limits)
+    BusinessProfileService profiles, TradeConfigurationService tradeConfigurations, PromptTemplate template, ProfileLimits limits, TimeProvider clock)
 {
     /// <summary>Null if the tenant has no profile yet.</summary>
     public async Task<AssistantPrompt?> BuildAsync(CancellationToken cancellationToken = default)
@@ -203,6 +215,6 @@ public sealed class AssistantService(
             }
         }
 
-        return AssistantPromptBuilder.Build(template, profile, offered, limits);
+        return AssistantPromptBuilder.Build(template, profile, offered, limits, clock.GetUtcNow());
     }
 }

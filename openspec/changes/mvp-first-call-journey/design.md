@@ -541,7 +541,13 @@ The effective definition is the platform definition with the tenant configuratio
 
 **The prompt alone is never relied on.**
 
-**Honest limitation:** Phrase matching can miss things a caller says in unusual ways, and it can also trigger on harmless ones. A false trigger is preferable to a missed danger. The post-call rescan and dashboard flags catch missed indicators for human follow-up. The safety copy **must be reviewed by the owner, ideally with a licensed professional, before any pilot customer goes live** (task 3.6).
+**Negation (2026-11-08, from a real call):** a trigger phrase does not fire when a negation word ("no", "not",
+"never", "without", "don't", …) is among the three words before it in the same clause, with no word of doubt ("sure",
+"know", "think", "doubt", …) in between. Clauses end at punctuation and at "but", "though", "although", "except". So
+"no sparks or burning smell" is not an escalation, but "No, there are sparks", "no smoke but I smell gas" and "I'm not
+sure if it's sparking" still are. Answer triggers are unchanged.
+
+**Honest limitation:** Phrase matching can miss things a caller says in unusual ways, and it can also trigger on harmless ones. Speech recognition adds to this: on a real call "sparks" was transcribed as "parts" and the danger was missed. A false trigger is preferable to a missed danger. The post-call rescan and dashboard flags catch missed indicators for human follow-up. The safety copy **must be reviewed by the owner, ideally with a licensed professional, before any pilot customer goes live** (task 3.6).
 
 ### D17. Development environment: WSL 2 (Ubuntu 24.04)
 

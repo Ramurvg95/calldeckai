@@ -177,6 +177,31 @@ public sealed class VapiToolDispatcherTests(VapiToolDispatcherTests.Host host) :
         Assert.Equal(0, CountingTool.Runs("no-id"));
     }
 
+    // --- task 10.2: one log line per tool call, without the caller's words ---
+
+    [Fact]
+    public async Task Every_tool_call_is_logged_with_its_outcome_and_duration_but_not_its_arguments()
+    {
+        var note = "secret-words-" + Guid.NewGuid().ToString("N");
+
+        await CallAsync(("tc-log-1", "echo_tool", $$"""{ "note": "{{note}}" }"""), ("tc-log-2", "refuse_tool", "{}"));
+
+        var lines = host.Logs.Messages.Where(m => m.StartsWith("Tool ", StringComparison.Ordinal) && m.Contains(" ms.", StringComparison.Ordinal)).ToList();
+        Assert.Contains(lines, l => System.Text.RegularExpressions.Regex.IsMatch(l, @"^Tool echo_tool on call [0-9a-f-]+: result \(not JSON\) in \d+ ms\.$"));
+        Assert.Contains(lines, l => System.Text.RegularExpressions.Regex.IsMatch(l, @"^Tool refuse_tool on call [0-9a-f-]+: error ""refused"" in \d+ ms\.$"));
+        Assert.DoesNotContain(host.Logs.Messages, m => m.Contains(note, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("""{"action":"ask","category":"active_leak","questionId":"leak_location","rejected":[{"questionId":"started_when","reason":"x"}]}""", "ask, question leak_location, rejected started_when")]
+    [InlineData("""{"action":"complete","next":"offer_booking","urgency":"urgent"}""", "complete, next offer_booking")]
+    [InlineData("""{"action":"safety","script":"Leave now.","endCall":true}""", "safety")]
+    [InlineData("not json", "result (not JSON)")]
+    public void A_result_is_described_by_its_action_and_ids_only(string result, string expected)
+    {
+        Assert.Equal(expected, VapiToolDispatcher.Describe(ToolOutcome.Ok(result)));
+    }
+
     // --- helpers ---
 
     private Task<List<JsonElement>> CallAsync(params (string Id, string Name, string ArgumentsJson)[] calls) => CallAsync(true, calls);

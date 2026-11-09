@@ -70,7 +70,16 @@ public sealed class VapiToolDispatcher(
         var results = new JsonArray();
         foreach (var call in message.ToolCallList)
         {
+            var timer = System.Diagnostics.Stopwatch.StartNew();
             var outcome = await RunAsync(call, new ToolCallContext(conversation, message.CallerNumber, call.Id), cancellationToken);
+            timer.Stop();
+
+            // One line per tool call (task 10.2: real calls could not be diagnosed, nor latency measured, without it).
+            // Only our own text: the action, question ids and our error messages, never argument values or caller words.
+            logger.LogInformation(
+                "Tool {Tool} on call {CallId}: {Outcome} in {Milliseconds} ms.",
+                SafeName(call.Function.Name), conversation.ProviderCallId, Describe(outcome), timer.ElapsedMilliseconds);
+
             results.Add(outcome switch
             {
                 ToolResult r => new JsonObject { ["toolCallId"] = call.Id, ["result"] = r.Result },
@@ -112,8 +121,7 @@ public sealed class VapiToolDispatcher(
         var name = call.Function.Name;
         if (!_tools.TryGetValue(name, out var tool))
         {
-            // The name is the model's text: logged only if it is short and plain.
-            logger.LogWarning("Unknown tool {Tool} called on call {CallId}.", name.Length <= 64 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-') ? name : "(not shown)", context.Conversation.ProviderCallId);
+            logger.LogWarning("Unknown tool {Tool} called on call {CallId}.", SafeName(name), context.Conversation.ProviderCallId);
             return ToolOutcome.Fail(UnknownToolError);
         }
 
@@ -203,6 +211,47 @@ public sealed class VapiToolDispatcher(
         catch (Exception exception)
         {
             logger.LogWarning("Could not release the claim for a failed tool call on call {CallId} ({ExceptionType}); a retry will get the fallback.", context.Conversation.ProviderCallId, exception.GetType().Name);
+        }
+    }
+
+    /// <summary>The model writes tool names: one is logged only if it is short and plain.</summary>
+    private static string SafeName(string name) =>
+        name.Length is > 0 and <= 64 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-') ? name : "(not shown)";
+
+    /// <summary>A result's <c>action</c>, question id and rejected question ids; an error's first words.</summary>
+    public static string Describe(ToolOutcome outcome)
+    {
+        if (outcome is ToolError error)
+        {
+            return "error \"" + (error.Error.Length <= 80 ? error.Error : error.Error[..80] + "…") + "\"";
+        }
+
+        try
+        {
+            using var json = JsonDocument.Parse(((ToolResult)outcome).Result);
+            var root = json.RootElement;
+            string? Text(string field) => root.TryGetProperty(field, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+            var parts = new List<string> { Text("action") ?? "result" };
+            if (Text("questionId") is { } question)
+            {
+                parts.Add("question " + question);
+            }
+
+            if (Text("next") is { } next)
+            {
+                parts.Add("next " + next);
+            }
+
+            if (root.TryGetProperty("rejected", out var rejected) && rejected.ValueKind == JsonValueKind.Array)
+            {
+                parts.Add("rejected " + string.Join(",", rejected.EnumerateArray().Select(r => r.TryGetProperty("questionId", out var id) ? id.GetString() : "?")));
+            }
+
+            return string.Join(", ", parts);
+        }
+        catch (JsonException)
+        {
+            return "result (not JSON)";
         }
     }
 }

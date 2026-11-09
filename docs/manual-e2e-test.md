@@ -221,6 +221,24 @@ Outcome `booked`, Tuesday at 2 PM. Intake, the gate code and the times worked.
 | Booking under the name "Caller" | The model never asked the name and filled in a placeholder | Backend: placeholder names are rejected ("ask the caller for their name"). Prompt: never use a placeholder |
 | Said goodbye but did not hang up | The model did not use the `endCall` tool | `endCallPhrases: ["goodbye"]`: Vapi hangs up when the assistant says it (documented). Prompt: say "goodbye" only at the end |
 
+### 2026-11-06, task 10.2 run 1: all five calls
+
+| Call | Outcome | Expected | Seen | Cause / change |
+|---|---|---|---|---|
+| 1 Leak | `lead_captured` | `booked` | Intake fine up to the gate code, which was never recorded; the assistant then took a callback. Hung up on "goodbye" (`assistant-said-end-call-phrase`) | Unknown: tool calls were not logged. **Change:** one log line per tool call (tool, outcome, question ids, duration) |
+| 2 No heat | `info_only`, `silence-timed-out` | `lead_captured` | Intake perfect; then "let me check available times… please hold on" and silence until Vapi hung up | Unknown, same reason. Next run's tool log will show it |
+| 3 Flickering | **`safety_escalated`** | `booked` | "No. No sparks or burning smell" read the arcing script | **The safety screen did not understand negation.** **Change:** a phrase directly denied in the same clause ("no sparks", "I don't see any smoke") no longer fires; "No, there are sparks", "no smoke but I smell gas" and "not sure if it's sparking" still do (`SafetyNegationTests`) |
+| 4 Sparking outlet | **`info_only`, no escalation** | `safety_escalated` | Speech-to-text heard "**Parts** coming out of my bedroom outlet" | **Missed danger, from speech recognition.** Not changed: needs the owner's decision (task 3.6), see below |
+| 5 Hang-up | `abandoned` | `abandoned` | As expected | — |
+
+Also seen: the assistant said "tomorrow is not available" and then offered tomorrow, because it did not know the date.
+**Change:** the prompt now says today's date and the local time.
+
+**Owner decision needed (call 4):** speech recognition can turn a danger word into something harmless ("sparks" into
+"parts"), and phrase matching cannot see that. Options: a broader rule (for example anything "coming out of" an outlet
+escalates), a prompt rule to ask again when a key word sounds odd, or both. Either changes the safety copy, which the
+owner reviews in task 3.6.
+
 ## After the test
 
 - Stop the tunnel. Do not leave the API reachable from the internet when you are not testing.

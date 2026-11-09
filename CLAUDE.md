@@ -62,6 +62,9 @@ OpenSpec CLI and Node come from nvm (`source ~/.bashrc`). Set `OPENSPEC_TELEMETR
 - **Next: task 10.2** (the owner's five real calls, docs/manual-e2e-test.md; the scripts are also checked automatically by
   `ManualCallScriptTests`). Record per-turn latency, prompt tuning and Vapi's billed cost per minute, update
   docs/cost-assumptions.md, and re-run the 10.3 gate (tasks.md, "Verification record") if code changed.
+  **10.2 run 1 (2026-11-06)** found five problems (docs/manual-e2e-test.md, findings); fixed since: tool-call logging,
+  negation in the safety screen, today's date in the prompt. **Owner decision pending:** how to catch danger words
+  that speech recognition mishears ("sparks" heard as "parts"), part of task 3.6. Then run the five calls again.
   **Pending in the pipeline (owner, 2026-11-02):** one more real call 1 (leak, booking) to confirm the fixes from
   calls 2 and 3 (one booking per call, placeholder names rejected, `endCallPhrases`, grounding of "no"/spoken digits);
   findings so far are in docs/manual-e2e-test.md. Also open: silence after short answers and slow turns (Vapi
