@@ -168,3 +168,8 @@ port 8000:
 Measured Vapi cost: ≈ $0.063/min (docs/cost-assumptions.md). Re-run this gate if anything changes after the task 10.2
 calls.
 
+**Re-run 2026-11-08**, after the fixes from the first 10.2 run (negation and the "coming out of an outlet" rule in the
+safety screen, the tool-call log, the date and two new rules in the prompt): `dotnet build` 0 warnings, 0 errors;
+`dotnet test` 846 passed, 0 failed, 0 skipped; `npm run lint` no problems; `npm test` 58 passed; `npm run build` built,
+secret scan passed; fixture PII check clean; `openspec validate` valid.
+

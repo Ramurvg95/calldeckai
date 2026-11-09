@@ -126,6 +126,11 @@ public sealed class AssistantBuilderTests
         Assert.Contains("For a question with `answerType` `choice`, ask it as written.", prompt.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("Read the name and address back to confirm", prompt.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("never book a second time in the same call", prompt.SystemPrompt, StringComparison.Ordinal);
+
+        // Task 10.2 run 1: silence after "let me check" (call 2), and "sparks" misheard as "parts" (call 4).
+        Assert.Contains("Never say you will check, look up or book something (\"one moment\", \"let me check\") without calling the tool", prompt.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("Speech recognition can mishear danger words", prompt.SystemPrompt, StringComparison.Ordinal);
+        Assert.True(prompt.SystemPrompt.IndexOf("Speech recognition can mishear danger words", StringComparison.Ordinal) > prompt.SystemPrompt.IndexOf("# 6. Safety", StringComparison.Ordinal));
         Assert.Contains("Never use a placeholder such as \"Caller\" for the name.", prompt.SystemPrompt, StringComparison.Ordinal);
     }
 

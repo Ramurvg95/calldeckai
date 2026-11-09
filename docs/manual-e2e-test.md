@@ -234,10 +234,17 @@ Outcome `booked`, Tuesday at 2 PM. Intake, the gate code and the times worked.
 Also seen: the assistant said "tomorrow is not available" and then offered tomorrow, because it did not know the date.
 **Change:** the prompt now says today's date and the local time.
 
-**Owner decision needed (call 4):** speech recognition can turn a danger word into something harmless ("sparks" into
-"parts"), and phrase matching cannot see that. Options: a broader rule (for example anything "coming out of" an outlet
-escalates), a prompt rule to ask again when a key word sounds odd, or both. Either changes the safety copy, which the
-owner reviews in task 3.6.
+**Changed after this run (2026-11-08), for the owner's safety review (task 3.6):**
+
+- **Call 4:** the arcing rule also fires when something is "coming out of" (or "out of the/my", "shooting out of", …)
+  an outlet, socket or the electrical panel, so "Parts coming out of my bedroom outlet" now escalates. "Plug" was left
+  out because it is common in plumbing calls. The prompt's safety section also tells the assistant to ask the caller to
+  repeat anything odd about outlets, the panel, wires, gas, smoke or fire.
+- **Call 2:** the prompt says never to announce "one moment, let me check" without calling the tool in the same reply.
+- **Call 1:** the cause is still unknown; every tool call is now logged, so the next run shows it.
+
+Checked without a call: the transcribed sentences of calls 3 and 4, sent to the real API, now give the next question
+and the safety script respectively, and the tool log shows 19–104 ms per `intake_update` in the backend.
 
 ## After the test
 

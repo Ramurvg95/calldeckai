@@ -83,6 +83,12 @@
       "triggers": {
         "phrases": ["spark", "sparks", "sparking", "sparked", "arcing", "burning smell", "smells like burning", "smell of burning",
                     "burnt smell", "smells burnt", "melting", "melted", "scorch marks", "scorched"],
+        "cooccurringPhrases": [
+          [
+            ["coming out of", "came out of", "shooting out of", "flying out of", "out of the", "out of my"],
+            ["outlet", "outlets", "socket", "sockets", "electrical panel", "breaker box", "breaker panel"]
+          ]
+        ],
         "answers": { "any": [
           { "q": "sparks_or_burning", "eq": true },
           { "q": "sparks_or_burning", "uncertain": true },

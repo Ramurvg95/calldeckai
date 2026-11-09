@@ -35,6 +35,8 @@ public sealed class SafetyNegationTests
     [InlineData("I haven't noticed a burning smell.")]
     [InlineData("Never seen any sparks from it.")]
     [InlineData("No gas smell at all, it's electric heat.")]
+    [InlineData("Nothing is coming out of the outlet, it just doesn't work.")]
+    [InlineData("I pulled the plug out of the tub and it won't drain.")]
     public void A_denied_danger_does_not_escalate(string statement)
     {
         Assert.Null(Escalates(statement));
@@ -55,6 +57,10 @@ public sealed class SafetyNegationTests
     [InlineData("There's no question it's sparking.", "electrical_arcing")]
     // A known false alarm, accepted: the denial is more than three words before "smoke".
     [InlineData("I don't smell anything burning or any smoke.", "fire_smoke")]
+    // Real call 4: speech-to-text heard "sparks" as "parts". Something coming out of an outlet escalates anyway.
+    [InlineData("Parts coming out of my bedroom outlet", "electrical_arcing")]
+    [InlineData("Something is shooting out of the socket", "electrical_arcing")]
+    [InlineData("Stuff came out of the breaker box", "electrical_arcing")]
     public void Anything_but_a_direct_denial_still_escalates(string statement, string rule)
     {
         Assert.Equal(rule, Escalates(statement));
