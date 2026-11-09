@@ -84,7 +84,7 @@ export interface LinkedLead {
   safetyFlags: SafetyFlag[]
 }
 
-export type NotificationKind = 'safety' | 'urgent_booking' | 'urgent_callback'
+export type NotificationKind = 'safety' | 'urgent_booking' | 'urgent_callback' | 'transfer_requested'
 
 /** An email alert to the business for this call (business-notifications spec). */
 export interface ConversationNotification {
@@ -95,6 +95,16 @@ export interface ConversationNotification {
   /** How many addresses it was sent to. */
   recipients: number
   /** Why it was not sent: `no_address`, `no_sender`, or a delivery failure (`unavailable`, `throttled`, `rejected`, `timeout`). */
+  reason: string | null
+}
+
+/** The caller's request to speak to a person (live-transfer spec). */
+export interface CallTransfer {
+  /** `transferring`: handed to the business's transfer number (whether someone answered is not always known). */
+  status: 'transferring' | 'not_answered' | 'failed' | 'refused'
+  /** When the caller asked. */
+  atUtc: string
+  /** For example `outside_hours`, `no_transfer_number`, `no_answer`, `busy`, `caller_hung_up`, `platform_failed`. */
   reason: string | null
 }
 
@@ -113,6 +123,7 @@ export interface ConversationDetail {
   appointment: LinkedAppointment | null
   lead: LinkedLead | null
   notifications: ConversationNotification[]
+  transfer: CallTransfer | null
 }
 
 /** The business's calendar connection (calendar-integration spec). Never contains a token. */

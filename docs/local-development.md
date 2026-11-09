@@ -382,6 +382,11 @@ Safety escalations and urgent requests are emailed to the business. Locally they
 `src/DispatchAi.Api/outbox/` (git-ignored: they contain caller details) instead of being sent:
 [notifications.md](notifications.md).
 
+## 7d. Transfer to a person
+
+When a caller asks for a person, the backend decides whether to transfer the call to the business's transfer number,
+and leaves a callback lead first: [live-transfer.md](live-transfer.md).
+
 ## 8. Troubleshooting
 
 | Symptom | Cause | Fix |

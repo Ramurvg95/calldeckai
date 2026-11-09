@@ -111,6 +111,20 @@ public sealed class VapiFixtureContractTests(VapiFixtureContractTests.Hosts host
         Assert.Equal("capture_test_tool", call.Function.Name); // the test tool used on the recorded calls
         Assert.Equal(JsonValueKind.Object, call.Function.Arguments.ValueKind);
         Assert.Equal("hello", call.Function.ArgumentsObject().GetProperty("note").GetString());
+
+        // live-transfer task 2.1: the (sanitised) control URL is read from call.monitor.
+        Assert.Equal(RawMessage(fixture).GetProperty("call").GetProperty("monitor").GetProperty("controlUrl").GetString(), message.ControlUrl());
+        Assert.Equal("https://redacted.example.invalid/", message.ControlUrl());
+    }
+
+    [Theory]
+    [MemberData(nameof(ToolCallFixtures))]
+    public void A_parsed_message_never_prints_its_control_url(string fixture)
+    {
+        var message = Assert.IsType<VapiToolCalls>(Parse(fixture));
+
+        Assert.DoesNotContain("redacted.example.invalid", message.ToString(), StringComparison.Ordinal);
+        Assert.Contains("[redacted]", message.Call!.ToString(), StringComparison.Ordinal);
     }
 
     [Theory]

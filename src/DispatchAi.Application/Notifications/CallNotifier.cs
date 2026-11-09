@@ -56,6 +56,7 @@ public sealed class CallNotifier(
         var appointment = conversation?.AppointmentId is { } appointmentId ? await schedule.GetAppointmentAsync(appointmentId, cancellationToken) : null;
 
         return new CallAlertFacts(
-            conversationId, profile, SummaryBuilder.Build(intake, definition), conversation?.CallerNumber ?? callerNumber, lead, appointment);
+            conversationId, profile, SummaryBuilder.Build(intake, definition), conversation?.CallerNumber ?? callerNumber, lead, appointment,
+            conversation?.Transfer);
     }
 }

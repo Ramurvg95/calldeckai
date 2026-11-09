@@ -79,8 +79,13 @@ OpenSpec CLI and Node come from nvm (`source ~/.bashrc`). Set `OPENSPEC_TELEMETR
   later tool calls and the end-of-call report; status on the call page, banner without an address; senders `folder`
   (`dotnet run` launch profile; files in `src/DispatchAi.Api/outbox/`, git-ignored, caller PII), `ses` (Stage 2, not
   set up) and `fake` (tests). docs/notifications.md. Gate 2026-11-09: build 0 warnings, 1008 .NET tests, lint, 74
-  Vitest tests, web build and secret scan pass. Archive after `mvp-first-call-journey`. **Next:** `live-transfer`,
-  then `caller-confirmations` (planned, committed in 9403fcd).
+  Vitest tests, web build and secret scan pass. Archive after `mvp-first-call-journey`.
+- **Change `live-transfer` (2026-11-09): 9/10 tasks.** `transfer_to_person` tool: backend rules (safety, once per
+  call, transfer number, transfer hours in the business's time zone), callback lead and `transfer_requested` alert
+  first, then a POST to Vapi's control URL (HTTPS on `Vapi:ControlUrlHostSuffix` only, 1.5 s; never logged or
+  stored). Outcome from the ended reason; "Asked for a person" on the call page. docs/live-transfer.md. Gate
+  2026-11-09: 1069 .NET tests, lint, 79 Vitest tests, web build pass. Open: owner task 4.2 (real call; does the free
+  Vapi number transfer?). Real phone numbers only in `seed/*.local.json` (git-ignored). **Next:** `caller-confirmations`.
 - **How calls work:** all four D9 tools are live (`src/DispatchAi.Api/Webhooks/Tools/`), run by `VapiToolDispatcher`
   (one result per call, result XOR error, HTTP 200, 4 s budget, then the tool's `Fallback`); `ChangesState` tools run
   once per `toolCallId` (`IToolResultStore`). Routing (tenant, conversation) has the same budget; if storage is down,

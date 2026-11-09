@@ -31,6 +31,48 @@ public sealed record Conversation(
     bool TranscriptTruncated)
 {
     public double? DurationSeconds => EndedAtUtc is { } ended ? (ended - StartedAtUtc).TotalSeconds : null;
+
+    /// <summary>The call's request to speak to a person, if any (live-transfer). At most one attempt per call.</summary>
+    public CallTransfer? Transfer { get; init; }
+}
+
+public enum TransferStatus
+{
+    /// <summary>Not possible now (reason: <c>outside_hours</c>, <c>no_transfer_number</c>); a callback was offered.</summary>
+    Refused,
+
+    /// <summary>The voice platform accepted the transfer instruction.</summary>
+    Transferring,
+
+    /// <summary>The voice platform did not accept the instruction in time; a callback was offered.</summary>
+    Failed,
+
+    /// <summary>The transfer was made but nobody answered (from the end-of-call report).</summary>
+    NotAnswered,
+}
+
+/// <param name="AtUtc">When the transfer was requested.</param>
+public sealed record CallTransfer(TransferStatus Status, DateTimeOffset AtUtc, string? Reason = null);
+
+/// <summary>
+/// What the end-of-call report says about a transfer the tool started (live-transfer task 3.1), from Vapi's ended
+/// reasons (docs.vapi.ai/calls/call-ended-reason, checked 2026-11-09). <c>assistant-forwarded-call</c> does not confirm
+/// that anyone answered, so the transfer stays <see cref="TransferStatus.Transferring"/>; no-answer and busy are only
+/// reported when Vapi's transfer outcome detection is on.
+/// </summary>
+public static class TransferEnding
+{
+    public static CallTransfer? Apply(CallTransfer? transfer, string? endedReason) =>
+        transfer is { Status: TransferStatus.Transferring } started
+            ? endedReason switch
+            {
+                "call.forwarding.no-answer" => started with { Status = TransferStatus.NotAnswered, Reason = "no_answer" },
+                "call.forwarding.operator-busy" => started with { Status = TransferStatus.NotAnswered, Reason = "busy" },
+                "customer-ended-call-during-transfer" => started with { Status = TransferStatus.NotAnswered, Reason = "caller_hung_up" },
+                "call.in-progress.error-transfer-failed" => started with { Status = TransferStatus.Failed, Reason = "transfer_failed" },
+                _ => started,
+            }
+            : transfer;
 }
 
 /// <summary>The current tenant's conversations (AP9, AP10, AP11).</summary>
@@ -117,6 +159,7 @@ public sealed class ConversationIngestionService(
             Outcome = outcome,
             SafetyFlags = flags,
             Summary = summary,
+            Transfer = TransferEnding.Apply(conversation.Transfer, report.EndedReason),
         }, report.Transcript, cancellationToken);
 
         // Identifiers and facts only: no transcript text, names or addresses, and the number masked (task 8.2).

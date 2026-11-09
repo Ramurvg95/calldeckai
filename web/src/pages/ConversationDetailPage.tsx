@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router'
 import { ApiError, UnauthorizedError } from '../api/client.ts'
 import { useApi } from '../api/context.ts'
 import type {
+  CallTransfer,
   ConversationDetail,
   ConversationNotification,
   LinkedAppointment,
@@ -113,6 +114,7 @@ function CallDetail({ call, timeZone }: { call: ConversationDetail; timeZone: st
         </p>
       )}
 
+      {call.transfer && <Transfer transfer={call.transfer} timeZone={timeZone} />}
       {call.notifications.length > 0 && <Notifications notifications={call.notifications} timeZone={timeZone} />}
       {call.summary && <Summary summary={call.summary} />}
       {call.appointment && <Appointment appointment={call.appointment} />}
@@ -126,6 +128,29 @@ const alertNames: Record<ConversationNotification['kind'], string> = {
   safety: 'Safety alert',
   urgent_booking: 'Urgent booking alert',
   urgent_callback: 'Urgent callback alert',
+  transfer_requested: 'Transfer alert',
+}
+
+/** The caller asked for a person (live-transfer spec: "Dashboard shows the transfer"). */
+function Transfer({ transfer, timeZone }: { transfer: CallTransfer; timeZone: string | null }) {
+  const at = formatLocalDateTime(transfer.atUtc, timeZone)
+  const reason = transfer.reason ? ` (${words(transfer.reason)})` : ''
+  const followUp = transfer.status !== 'transferring'
+  const text = {
+    transferring: `Transferred to a person at ${at}.`,
+    not_answered: `Transfer to a person at ${at} was not answered${reason}. Call the customer back.`,
+    failed: `Transfer to a person at ${at} could not be made${reason}. Call the customer back.`,
+    refused: `Asked for a person at ${at}; nobody was available${reason}. A callback was offered.`,
+  }[transfer.status]
+
+  return (
+    <section aria-labelledby="transfer-heading" className="rounded border border-slate-200 bg-white p-4">
+      <h3 id="transfer-heading" className="mb-2 font-semibold">
+        Asked for a person
+      </h3>
+      <p className={followUp ? 'text-sm text-red-800' : 'text-sm text-slate-800'}>{text}</p>
+    </section>
+  )
 }
 
 /** The email alerts sent to the business for this call, or why they were not (design N5). */

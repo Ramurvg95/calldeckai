@@ -1,3 +1,4 @@
+using DispatchAi.Application.Conversations;
 using DispatchAi.Application.Leads;
 using DispatchAi.Application.Notifications;
 using DispatchAi.Application.Scheduling;
@@ -133,4 +134,40 @@ public sealed class CallAlertsTests
     [InlineData("new_rule_id", "New rule id")]
     [InlineData(null, "Safety hazard")]
     public void Hazards_read_as_words(string? ruleId, string expected) => Assert.Equal(expected, CallAlerts.Hazard(ruleId));
+
+    // --- live-transfer design X3 ---
+
+    [Theory]
+    [InlineData(TransferStatus.Transferring, true)]
+    [InlineData(TransferStatus.Failed, true)]
+    [InlineData(TransferStatus.NotAnswered, true)]
+    [InlineData(TransferStatus.Refused, false)]
+    public void A_transfer_that_was_attempted_alerts_the_business_whatever_the_urgency(TransferStatus status, bool alerted)
+    {
+        var facts = Facts(Summary(UrgencyLevel.Routine)) with { Transfer = new CallTransfer(status, DateTimeOffset.UnixEpoch) };
+
+        Assert.Equal(alerted ? [NotificationKind.TransferRequested] : [], CallAlerts.Expected(facts));
+    }
+
+    [Fact]
+    public void Escalated_call_never_has_a_transfer_alert() =>
+        Assert.Equal([NotificationKind.Safety], CallAlerts.Expected(
+            Facts(Summary(UrgencyLevel.Urgent, "gas_odor")) with { Transfer = new CallTransfer(TransferStatus.Transferring, DateTimeOffset.UnixEpoch) }));
+
+    [Fact]
+    public void Transfer_message_names_the_number_and_asks_for_a_callback_if_unanswered()
+    {
+        var facts = Facts(Summary(UrgencyLevel.Routine), Lead(UrgencyLevel.Routine)) with
+        {
+            Profile = Profile with { TransferNumber = "+12175550199" },
+            Transfer = new CallTransfer(TransferStatus.Transferring, DateTimeOffset.UnixEpoch),
+        };
+
+        var message = CallAlerts.Compose(NotificationKind.TransferRequested, facts, Settings);
+
+        Assert.Equal("[TRANSFER] Caller asked for a person: Active water leak - Main Street Plumbing", message.Subject);
+        Assert.Contains("being transferred to +12175550199", message.Body, StringComparison.Ordinal);
+        Assert.Contains("If nobody answered, call the customer back.", message.Body, StringComparison.Ordinal);
+        Assert.Contains("Callback number: +12175550123", message.Body, StringComparison.Ordinal);
+    }
 }

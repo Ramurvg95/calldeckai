@@ -51,10 +51,12 @@ public static class DispatchAiApp
         builder.Services.AddScoped<CallFactsReader>();
         builder.Services.AddScoped<LifeSafetyLeads>();
         builder.Services.AddScoped<CallAlertTrigger>();
+        builder.Services.AddScoped<LiveCallControl>();
         builder.Services.AddScoped<IVapiTool, IntakeUpdateTool>();
         builder.Services.AddScoped<IVapiTool, CheckAvailabilityTool>();
         builder.Services.AddScoped<IVapiTool, BookAppointmentTool>();
         builder.Services.AddScoped<IVapiTool, CaptureLeadTool>();
+        builder.Services.AddScoped<IVapiTool, TransferToPersonTool>();
         builder.Services.AddScoped<IVapiMessageHandler<VapiAssistantRequest>, VapiAssistantRequestHandler>();
         builder.Services.AddScoped<IVapiMessageHandler<VapiToolCalls>, VapiToolCallsHandler>();
         builder.Services.AddScoped<IVapiMessageHandler<VapiEndOfCallReport>, VapiEndOfCallReportHandler>();

@@ -51,7 +51,8 @@ public sealed record ConversationDetail(
     ServiceSummary? Summary,
     LinkedAppointment? Appointment,
     LinkedLead? Lead,
-    IReadOnlyList<ConversationNotification> Notifications);
+    IReadOnlyList<ConversationNotification> Notifications,
+    CallTransfer? Transfer);
 
 /// <summary>Read-only views of the current tenant's conversations for the dashboard.</summary>
 public sealed class ConversationQueries(
@@ -105,7 +106,8 @@ public sealed class ConversationQueries(
             conversation.Id, conversation.StartedAtUtc, conversation.EndedAtUtc, conversation.DurationSeconds, conversation.EndedReason,
             conversation.CallerNumber, conversation.Outcome, conversation.SafetyFlags, conversation.TranscriptTruncated,
             transcript, conversation.Summary, appointment, lead,
-            [.. alerts.Select(n => new ConversationNotification(n.Kind, n.Status, n.SentAtUtc, n.Recipients, n.Reason))]);
+            [.. alerts.Select(n => new ConversationNotification(n.Kind, n.Status, n.SentAtUtc, n.Recipients, n.Reason))],
+            conversation.Transfer);
     }
 
     private async Task<TimeZoneInfo> ZoneAsync(CancellationToken cancellationToken) =>

@@ -73,6 +73,8 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton(PromptTemplate.Parse(File.ReadAllText(promptFile))); // an invalid template stops startup
         services.AddScoped<AssistantService>();
         services.AddOptions<VapiAssistantOptions>().Bind(configuration.GetSection(VapiAssistantOptions.SectionName));
+        services.AddOptions<VapiCallControlOptions>().Bind(configuration.GetSection(VapiCallControlOptions.SectionName));
+        services.AddHttpClient<VapiCallControl>();
         services.AddScoped<IBusinessProfileStore, DynamoBusinessProfileStore>();
         services.AddScoped<BusinessProfileService>();
         services.AddScoped<IPhoneNumberStore, DynamoPhoneNumberStore>();

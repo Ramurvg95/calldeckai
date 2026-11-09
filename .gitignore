@@ -82,3 +82,6 @@ shared-local-instance.db
 # Private reference material: kept locally, never committed (the GitHub repository is public).
 /AI Voice Dispatcher*.pdf
 /gemini-code-*
+
+# Local seed files with real phone numbers or addresses (docs/live-transfer.md): never committed
+seed/*.local.json

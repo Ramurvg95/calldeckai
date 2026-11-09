@@ -1,11 +1,15 @@
 namespace DispatchAi.Application.Notifications;
 
-/// <summary>Which alert a call raised (design N3). Stored as <c>safety</c>, <c>urgent_booking</c>, <c>urgent_callback</c>.</summary>
+/// <summary>
+/// Which alert a call raised (design N3). Stored as <c>safety</c>, <c>urgent_booking</c>, <c>urgent_callback</c> and
+/// <c>transfer_requested</c> (live-transfer design X3).
+/// </summary>
 public enum NotificationKind
 {
     Safety,
     UrgentBooking,
     UrgentCallback,
+    TransferRequested,
 }
 
 public enum NotificationStatus

@@ -119,7 +119,8 @@ One call in full. `404` if the business has no such call, including when another
   "lead": null,
   "notifications": [
     { "kind": "urgent_booking", "status": "sent", "sentAtUtc": "2026-11-30T15:02:10Z", "recipients": 1, "reason": null }
-  ]
+  ],
+  "transfer": null
 }
 ```
 
@@ -127,9 +128,13 @@ One call in full. `404` if the business has no such call, including when another
 - `transcriptTruncated: true` means the call was too long to store whole; the oldest turns were dropped.
 - `appointment` times are in the business's time zone; `lead` is the callback request if one was taken.
 - `notifications` are the call's alert emails to the business ([notifications.md](notifications.md)): `kind` is
-  `safety`, `urgent_booking` or `urgent_callback`; `status` is `sending`, `sent`, `failed` or `skipped`. `reason`
+  `safety`, `urgent_booking`, `urgent_callback` or `transfer_requested`; `status` is `sending`, `sent`, `failed` or `skipped`. `reason`
   explains one not sent: `no_address`, `no_sender`, or a delivery failure (`unavailable`, `throttled`, `rejected`,
   `timeout`).
+- `transfer` is the caller's request to speak to a person ([live-transfer.md](live-transfer.md)), or `null`:
+  `{ "status": "transferring", "atUtc": "…", "reason": null }`. `status` is `transferring` (the call was handed to the
+  transfer number; whether someone answered is not always known), `not_answered`, `failed` or `refused`; `reason` is
+  for example `outside_hours`, `no_transfer_number`, `no_answer`, `busy`, `caller_hung_up` or `platform_failed`.
 
 ## Vapi webhook
 

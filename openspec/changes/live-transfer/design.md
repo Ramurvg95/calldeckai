@@ -53,7 +53,10 @@ record, so a second, different tool call in the same call is refused ("already a
 
 The control URL is read from the tool-calls message (`message.call.monitor.controlUrl`, a new field in the typed
 message), used once, never logged or stored. The POST has a 1.5 s timeout; failure → error result suggesting a
-callback (the lead already exists).
+callback (the lead already exists). Because the URL comes from the request body, it is only called if it is HTTPS on the voice platform's host
+(`Vapi:ControlUrlHostSuffix`, default `vapi.ai`), so a forged body cannot make the API post elsewhere (added during
+implementation, task 2.2). It is a method on the typed message, not a property, so the record's `ToString` never prints
+it.
 
 ### X6. Free Vapi number and outbound legs
 

@@ -11,6 +11,15 @@ namespace DispatchAi.Api.Webhooks.Tools;
 /// <param name="CallerNumber">The caller ID as Vapi sent it, if any. Personal information: never log it unmasked.</param>
 public sealed record ToolCallContext(Conversation Conversation, string? CallerNumber, string ToolCallId);
 
+/// <summary>
+/// The live call's control URL for this webhook message (live-transfer design X5), set by the dispatcher. A plain class,
+/// so nothing prints it; never logged or stored.
+/// </summary>
+public sealed class LiveCallControl
+{
+    public string? ControlUrl { get; set; }
+}
+
 /// <summary>A tool's answer: exactly one of a result or an error (voice-agent-integration spec), each a flat string.</summary>
 public abstract record ToolOutcome
 {
@@ -56,6 +65,7 @@ public sealed class VapiToolDispatcher(
     IEnumerable<IVapiTool> tools,
     IToolResultStore results,
     CallAlertTrigger alerts,
+    LiveCallControl control,
     IOptions<VapiWebhookOptions> options,
     ILogger<VapiToolDispatcher> logger)
 {
@@ -71,6 +81,7 @@ public sealed class VapiToolDispatcher(
 
     public async Task<IResult> DispatchAsync(VapiToolCalls message, Conversation conversation, CancellationToken cancellationToken)
     {
+        control.ControlUrl = message.ControlUrl();
         var results = new JsonArray();
         foreach (var call in message.ToolCallList)
         {

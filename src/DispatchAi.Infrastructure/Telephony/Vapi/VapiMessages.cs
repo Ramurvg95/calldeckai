@@ -45,6 +45,13 @@ public sealed record VapiToolCalls : VapiMessage
     /// <c>toolWithToolCallList</c>; <c>toolCallList</c> is the documented one.
     /// </summary>
     public IReadOnlyList<VapiToolCall> ToolCallList { get; init; } = [];
+
+    /// <summary>
+    /// The live call's control URL (<c>message.call.monitor.controlUrl</c>), used to transfer the call (live-transfer
+    /// design X5). It controls a live call: used once, never logged or stored. A method, not a property, so that the
+    /// record's generated <c>ToString</c> never prints it.
+    /// </summary>
+    public string? ControlUrl() => Call?.Monitor?.ControlUrl;
 }
 
 public sealed record VapiEndOfCallReport : VapiMessage
@@ -99,6 +106,17 @@ public sealed record VapiCall
     public DateTimeOffset? CreatedAt { get; init; }
 
     public VapiCustomer? Customer { get; init; }
+
+    public VapiCallMonitor? Monitor { get; init; }
+}
+
+/// <summary><c>call.monitor</c>: URLs that listen to or control the live call. Secrets: never logged or stored.</summary>
+public sealed record VapiCallMonitor
+{
+    public string? ControlUrl { get; init; }
+
+    /// <summary>Records print every property; this one must never print its URL.</summary>
+    public override string ToString() => "VapiCallMonitor { ControlUrl = [redacted] }";
 }
 
 public sealed record VapiPhoneNumber

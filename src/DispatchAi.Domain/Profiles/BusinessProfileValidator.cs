@@ -23,10 +23,19 @@ public static partial class BusinessProfileValidator
             errors.Add(new("timeZone", $"'{profile.TimeZone}' is not a known IANA time zone."));
         }
 
-        ValidateHours(errors, profile.Hours ?? []);
+        ValidateHours(errors, "hours", profile.Hours ?? []);
         ValidatePostalCodes(errors, profile.ServicedPostalCodes ?? [], limits);
         ValidateTrades(errors, profile.EnabledTrades ?? [], knownTrades);
         ValidateNotificationEmails(errors, profile.NotificationEmails ?? []);
+        if (profile.TransferNumber is { } transfer && !E164Pattern().IsMatch(transfer))
+        {
+            errors.Add(new("transferNumber", $"'{transfer}' is not an E.164 phone number such as +12175550199."));
+        }
+
+        if (profile.TransferHours is { } transferHours)
+        {
+            ValidateHours(errors, "transferHours", transferHours);
+        }
 
         return errors;
     }
@@ -40,18 +49,18 @@ public static partial class BusinessProfileValidator
         && TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out _)
         && TimeZoneInfo.TryConvertIanaIdToWindowsId(timeZone, out _);
 
-    private static void ValidateHours(List<ValidationError> errors, IReadOnlyList<BusinessHours> hours)
+    private static void ValidateHours(List<ValidationError> errors, string field, IReadOnlyList<BusinessHours> hours)
     {
         for (var i = 0; i < hours.Count; i++)
         {
             var h = hours[i];
             if (!Enum.IsDefined(h.Day))
             {
-                errors.Add(new($"hours[{i}]", $"'{h.Day}' is not a day of the week."));
+                errors.Add(new($"{field}[{i}]", $"'{h.Day}' is not a day of the week."));
             }
             else if (h.Closes <= h.Opens)
             {
-                errors.Add(new($"hours[{i}]", $"{h.Day} closes at {h.Closes:HH\\:mm}, which is not after it opens at {h.Opens:HH\\:mm}."));
+                errors.Add(new($"{field}[{i}]", $"{h.Day} closes at {h.Closes:HH\\:mm}, which is not after it opens at {h.Opens:HH\\:mm}."));
             }
         }
 
@@ -62,7 +71,7 @@ public static partial class BusinessProfileValidator
             {
                 if (ordered[i].Opens < ordered[i - 1].Closes)
                 {
-                    errors.Add(new("hours", $"{day.Key} has overlapping intervals."));
+                    errors.Add(new(field, $"{day.Key} has overlapping intervals."));
                     break;
                 }
             }
@@ -146,4 +155,8 @@ public static partial class BusinessProfileValidator
     // Deliberately simple: one "@", no spaces, a dot in the domain. The mail service is the final judge.
     [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
     private static partial Regex EmailPattern();
+
+    // "+", a country code that does not start with 0, 8 to 15 digits in all (ITU-T E.164).
+    [GeneratedRegex(@"^\+[1-9][0-9]{7,14}$")]
+    private static partial Regex E164Pattern();
 }

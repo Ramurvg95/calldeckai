@@ -38,7 +38,12 @@ public sealed class BusinessProfileStoreTests(DynamoDbTableFixture fixture) : IC
     public async Task Saved_profile_round_trips()
     {
         var service = ServiceFor("tenant-roundtrip");
-        var profile = Profile() with { NotificationEmails = ["owner@example.com", "office@example.com"] };
+        var profile = Profile() with
+        {
+            NotificationEmails = ["owner@example.com", "office@example.com"],
+            TransferNumber = "+12175550199",
+            TransferHours = [new(DayOfWeek.Monday, new(9, 0), new(16, 0))],
+        };
 
         await service.SaveAsync(profile, Ct);
         var loaded = await service.GetAsync(Ct);
@@ -49,6 +54,8 @@ public sealed class BusinessProfileStoreTests(DynamoDbTableFixture fixture) : IC
         Assert.Equal(profile.ServicedPostalCodes, loaded.ServicedPostalCodes);
         Assert.Equal(profile.EnabledTrades, loaded.EnabledTrades);
         Assert.Equal(profile.NotificationEmails, loaded.NotificationEmails);
+        Assert.Equal(profile.TransferNumber, loaded.TransferNumber);
+        Assert.Equal(profile.TransferHours, loaded.TransferHours);
     }
 
     [Fact]

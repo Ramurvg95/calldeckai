@@ -67,8 +67,12 @@ public sealed class LeadCaptureService(ILeadStore store, TimeProvider time)
 {
     /// <param name="intake">The call's intake session.</param>
     /// <param name="definition">The tenant's effective definition for the session's trade and version, if identified.</param>
+    /// <param name="takeWhatIsKnown">
+    /// Store the lead without asking for anything more, as for a life-safety lead: used before a transfer to a person
+    /// (live-transfer design X3), so a transfer nobody answers still leaves a callback.
+    /// </param>
     public async Task<LeadCaptureResult> CaptureAsync(
-        LeadRequest request, IntakeState intake, TradeDefinition? definition, CancellationToken cancellationToken = default)
+        LeadRequest request, IntakeState intake, TradeDefinition? definition, CancellationToken cancellationToken = default, bool takeWhatIsKnown = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(intake);
@@ -79,7 +83,7 @@ public sealed class LeadCaptureService(ILeadStore store, TimeProvider time)
 
         var givenPhone = PhoneNumberNormalizer.ToE164(request.Phone);
         var callerId = PhoneNumberNormalizer.ToE164(request.CallerNumber);
-        if (request.Phone is { Length: > 0 } && givenPhone is null && !intake.IsEscalated)
+        if (request.Phone is { Length: > 0 } && givenPhone is null && !intake.IsEscalated && !takeWhatIsKnown)
         {
             return new LeadPhoneNeeded(Rejected: request.Phone);
         }
@@ -89,7 +93,7 @@ public sealed class LeadCaptureService(ILeadStore store, TimeProvider time)
 
         // A life-safety lead never makes the caller answer more questions (call-safety spec): it takes whatever is
         // known, and is stored even without a number so the call reaches review.
-        if (!intake.IsEscalated)
+        if (!intake.IsEscalated && !takeWhatIsKnown)
         {
             if (phone is null)
             {

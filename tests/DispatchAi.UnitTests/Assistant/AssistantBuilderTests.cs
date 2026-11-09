@@ -132,6 +132,10 @@ public sealed class AssistantBuilderTests
         Assert.Contains("Speech recognition can mishear danger words", prompt.SystemPrompt, StringComparison.Ordinal);
         Assert.True(prompt.SystemPrompt.IndexOf("Speech recognition can mishear danger words", StringComparison.Ordinal) > prompt.SystemPrompt.IndexOf("# 6. Safety", StringComparison.Ordinal));
         Assert.Contains("Never use a placeholder such as \"Caller\" for the name.", prompt.SystemPrompt, StringComparison.Ordinal);
+
+        // live-transfer task 2.3.
+        Assert.Contains("If the caller asks to speak to a person, a human or a representative, call `transfer_to_person`. Never promise a\n  transfer before it answers.", prompt.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("offer a callback with `capture_lead`. Never\n  call it during a safety emergency", prompt.SystemPrompt, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -220,7 +224,7 @@ public sealed class AssistantBuilderTests
 
         var functions = tools.Where(t => t!["type"]!.GetValue<string>() == "function").ToList();
         Assert.Equal(
-            ["intake_update", "check_availability", "book_appointment", "capture_lead"],
+            ["intake_update", "check_availability", "book_appointment", "capture_lead", "transfer_to_person"],
             functions.Select(t => t!["function"]!["name"]!.GetValue<string>()));
         Assert.All(functions, t =>
         {
@@ -232,6 +236,11 @@ public sealed class AssistantBuilderTests
         Assert.Equal(["goodbye"], assistant["endCallPhrases"]!.AsArray().Select(m => m!.GetValue<string>()));
         Assert.Equal(["statement"], Required(functions[0]));
         Assert.Equal(["slotId", "name", "address"], Required(functions[2]));
+
+        // live-transfer X1: the model cannot choose a destination.
+        Assert.Empty(Required(functions[4]));
+        Assert.Equal(["reason"], functions[4]!["function"]!["parameters"]!["properties"]!.AsObject().Select(p => p.Key));
+        Assert.DoesNotContain("number", functions[4]!["function"]!["parameters"]!.ToJsonString(), StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("tenant", functions.ToJsonArray().ToJsonString(), StringComparison.OrdinalIgnoreCase); // tenantId is never a parameter (D9)
     }
 

@@ -69,6 +69,7 @@ export function detail(overrides: Partial<ConversationDetail> = {}): Conversatio
     },
     lead: null,
     notifications: [],
+    transfer: null,
     ...overrides,
   }
 }

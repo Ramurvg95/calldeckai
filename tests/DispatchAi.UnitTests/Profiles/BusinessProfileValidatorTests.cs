@@ -196,4 +196,54 @@ public sealed class BusinessProfileValidatorTests
     [InlineData("+15555550100", "vapi", "", "providerNumberId")]
     public void Invalid_phone_assignments_name_the_field(string e164, string provider, string id, string field) =>
         Assert.Equal(field, Assert.Single(new PhoneNumberAssignment(e164, provider, id).Validate()).Field);
+
+    // --- live-transfer: transfer number and hours ---
+
+    [Theory]
+    [InlineData("+12175550199")]
+    [InlineData("+442071838750")]
+    public void Valid_transfer_number_is_accepted(string number) =>
+        Assert.Empty(Validate(ValidProfile() with { TransferNumber = number }));
+
+    [Theory]
+    [InlineData("217-555-0199")]
+    [InlineData("12175550199")]
+    [InlineData("+02175550199")]
+    [InlineData("+1217")]
+    [InlineData("+1217555019912345")]
+    [InlineData("+1 217 555 0199")]
+    [InlineData("")]
+    public void Invalid_transfer_number_is_rejected(string number)
+    {
+        var error = Assert.Single(Validate(ValidProfile() with { TransferNumber = number }));
+
+        Assert.Equal("transferNumber", error.Field);
+    }
+
+    [Fact]
+    public void No_transfer_number_or_hours_is_valid() =>
+        Assert.Empty(Validate(ValidProfile() with { TransferNumber = null, TransferHours = null }));
+
+    [Fact]
+    public void Overlapping_transfer_hours_are_rejected()
+    {
+        var error = Assert.Single(Validate(ValidProfile() with
+        {
+            TransferHours = [new(DayOfWeek.Tuesday, new(9, 0), new(12, 0)), new(DayOfWeek.Tuesday, new(11, 0), new(15, 0))],
+        }));
+
+        Assert.Equal(("transferHours", "Tuesday has overlapping intervals."), (error.Field, error.Message));
+    }
+
+    [Fact]
+    public void Transfer_hours_closing_before_opening_name_the_interval()
+    {
+        var error = Assert.Single(Validate(ValidProfile() with { TransferHours = [new(DayOfWeek.Friday, new(17, 0), new(9, 0))] }));
+
+        Assert.Equal("transferHours[0]", error.Field);
+    }
+
+    [Fact]
+    public void Empty_transfer_hours_are_valid_and_mean_never() =>
+        Assert.Empty(Validate(ValidProfile() with { TransferHours = [] }));
 }

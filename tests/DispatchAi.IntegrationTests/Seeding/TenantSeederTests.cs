@@ -47,6 +47,7 @@ public sealed class TenantSeederTests(DynamoDbTableFixture fixture) : IClassFixt
 
         Assert.Equal(["electrical", "hvac", "plumbing"], seed.Profile.EnabledTrades.Order());
         Assert.Equal(["owner@example.com"], seed.Profile.NotificationEmails);
+        Assert.Equal(("+12175550199", null), (seed.Profile.TransferNumber, seed.Profile.TransferHours)); // fictional; the owner sets a real one locally
     }
 
     [Fact]

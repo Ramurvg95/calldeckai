@@ -23,6 +23,7 @@ public static class VapiAssistantBuilder
     public const string CheckAvailability = "check_availability";
     public const string BookAppointment = "book_appointment";
     public const string CaptureLead = "capture_lead";
+    public const string TransferToPerson = "transfer_to_person";
 
     /// <summary>
     /// The only server messages the assistant subscribes to (design D2: Vapi honours the list; without it every turn
@@ -112,6 +113,10 @@ public static class VapiAssistantBuilder
                                 ["address"] = Text("Optional service address."),
                             },
                             "name"),
+                        // No destination parameter: the backend decides whether and where to transfer (live-transfer X1).
+                        Tool(TransferToPerson,
+                            "Asks to connect the caller to a person at the business. Only when the caller asks for a person; the backend decides whether that is possible now.",
+                            new JsonObject { ["reason"] = Text("Optional: why the caller wants a person, in a few words.") }),
                         new JsonObject { ["type"] = "endCall" }),
                 },
                 ["serverMessages"] = new JsonArray([.. ServerMessages.Select(m => (JsonNode)m)]),

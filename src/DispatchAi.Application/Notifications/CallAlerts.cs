@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using DispatchAi.Application.Conversations;
 using DispatchAi.Application.Leads;
 using DispatchAi.Application.Scheduling;
 using DispatchAi.Domain.Intake;
@@ -14,13 +15,15 @@ namespace DispatchAi.Application.Notifications;
 /// <param name="CallerNumber">The caller ID from the call metadata, used when there is no lead.</param>
 /// <param name="Lead">The call's linked lead, if any (for an escalated call, its life-safety lead).</param>
 /// <param name="Appointment">The call's confirmed booking, if any.</param>
+/// <param name="Transfer">The call's request to speak to a person, if any.</param>
 public sealed record CallAlertFacts(
     string ConversationId,
     BusinessProfile Profile,
     ServiceSummary Summary,
     string? CallerNumber,
     Lead? Lead,
-    Appointment? Appointment);
+    Appointment? Appointment,
+    CallTransfer? Transfer = null);
 
 /// <summary>Settings for business alerts (design N3, N4).</summary>
 public sealed record NotificationSettings
@@ -61,6 +64,12 @@ public static class CallAlerts
             kinds.Add(NotificationKind.UrgentBooking);
         }
 
+        // Whatever its urgency: the caller expects a person, and the transfer may not be answered (design X3).
+        if (facts.Transfer is { Status: not TransferStatus.Refused })
+        {
+            kinds.Add(NotificationKind.TransferRequested);
+        }
+
         return kinds;
     }
 
@@ -97,6 +106,12 @@ public static class CallAlerts
                 subject = $"[URGENT] Booking: {problem}, {local.ToString(local.Minute == 0 ? "ddd h tt" : "ddd h:mm tt", CultureInfo.InvariantCulture)} - {business}";
                 body.AppendLine("A caller with an urgent problem booked an appointment.");
                 body.AppendLine(CultureInfo.InvariantCulture, $"Booked for: {SlotCalculator.Spoken(local)} ({facts.Profile.TimeZone})");
+                break;
+
+            case NotificationKind.TransferRequested:
+                subject = $"[TRANSFER] Caller asked for a person: {problem} - {business}";
+                body.AppendLine(CultureInfo.InvariantCulture, $"A caller asked to speak to a person and is being transferred to {facts.Profile.TransferNumber ?? "your transfer number"}.");
+                body.AppendLine("If nobody answered, call the customer back.");
                 break;
 
             default:

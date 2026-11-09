@@ -24,6 +24,15 @@ public sealed record BusinessProfile(
     /// emailed and the dashboard says so.
     /// </summary>
     public IReadOnlyList<string> NotificationEmails { get; init; } = [];
+
+    /// <summary>
+    /// Where a caller who asks for a person is transferred (live-transfer), in E.164. None: callers are offered a
+    /// callback instead. Never taken from tool arguments.
+    /// </summary>
+    public string? TransferNumber { get; init; }
+
+    /// <summary>When transfers are made, in the business's local time. Null: its opening <see cref="Hours"/>.</summary>
+    public IReadOnlyList<BusinessHours>? TransferHours { get; init; }
 }
 
 /// <summary>One opening interval in the business's local time. <see cref="Closes"/> must be after <see cref="Opens"/>.</summary>

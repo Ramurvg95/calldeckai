@@ -253,4 +253,52 @@ describe('conversation detail', () => {
     await screen.findByRole('region', { name: 'Transcript' })
     expect(screen.queryByText(/No notification address is set/)).not.toBeInTheDocument()
   })
+
+  // live-transfer spec: "Dashboard shows the transfer"
+  it('shows a transferred call with the time', async () => {
+    server.use(meHandler(), detailReturns(detail({ transfer: { status: 'transferring', atUtc: '2026-11-30T15:02:00Z', reason: null } })))
+    renderApp('/conversations/conv-1', signedIn)
+
+    const transfer = within(await screen.findByRole('region', { name: 'Asked for a person' }))
+
+    expect(transfer.getByText('Transferred to a person at Nov 30, 2026, 9:02 AM.')).toBeInTheDocument()
+  })
+
+  it('asks for a callback when the transfer was not answered', async () => {
+    server.use(meHandler(), detailReturns(detail({ transfer: { status: 'not_answered', atUtc: '2026-11-30T15:02:00Z', reason: 'no_answer' } })))
+    renderApp('/conversations/conv-1', signedIn)
+
+    const transfer = within(await screen.findByRole('region', { name: 'Asked for a person' }))
+
+    expect(transfer.getByText(/was not answered \(no answer\)\. Call the customer back\./)).toBeInTheDocument()
+  })
+
+  it('shows a refused transfer with the reason', async () => {
+    server.use(meHandler(), detailReturns(detail({ transfer: { status: 'refused', atUtc: '2026-11-30T15:02:00Z', reason: 'outside_hours' } })))
+    renderApp('/conversations/conv-1', signedIn)
+
+    const transfer = within(await screen.findByRole('region', { name: 'Asked for a person' }))
+
+    expect(transfer.getByText(/nobody was available \(outside hours\)\. A callback was offered\./)).toBeInTheDocument()
+  })
+
+  it('names the transfer alert', async () => {
+    server.use(
+      meHandler(),
+      detailReturns(detail({ notifications: [{ kind: 'transfer_requested', status: 'sent', sentAtUtc: '2026-11-30T15:02:00Z', recipients: 1, reason: null }] })),
+    )
+    renderApp('/conversations/conv-1', signedIn)
+
+    const alerts = within(await screen.findByRole('region', { name: 'Email alerts' }))
+
+    expect(alerts.getByText('Transfer alert: Email alert sent at Nov 30, 2026, 9:02 AM to 1 address')).toBeInTheDocument()
+  })
+
+  it('has no transfer section when the caller did not ask for a person', async () => {
+    server.use(meHandler(), detailReturns(detail()))
+    renderApp('/conversations/conv-1', signedIn)
+
+    await screen.findByRole('region', { name: 'Transcript' })
+    expect(screen.queryByRole('region', { name: 'Asked for a person' })).not.toBeInTheDocument()
+  })
 })

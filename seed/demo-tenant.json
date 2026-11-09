@@ -17,7 +17,8 @@
     "approvedGuidance": "",
     "additionalInstructions": "Keep answers short and friendly.",
     "enabledTrades": ["plumbing", "hvac", "electrical"],
-    "notificationEmails": ["owner@example.com"]
+    "notificationEmails": ["owner@example.com"],
+    "transferNumber": "+12175550199"
   },
   "phoneNumbers": [
     {

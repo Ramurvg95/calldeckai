@@ -191,6 +191,22 @@ public sealed class ConversationApiTests(WebApplicationFactory<Program> factory,
         Assert.Equal(TimeSpan.FromHours(-6), booked.GetProperty("startLocal").GetDateTimeOffset().Offset);
         Assert.Equal(JsonValueKind.Null, detail.GetProperty("lead").ValueKind);
         Assert.Empty(detail.GetProperty("notifications").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, detail.GetProperty("transfer").ValueKind);
+    }
+
+    // --- live-transfer spec: "Dashboard shows the transfer" ---
+
+    [Fact]
+    public async Task Detail_shows_the_transfer_with_its_time_and_status()
+    {
+        var (_, token, store) = await TenantAsync();
+        var conversation = await StoreCallAsync(store, Base);
+        await store.SaveAsync(conversation with { Transfer = new CallTransfer(TransferStatus.NotAnswered, Base.AddMinutes(1), "no_answer") }, null, Ct);
+
+        var transfer = (await GetJsonAsync($"/api/conversations/{conversation.Id}", token)).GetProperty("transfer");
+
+        Assert.Equal(("not_answered", "no_answer"), (transfer.GetProperty("status").GetString(), transfer.GetProperty("reason").GetString()));
+        Assert.Equal(Base.AddMinutes(1), transfer.GetProperty("atUtc").GetDateTimeOffset());
     }
 
     // --- business-notifications spec: "Failed notification visible" ---
