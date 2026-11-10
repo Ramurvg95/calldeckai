@@ -40,12 +40,14 @@ public sealed class DynamoNotificationStore(TenantScopedTable table, TenantKeys 
             {
                 Key = Key(conversationId, kind),
                 UpdateExpression = "SET #status = :sending, LeaseId = :lease, LeaseUntil = :until, Attempts = Attempts + :one",
-                ConditionExpression = "#status = :failed OR (#status = :sending AND LeaseUntil < :now)",
+                ConditionExpression = "#status = :failed OR (#status = :sending AND LeaseUntil < :now) OR (#status = :skipped AND Reason = :noConsent)",
                 ExpressionAttributeNames = new() { ["#status"] = "Status" },
                 ExpressionAttributeValues = new()
                 {
                     [":sending"] = new() { S = StatusName(NotificationStatus.Sending) },
                     [":failed"] = new() { S = StatusName(NotificationStatus.Failed) },
+                    [":skipped"] = new() { S = StatusName(NotificationStatus.Skipped) },
+                    [":noConsent"] = new() { S = NotificationService.NoConsent },
                     [":lease"] = new() { S = claim.LeaseId },
                     [":until"] = new() { N = Millis(claim.LeaseUntilUtc) },
                     [":now"] = new() { N = Millis(nowUtc) },

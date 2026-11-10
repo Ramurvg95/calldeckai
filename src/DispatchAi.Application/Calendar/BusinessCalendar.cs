@@ -1,5 +1,6 @@
 using DispatchAi.Application.Scheduling;
 using DispatchAi.Domain.Scheduling;
+using Microsoft.Extensions.Logging;
 
 namespace DispatchAi.Application.Calendar;
 
@@ -25,7 +26,9 @@ public interface IBusinessCalendar
 /// marks the connection <see cref="CalendarStatus.ReconnectNeeded"/>; a connection in that state is never used, so the
 /// internal schedule is not used alone while a calendar is connected (design C7).
 /// </summary>
-public sealed class BusinessCalendar(ICalendarConnectionStore connections, IEnumerable<ICalendarProvider> providers) : IBusinessCalendar
+public sealed class BusinessCalendar(
+    ICalendarConnectionStore connections, IEnumerable<ICalendarProvider> providers, ILogger<BusinessCalendar>? logger = null)
+    : IBusinessCalendar
 {
     private readonly Dictionary<string, ICalendarProvider> _providers = providers.ToDictionary(p => p.Name, StringComparer.Ordinal);
     private CalendarConnection? _connection;
@@ -84,8 +87,12 @@ public sealed class BusinessCalendar(ICalendarConnectionStore connections, IEnum
 
         if (!_providers.TryGetValue(connection.Provider, out var provider))
         {
-            await MarkReconnectNeededAsync(connection, cancellationToken);
-            throw new CalendarAccessLostException($"Calendar provider '{connection.Provider}' is not available.");
+            // The API's configuration, not the business's access: the connection is left as it is, so bookings work
+            // again as soon as the API runs with the provider (call-flow-fixes F6, found on run 2).
+            logger?.LogError(
+                "Calendar provider '{Provider}' is not configured; start the API with Calendar:Provider={Provider}. Bookings are refused until then.",
+                connection.Provider, connection.Provider);
+            throw new CalendarUnavailableException($"Calendar provider '{connection.Provider}' is not configured.");
         }
 
         try

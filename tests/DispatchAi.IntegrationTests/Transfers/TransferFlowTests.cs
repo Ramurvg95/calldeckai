@@ -191,6 +191,21 @@ public sealed class TransferFlowTests(TransferFlowTests.Host host) : IClassFixtu
             Assert.DoesNotContain(logs, l => l.Contains(secret, StringComparison.Ordinal)));
     }
 
+    // call-flow-fixes task 1.2: a callback request after a transfer updates the transfer's lead.
+    [Fact]
+    public async Task A_callback_request_after_a_transfer_updates_its_lead_and_keeps_the_note()
+    {
+        var call = NewCallId();
+        Control.Status = HttpStatusCode.InternalServerError; // the transfer fails: the assistant takes a callback
+        await ToolEntryAsync(host.NumberA, call, "transfer_to_person", "{}");
+
+        await ToolAsync(host.NumberA, call, "capture_lead", """{ "name": "Pat Tester" }""");
+
+        var conversation = await ConversationAsync(host.TenantA, call);
+        var lead = await LeadAsync(host.TenantA, conversation.LeadId!);
+        Assert.Equal(("Pat Tester", "Caller asked to speak to a person (transfer requested)."), (lead.Name, lead.Description));
+    }
+
     // --- task 3.1: the outcome from the end-of-call report ---
 
     [Fact]

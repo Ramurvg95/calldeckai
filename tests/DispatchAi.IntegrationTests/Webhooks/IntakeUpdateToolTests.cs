@@ -44,7 +44,7 @@ public sealed class IntakeUpdateToolTests(IntakeUpdateToolTests.Host host) : ICl
     {
         var callId = NewCallId();
 
-        var result = await IntakeAsync(host.Normal, callId, """{ "statement": "my ceiling is leaking" }""");
+        var result = await IntakeAsync(host.Normal, callId, """{ "statement": "I have a leak somewhere" }""");
 
         Assert.Equal("ask", result.GetProperty("action").GetString());
         Assert.Equal("active_leak", result.GetProperty("category").GetString());
@@ -76,7 +76,7 @@ public sealed class IntakeUpdateToolTests(IntakeUpdateToolTests.Host host) : ICl
     [Fact]
     public async Task A_choice_question_tells_the_assistant_which_option_ids_to_submit()
     {
-        var result = await IntakeAsync(host.Normal, NewCallId(), """{ "statement": "my ceiling is leaking" }""");
+        var result = await IntakeAsync(host.Normal, NewCallId(), """{ "statement": "I have a leak somewhere" }""");
 
         var say = result.GetProperty("say").GetString()!;
         Assert.Contains("Ask this question as written", say, StringComparison.Ordinal);
@@ -213,6 +213,24 @@ public sealed class IntakeUpdateToolTests(IntakeUpdateToolTests.Host host) : ICl
     }
 
     private static string NewCallId() => Guid.NewGuid().ToString();
+
+    // call-flow-fixes task 2.1, spec "Open question guidance".
+    [Fact]
+    public async Task An_open_question_says_that_a_no_is_complete_and_must_not_be_confirmed()
+    {
+        var callId = NewCallId();
+        await IntakeAsync(host.Normal, callId, """{ "statement": "water is leaking from the ceiling" }""");
+
+        var result = await IntakeAsync(host.Normal, callId, """
+            { "statement": "from the ceiling, yes it is flowing, nothing electrical near it",
+              "answers": [ { "questionId": "leak_location", "value": "ceiling" }, { "questionId": "water_flowing_now", "value": true },
+                           { "questionId": "near_electrical", "value": false } ] }
+            """);
+
+        Assert.Equal(("started_when", "text"), (result.GetProperty("questionId").GetString(), result.GetProperty("answerType").GetString()));
+        Assert.Contains("If they say no, none or nothing, that is a complete answer", result.GetProperty("say").GetString(), StringComparison.Ordinal);
+        Assert.Contains("do not ask them to confirm it", result.GetProperty("say").GetString(), StringComparison.Ordinal);
+    }
 
     private async Task<JsonElement> IntakeAsync(HttpClient client, string callId, string arguments)
     {

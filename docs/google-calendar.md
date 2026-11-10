@@ -24,6 +24,12 @@ be tried before any Google account exists.
    come straight back to "Your calendar is connected" with "Fake business calendar".
 5. Bookings made through the assistant now also appear in the fake calendar (visible to tests; there is no viewer).
 
+**Disconnect the fake calendar when you are done** (Calendar page, **Disconnect**). The connection is stored in the
+database, but the fake calendar exists only while the API runs with `--Calendar:Provider=fake`. If the API is started
+without it, every caller is offered a callback instead of times, and the API logs
+`Calendar provider 'fake' is not configured; start the API with Calendar:Provider=fake.` (found on the 2026-11-09
+test calls). Starting the API with the setting again makes bookings work; no reconnection is needed.
+
 ## 2. Owner: create the Google Cloud project and OAuth client (task 6.2)
 
 One-time, free. The screens below are described from memory (Google changes the console often); the names of the

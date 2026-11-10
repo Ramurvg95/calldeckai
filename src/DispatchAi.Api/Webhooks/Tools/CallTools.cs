@@ -56,6 +56,13 @@ public static class CallReplies
 {
     public const string NotSetUp = "This business is not set up for bookings. Apologise and offer a callback with capture_lead.";
 
+    /// <summary>The next steps after times are offered (call-flow-fixes F5), including the text question.</summary>
+    public const string BookingSteps =
+        "When the caller picks a time: get their name, the service address with its postal code and the callback number; "
+        + "ask whether they would like a text confirmation; then call book_appointment once with the slotId.";
+
+    public const string NoTimesSteps = "There are no free times for this request. Say so, and offer to check another day, or a callback with capture_lead.";
+
     /// <summary>An opaque slot id: the slot's start, so no server state is needed between the two tools.</summary>
     public static string SlotId(Slot slot) => "slot_" + slot.StartUtc.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
 
@@ -129,6 +136,7 @@ public sealed class CheckAvailabilityTool(CallFactsReader facts, AppointmentBook
                 ["action"] = "slots",
                 ["status"] = JsonNamingPolicy.SnakeCaseLower.ConvertName(offered.Availability.Status.ToString()),
                 ["slots"] = CallReplies.Slots(offered.Availability.Slots),
+                ["say"] = offered.Availability.Slots.Count > 0 ? CallReplies.BookingSteps : CallReplies.NoTimesSteps,
             }.ToJsonString(),
             _ => throw new InvalidOperationException("Unknown availability result."),
         });
@@ -258,19 +266,24 @@ public sealed class CaptureLeadTool(CallFactsReader facts, LeadCaptureService le
         var conversationId = context.Conversation.Id;
         var call = await facts.ReadAsync(conversationId, cancellationToken);
 
+        var existingLeadId = (await facts.GetConversationAsync(conversationId, cancellationToken))?.LeadId;
+
         // An escalated call already has its life-safety lead: repeat the script rather than add a second lead.
-        if (call.Intake.EscalatedRuleId is { } ruleId && (await facts.GetConversationAsync(conversationId, cancellationToken))?.LeadId is not null)
+        if (call.Intake.EscalatedRuleId is { } ruleId && existingLeadId is not null)
         {
             var rule = safetyRules.Rules.Single(r => r.Id == ruleId);
             return ToolOutcome.Ok(CallReplies.Refusal(new RefusedForSafety(rule.Id, safetyRules.Scripts[rule.ScriptId])));
         }
 
+        // One callback request per call: a second call (the caller spoke in pieces, found on real calls) updates it.
         var result = await leads.CaptureAsync(
-            new LeadRequest(request.Name, request.Phone, request.Address, null, context.CallerNumber, conversationId), call.Intake, call.Definition, cancellationToken);
+            new LeadRequest(request.Name, request.Phone, request.Address, null, context.CallerNumber, conversationId), call.Intake, call.Definition, cancellationToken,
+            existingLeadId: existingLeadId);
         switch (result)
         {
             case LeadCaptured captured:
-                await facts.LinkAsync(conversationId, c => c with { LeadId = captured.Lead.Id, CallbackTextConsent = request.TextConfirmation }, cancellationToken);
+                // A yes given earlier in the call stands when a later piece of the request does not repeat it.
+                await facts.LinkAsync(conversationId, c => c with { LeadId = captured.Lead.Id, CallbackTextConsent = c.CallbackTextConsent || request.TextConfirmation }, cancellationToken);
                 await alerts.NotifyAsync(conversationId, context.CallerNumber, cancellationToken); // an urgent callback request, the caller's text
                 return ToolOutcome.Ok(new JsonObject
                 {

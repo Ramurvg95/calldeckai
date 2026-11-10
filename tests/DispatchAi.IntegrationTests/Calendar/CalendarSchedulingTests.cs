@@ -250,6 +250,51 @@ public sealed class CalendarSchedulingTests(DynamoDbTableFixture fixture) : ICla
     }
 
     /// <summary>An in-memory connection store for one tenant.</summary>
+    // --- call-flow-fixes task 3.1: a provider the API is not configured for (design F6, run 2) ---
+
+    private sealed class ListLogger : Microsoft.Extensions.Logging.ILogger<BusinessCalendar>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Messages.Add($"{logLevel}: {formatter(state, exception)}");
+    }
+
+    [Fact]
+    public async Task A_fake_connection_without_the_fake_provider_is_unavailable_logged_and_left_connected()
+    {
+        var connection = new InMemoryConnectionStore(new CalendarConnection(FakeCalendarProvider.ProviderName, "primary", "Business", CalendarStatus.Connected, "refresh", Now));
+        var log = new ListLogger();
+
+        await Assert.ThrowsAsync<CalendarUnavailableException>(() => new BusinessCalendar(connection, [], log).BusyUnitsAsync(Monday10, Monday14, Settings, Ct));
+
+        Assert.Equal(CalendarStatus.Connected, connection.Current!.Status);
+        var line = Assert.Single(log.Messages);
+        Assert.StartsWith("Error: ", line, StringComparison.Ordinal);
+        Assert.Contains("'fake' is not configured; start the API with Calendar:Provider=fake", line, StringComparison.Ordinal);
+
+        // Configured again: the same stored connection works without reconnecting.
+        Assert.NotNull(await new BusinessCalendar(connection, [new FakeCalendarProvider()]).BusyUnitsAsync(Monday10, Monday14, Settings, Ct));
+    }
+
+    [Fact]
+    public async Task A_booking_with_an_unconfigured_provider_is_refused_without_writing_anything()
+    {
+        var business = NewBusiness();
+        var context = new TenantContext();
+        context.Set(business.TenantId);
+        var table = new TenantScopedTable(fixture.Client, context, Options.Create(new DynamoDbOptions { TableName = fixture.TableName }));
+        var service = new AppointmentBookingService(new DynamoScheduleStore(table, new TenantKeys(context)), new FixedTime(Now), new BusinessCalendar(business.Connection, []));
+
+        await Assert.ThrowsAnyAsync<Exception>(() => service.CheckAvailabilityAsync(Profile, Settings, CompleteLeak().State, CompleteLeak().Category, Rules.Value, Monday, Ct));
+
+        Assert.Equal(CalendarStatus.Connected, business.Connection.Current!.Status);
+    }
+
     private sealed class InMemoryConnectionStore(CalendarConnection? connection) : ICalendarConnectionStore
     {
         public CalendarConnection? Current { get; private set; } = connection;

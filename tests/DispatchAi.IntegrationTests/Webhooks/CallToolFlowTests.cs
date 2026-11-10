@@ -111,7 +111,7 @@ public sealed class CallToolFlowTests(CallToolFlowTests.Host host) : IClassFixtu
     public async Task Booking_before_intake_is_complete_asks_the_next_question_instead()
     {
         var call = NewCallId();
-        await ToolAsync(call, "intake_update", """{ "statement": "my ceiling is leaking" }""");
+        await ToolAsync(call, "intake_update", """{ "statement": "I have a leak" }""");
 
         var result = await ToolAsync(call, "check_availability", "{}");
 
@@ -185,6 +185,7 @@ public sealed class CallToolFlowTests(CallToolFlowTests.Host host) : IClassFixtu
         var capture = await ToolAsync(call, "capture_lead", """{ "name": "Pat Tester" }""");
         Assert.Equal("safety", capture.GetProperty("action").GetString());
         Assert.Equal(conversation.LeadId, (await ConversationAsync(call)).LeadId);
+        Assert.Null((await LeadStore().GetAsync(conversation.LeadId, Ct))!.Name); // the life-safety lead is unchanged
 
         await ReportAsync(call);
         var reported = await ConversationAsync(call);
@@ -266,15 +267,31 @@ public sealed class CallToolFlowTests(CallToolFlowTests.Host host) : IClassFixtu
         Assert.Equal(1, await CountAsync("LEAD#", await ConversationIdAsync(call)));
     }
 
+    // call-flow-fixes task 1.2, spec "Request given in two pieces" (run 2, call 2: "my name is Ram, and" … "the number is 4 0 2 …").
     [Fact]
-    public async Task Different_tool_call_ids_are_different_requests()
+    public async Task A_request_given_in_two_pieces_is_one_request_with_both()
     {
         var call = await CompletedLeakIntakeAsync();
 
-        await ToolEntryAsync(call, "capture_lead", """{ "name": "Pat Tester" }""", toolCallId: "tc-a");
-        await ToolEntryAsync(call, "capture_lead", """{ "name": "Pat Tester" }""", toolCallId: "tc-b");
+        await ToolEntryAsync(call, "capture_lead", """{ "name": "Ram" }""", toolCallId: "tc-a");
+        await ToolEntryAsync(call, "capture_lead", """{ "phone": "4 0 2 3 5 8 6 2 9 5" }""", toolCallId: "tc-b");
 
-        Assert.Equal(2, await CountAsync("LEAD#", await ConversationIdAsync(call)));
+        var conversation = await ConversationAsync(call);
+        Assert.Equal(1, await CountAsync("LEAD#", conversation.Id));
+        var lead = (await LeadStore().GetAsync(conversation.LeadId!, Ct))!;
+        Assert.Equal(("Ram", "+14023586295", false), (lead.Name, lead.Phone, lead.PhoneFromCallerId));
+    }
+
+    [Fact]
+    public async Task A_later_piece_without_a_number_keeps_the_number_the_caller_gave()
+    {
+        var call = await CompletedLeakIntakeAsync();
+
+        await ToolAsync(call, "capture_lead", """{ "name": "Ram", "phone": "402 358 6295" }""");
+        await ToolAsync(call, "capture_lead", """{ "name": "Ram Patel" }""");
+
+        var lead = (await LeadStore().GetAsync((await ConversationAsync(call)).LeadId!, Ct))!;
+        Assert.Equal(("Ram Patel", "+14023586295"), (lead.Name, lead.Phone));
     }
 
     [Fact]
@@ -297,6 +314,38 @@ public sealed class CallToolFlowTests(CallToolFlowTests.Host host) : IClassFixtu
         await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => ToolAsync(call, "intake_update", """{ "statement": "wait, I smell gas now" }""")));
 
         Assert.Equal(1, await CountAsync("LEAD#", await ConversationIdAsync(call)));
+    }
+
+    // --- call-flow-fixes task 2.3: next steps in the tool results (design F5) ---
+
+    [Fact]
+    public async Task Offered_times_come_with_the_booking_steps_including_the_text_question()
+    {
+        var call = await CompletedLeakIntakeAsync();
+
+        var slots = await ToolAsync(call, "check_availability", "{}");
+
+        Assert.NotEmpty(slots.GetProperty("slots").EnumerateArray());
+        var say = slots.GetProperty("say").GetString()!;
+        Assert.Contains("get their name, the service address with its postal code and the callback number", say, StringComparison.Ordinal);
+        Assert.Contains("ask whether they would like a text confirmation", say, StringComparison.Ordinal);
+        Assert.Contains("call book_appointment once", say, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_completed_intake_names_its_next_step()
+    {
+        var call = NewCallId();
+        await ToolAsync(call, "intake_update", """{ "statement": "Hi, I have a leak in my kitchen ceiling." }""");
+
+        var done = await ToolAsync(call, "intake_update", """
+            { "statement": "yes it's dripping steadily, nothing electrical near it, started an hour ago",
+              "answers": [ { "questionId": "water_flowing_now", "value": true }, { "questionId": "near_electrical", "value": false },
+                           { "questionId": "started_when", "value": "an hour ago" } ] }
+            """);
+
+        Assert.Equal(("complete", "offer_booking"), (done.GetProperty("action").GetString(), done.GetProperty("next").GetString()));
+        Assert.Contains("Call check_availability", done.GetProperty("say").GetString(), StringComparison.Ordinal);
     }
 
     // --- helpers ---

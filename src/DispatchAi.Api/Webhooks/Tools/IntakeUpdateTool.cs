@@ -173,6 +173,7 @@ public sealed class IntakeUpdateTool(
                 ["category"] = state?.CategoryId,
                 ["next"] = Snake(complete.Next.ToString()),
                 ["urgency"] = Snake(complete.Urgency.ToString()),
+                ["say"] = NextSteps(complete.Next),
             },
             _ => throw new InvalidOperationException($"Unknown intake result {result.GetType().Name}."),
         };
@@ -192,11 +193,23 @@ public sealed class IntakeUpdateTool(
     }
 
     /// <summary>How to ask and answer this question: the model must not reshape it or fill in an answer itself.</summary>
+    /// <summary>
+    /// The next steps in the result the assistant acts on (call-flow-fixes F5): run 2 booked once without asking about a
+    /// text, although the system prompt says to.
+    /// </summary>
+    public static string NextSteps(BookingPolicy next) => next switch
+    {
+        BookingPolicy.OfferBooking => "Call check_availability and offer up to three of the times it returns.",
+        _ => "Take their name and callback number, ask whether they would like a text confirmation, then call capture_lead once. Never promise when the team will call.",
+    };
+
     private static string AskGuidance(QuestionDefinition question) => question.Type switch
     {
         AnswerType.Choice => $"Ask this question as written. Submit exactly one of these option ids that matches what the caller said: {string.Join(", ", question.Options)}. If none clearly matches, offer the options.",
         AnswerType.Boolean => "Ask this question as written. Submit true or false, only from the caller's answer.",
-        _ => "Ask this question as written. Submit the caller's own words; never invent an answer.",
+        // call-flow-fixes F3: run 2 looped four times confirming a "No gate code".
+        _ => "Ask this question as written. Submit the caller's own words; never invent an answer. If they say no, none or nothing, "
+            + "that is a complete answer: submit it as they said it, and do not ask them to confirm it.",
     };
 
     private static string Snake(string pascal) => JsonNamingPolicy.SnakeCaseLower.ConvertName(pascal);

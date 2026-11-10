@@ -71,7 +71,7 @@ public sealed class CategoryClassificationTests
     [Fact]
     public void Plumbing_only_business_classifies_a_leak_into_plumbing()
     {
-        var (state, result) = Say(Offering("plumbing"), "There's water leaking through my ceiling");
+        var (state, result) = Say(Offering("plumbing"), "There's water leaking in my house");
 
         Assert.Equal(("plumbing", 1, "active_leak"), (state.Trade, state.DefinitionVersion, state.CategoryId));
         Assert.Equal("leak_location", Assert.IsType<AskResult>(result).Question.Id);
@@ -171,7 +171,7 @@ public sealed class CategoryClassificationTests
     public void Classified_session_keeps_its_category_on_later_turns()
     {
         var offering = Offering("plumbing", "electrical");
-        var (state, _) = Say(offering, "There's water leaking through my ceiling");
+        var (state, _) = Say(offering, "There's water leaking in my house");
 
         // A later statement mentioning another trade does not re-classify the session.
         var (next, result) = IntakeEngine.Apply(offering, NoRules, state, new IntakeUpdate("the breaker is fine", []));

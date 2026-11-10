@@ -24,7 +24,14 @@ public sealed class DynamoLeadStore(TenantScopedTable table, TenantKeys keys) : 
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) },
     };
 
-    public async Task SaveAsync(Lead lead, CancellationToken cancellationToken = default)
+    public Task SaveAsync(Lead lead, CancellationToken cancellationToken = default) =>
+        WriteAsync(lead, "attribute_not_exists(PK)", cancellationToken);
+
+    public Task ReplaceAsync(Lead lead, CancellationToken cancellationToken = default) =>
+        WriteAsync(lead, "attribute_exists(PK)", cancellationToken);
+
+    /// <param name="condition">Create-only or replace-only: neither path can do the other's job.</param>
+    private async Task WriteAsync(Lead lead, string condition, CancellationToken cancellationToken)
     {
         var items = new List<TransactWriteItem>
         {
@@ -38,7 +45,7 @@ public sealed class DynamoLeadStore(TenantScopedTable table, TenantKeys keys) : 
                         [DispatchTable.SortKey] = new() { S = LeadPrefix + lead.Id },
                         [DataAttribute] = new() { S = JsonSerializer.Serialize(lead, Json) },
                     },
-                    ConditionExpression = "attribute_not_exists(PK)",
+                    ConditionExpression = condition,
                 },
             },
         };

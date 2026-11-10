@@ -131,6 +131,12 @@ public static class IntakeEngine
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(update);
 
+        // Options the caller named in their own words count as answered (call-flow-fixes F4); submitted answers win.
+        if (StatedAnswers.Infer(category, state.Answers, update) is { Count: > 0 } stated)
+        {
+            update = update with { Answers = [.. update.Answers ?? [], .. stated] };
+        }
+
         var questions = category.Questions.ToDictionary(q => q.Id, StringComparer.Ordinal);
         var answers = new Dictionary<string, Answer>(state.Answers, StringComparer.Ordinal);
         var clarifications = new HashSet<string>(state.PendingClarifications, StringComparer.Ordinal);

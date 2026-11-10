@@ -48,8 +48,9 @@ public sealed record NotificationClaim(string ConversationId, NotificationKind K
 public interface INotificationStore
 {
     /// <summary>
-    /// Creates the record as <see cref="NotificationStatus.Sending"/>, or takes over a failed one or one whose lease
-    /// has expired. Null when it was sent or skipped, or another attempt holds a live lease.
+    /// Creates the record as <see cref="NotificationStatus.Sending"/>, or takes over a failed one, one whose lease has
+    /// expired, or one skipped for <see cref="NotificationService.NoConsent"/> (the caller may still agree later in the
+    /// call, call-flow-fixes F1). Null when it was sent or otherwise skipped, or another attempt holds a live lease.
     /// </summary>
     Task<NotificationClaim?> ClaimAsync(string conversationId, NotificationKind kind, DateTimeOffset nowUtc, TimeSpan lease, CancellationToken cancellationToken = default);
 

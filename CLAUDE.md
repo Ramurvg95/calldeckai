@@ -99,6 +99,14 @@ OpenSpec CLI and Node come from nvm (`source ~/.bashrc`). Set `OPENSPEC_TELEMETR
   is stored on the call (unmeasured = unknown, not 0), logged, and shown as "Call timing". The assistant JSON validates
   against Vapi's published schema (after three schema quirks). Gate 2026-11-09: 1172 .NET tests, lint, 83 Vitest
   tests, web build pass. Open: task 4.3 (one real call first: Vapi accepts it, empty start message, cost of Nova-3).
+- **Change `call-flow-fixes` (2026-11-10): 7/8 tasks.** From run 2's findings: one callback request per call (a later
+  `capture_lead` updates it via `ILeadStore.ReplaceAsync`; consent is kept and a `no_consent` text can be retaken); a
+  phone with no digits means the caller ID; open questions treat "no" as complete; choice options named in the
+  caller's sentence are recorded (`StatedAnswers`: adjacent words, plurals, negation, repeated so one answer can
+  unlock the next question); next steps (with the text question) in `complete` and `check_availability` results; an
+  unconfigured calendar provider is unavailable and logged, never marked "reconnect needed". Gate 2026-11-10: 1209 .NET
+  tests, lint, 83 Vitest tests, web build pass. Open: task 4.2 (repeat run 2's calls 0-2). **Next:** dashboard
+  redesign with an overview page (owner, 2026-11-10: "clean & professional").
 - **How calls work:** all four D9 tools are live (`src/DispatchAi.Api/Webhooks/Tools/`), run by `VapiToolDispatcher`
   (one result per call, result XOR error, HTTP 200, 4 s budget, then the tool's `Fallback`); `ChangesState` tools run
   once per `toolCallId` (`IToolResultStore`). Routing (tenant, conversation) has the same budget; if storage is down,

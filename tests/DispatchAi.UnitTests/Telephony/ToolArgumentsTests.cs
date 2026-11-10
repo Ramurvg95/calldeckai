@@ -159,4 +159,48 @@ public sealed class ToolArgumentsTests
         Assert.Null(booking.Error);
         Assert.Equal((consent, consent), (booking.Value!.TextConfirmation, lead.Value!.TextConfirmation));
     }
+
+    // --- call-flow-fixes task 1.1: words instead of a phone number (design F2) ---
+
+    [Theory]
+    [InlineData("the number which I call now")] // run 2, call 1 again
+    [InlineData("this number")] // run 2, call 3
+    [InlineData("same one as I'm calling from")]
+    public void Words_instead_of_a_phone_number_use_the_caller_id(string words)
+    {
+        var booking = ToolArguments.BookAppointment(Args($$"""{ "slotId": "slot_1", "name": "Pat", "address": "1 Main St 62701", "phone": "{{words}}" }"""), "+14023586295");
+
+        Assert.Null(booking.Error);
+        Assert.Equal(("+14023586295", true), (booking.Value!.Phone, booking.Value.PhoneFromCallerId));
+        Assert.Null(ToolArguments.CaptureLead(Args($$"""{ "name": "Pat", "phone": "{{words}}" }""")).Value!.Phone);
+    }
+
+    [Fact]
+    public void Words_without_a_caller_id_ask_for_a_callback_number()
+    {
+        var error = ToolArguments.BookAppointment(Args("""{ "slotId": "slot_1", "name": "Pat", "address": "1 Main St 62701", "phone": "this number" }"""), callerNumber: null).Error!;
+
+        Assert.Contains("there is no caller ID: ask for a callback number", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Wrong_digits_are_still_refused()
+    {
+        var error = ToolArguments.BookAppointment(Args("""{ "slotId": "slot_1", "name": "Pat", "address": "1 Main St 62701", "phone": "402 358" }"""), "+14023586295").Error!;
+
+        Assert.Contains("that is not a valid phone number: ask for the callback number again", error, StringComparison.Ordinal);
+        Assert.Equal("402 358", ToolArguments.CaptureLead(Args("""{ "name": "Pat", "phone": "402 358" }""")).Value!.Phone);
+    }
+
+    // --- call-flow-fixes task 2.3, spec "Callback next" ---
+
+    [Theory]
+    [InlineData(DispatchAi.Domain.Workflows.BookingPolicy.CaptureLead)]
+    [InlineData(DispatchAi.Domain.Workflows.BookingPolicy.Handoff)]
+    public void A_callback_next_step_asks_about_a_text_before_capture_lead(DispatchAi.Domain.Workflows.BookingPolicy next)
+    {
+        var say = DispatchAi.Api.Webhooks.Tools.IntakeUpdateTool.NextSteps(next);
+
+        Assert.Contains("Take their name and callback number, ask whether they would like a text confirmation, then call capture_lead once", say, StringComparison.Ordinal);
+    }
 }

@@ -32,8 +32,8 @@ public sealed class ManualCallScriptTests(ManualCallScriptTests.Host host) : ICl
     public async Task Call_1_plumbing_active_leak_is_booked()
     {
         var call = new ScriptedCall(this, "Hi, I have a leak in my kitchen ceiling.");
-        await call.ExpectQuestionAsync("leak_location", "Where is the water coming from?");
-        await call.AnswerAsync("From the ceiling.", ("leak_location", "ceiling"), "water_flowing_now");
+        // "ceiling" is in the first sentence, so the location is not asked again (call-flow-fixes F4, run 2).
+        await call.ExpectQuestionAsync("water_flowing_now", "Is water actively flowing or spreading right now?");
         await call.AnswerAsync("Yes, it's dripping steadily.", ("water_flowing_now", true), "near_electrical");
         await call.AnswerAsync("No, nowhere near anything electrical.", ("near_electrical", false), "started_when");
         await call.AnswerAsync("About an hour ago.", ("started_when", "about an hour ago"), "extra_access_notes");

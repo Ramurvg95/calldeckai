@@ -216,4 +216,44 @@ public sealed class LeadCaptureTests(DynamoDbTableFixture fixture) : IClassFixtu
     {
         public override DateTimeOffset GetUtcNow() => now;
     }
+
+    // --- call-flow-fixes task 1.2: one callback request per call (design F1) ---
+
+    private static string NewTenant() => $"tenant-{Guid.NewGuid():N}";
+
+    [Fact]
+    public async Task Capturing_with_the_calls_lead_updates_it_under_the_same_id()
+    {
+        var (service, store) = For(NewTenant());
+        var first = Assert.IsType<LeadCaptured>(await service.CaptureAsync(Request(name: "Ram", callerNumber: "+15555550123"), UrgentLeak(), Plumbing, Ct)).Lead;
+
+        var second = Assert.IsType<LeadCaptured>(await service.CaptureAsync(
+            Request(name: null, phone: "402 358 6295", callerNumber: "+15555550123", description: "Back door is open"), UrgentLeak(), Plumbing, Ct, existingLeadId: first.Id)).Lead;
+
+        Assert.Equal(first.Id, second.Id);
+        Assert.Equal(first.CreatedAtUtc, second.CreatedAtUtc);
+        var stored = (await store.GetAsync(first.Id, Ct))!;
+        Assert.Equal(("Ram", "+14023586295", false, "Back door is open"), (stored.Name, stored.Phone, stored.PhoneFromCallerId, stored.Description));
+    }
+
+    [Fact]
+    public async Task Replacing_a_lead_that_does_not_exist_fails_and_creates_nothing()
+    {
+        var (service, store) = For(NewTenant());
+        var lead = Assert.IsType<LeadCaptured>(await service.CaptureAsync(Request(callerNumber: "+15555550123"), UrgentLeak(), Plumbing, Ct)).Lead;
+        var ghost = lead with { Id = Guid.NewGuid().ToString("N") };
+
+        await Assert.ThrowsAnyAsync<Exception>(() => store.ReplaceAsync(ghost, Ct));
+
+        Assert.Null(await store.GetAsync(ghost.Id, Ct));
+    }
+
+    [Fact]
+    public async Task Saving_a_lead_twice_with_the_same_id_still_fails()
+    {
+        var (service, store) = For(NewTenant());
+        var lead = Assert.IsType<LeadCaptured>(await service.CaptureAsync(Request(callerNumber: "+15555550123"), UrgentLeak(), Plumbing, Ct)).Lead;
+
+        await Assert.ThrowsAnyAsync<Exception>(() => store.SaveAsync(lead, Ct));
+    }
 }

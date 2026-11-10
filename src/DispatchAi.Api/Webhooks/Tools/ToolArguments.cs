@@ -92,7 +92,7 @@ public static class ToolArguments
             missing.Add("'address' (ask for the service address with its postal code)");
         }
 
-        var given = Text(arguments, "phone", 40);
+        var given = PhoneOrNull(Text(arguments, "phone", 40));
         var phone = PhoneNumberNormalizer.ToE164(given) ?? (given is null ? PhoneNumberNormalizer.ToE164(callerNumber) : null);
         if (phone is null)
         {
@@ -112,8 +112,15 @@ public static class ToolArguments
             : Parsed<BookingArguments>.Ok(new BookingArguments(slotId!, name!, phone!, given is null, address!, answers, TextConsent(arguments)));
     }
 
+    /// <summary>
+    /// A phone argument without a single digit ("this number", "the number which I call now", found on real calls) is
+    /// the caller pointing at the caller ID, so it counts as not given (call-flow-fixes design F2). Digits that do not
+    /// form a number are still an error worth asking about.
+    /// </summary>
+    public static string? PhoneOrNull(string? phone) => phone is not null && phone.Any(char.IsAsciiDigit) ? phone : null;
+
     public static Parsed<LeadArguments> CaptureLead(JsonElement arguments) =>
-        Parsed<LeadArguments>.Ok(new LeadArguments(Name(arguments), Text(arguments, "phone", 40), Text(arguments, "address", TextMaxLength), TextConsent(arguments)));
+        Parsed<LeadArguments>.Ok(new LeadArguments(Name(arguments), PhoneOrNull(Text(arguments, "phone", 40)), Text(arguments, "address", TextMaxLength), TextConsent(arguments)));
 
     /// <summary>
     /// Consent must be explicit: only a JSON <c>true</c> counts. Missing, <c>false</c> or anything else ("yes", 1) means

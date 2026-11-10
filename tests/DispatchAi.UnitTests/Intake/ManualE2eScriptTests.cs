@@ -75,7 +75,9 @@ public sealed class ManualE2eScriptTests
             ("extra_access_notes", "no gate code")));
 
         Assert.Equal(("plumbing", "active_leak"), (played.State.Trade, played.State.CategoryId));
-        Assert.Equal(["leak_location", "water_flowing_now", "near_electrical", "started_when", "extra_access_notes"], played.Asked);
+        // "ceiling" is in the first sentence: the location is recorded, not asked (call-flow-fixes F4).
+        Assert.Equal(["water_flowing_now", "near_electrical", "started_when", "extra_access_notes"], played.Asked);
+        Assert.Equal("ceiling", ((TextValue)played.State.Answers["leak_location"].Value!).Value);
         Assert.Equal((BookingPolicy.OfferBooking, UrgencyLevel.Urgent), Complete(played));
     }
 

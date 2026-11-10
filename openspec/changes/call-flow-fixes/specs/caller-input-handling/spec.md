@@ -55,14 +55,26 @@ answer to submit as the caller said it, without asking the caller to confirm it.
 - **THEN** its `say` text says that "no", "none" or "nothing" is a complete answer and must not be confirmed
 
 ### Requirement: An option named in the caller's own words is recorded
-For an applicable choice question, when the caller's words in the same turn name exactly one of its options, the
-system SHALL record that option as the answer, as if the assistant had submitted it, and SHALL NOT ask that question.
-An option is named when all its words appear (for an option of the form "a or b", either part), allowing a plural.
-When more than one option is named, or only "other" would match, nothing SHALL be inferred.
+For an applicable choice question, when the caller's words in the same turn name exactly one of its options, other
+than "other", the system SHALL record that option and SHALL NOT ask the question. Words naming an option appear next
+to each other (small words such as "the" may sit between them, and a plural counts), and an option denied just before
+("no noise", "not the ceiling") is not named.
 
 #### Scenario: Location in the first sentence
 - **WHEN** the caller's first words are "Hi, I have a leak in my kitchen ceiling."
 - **THEN** the leak location is recorded as "ceiling", and the next question is not about the location
+
+#### Scenario: Words far apart do not name an option
+- **WHEN** the caller says "there is water near the heater"
+- **THEN** "water heater" is not inferred
+
+#### Scenario: A denied option is not recorded
+- **WHEN** the caller says "there's no noise, just a bad smell" to an HVAC noise-or-odor intake
+- **THEN** "noise" is not recorded
+
+#### Scenario: An answer that makes the next question apply
+- **WHEN** the caller says "there's a rotten-egg odor coming from the furnace"
+- **THEN** "odor" and then "rotten egg" are recorded, and the call is escalated for a gas odor
 
 #### Scenario: Two options named
 - **WHEN** the caller says "the toilet is leaking onto the floor"

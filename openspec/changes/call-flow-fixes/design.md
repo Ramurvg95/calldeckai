@@ -43,6 +43,14 @@ consent still sends at most one text.
 private build-and-validate path. The transfer lead (`live-transfer`) is a normal lead, so a callback request after a
 transfer attempt updates it. It keeps its "transfer requested" note unless the caller gives one.
 
+*Added during implementation (task 1.2):*
+- The lead store writes leads create-only (`attribute_not_exists`), a guard worth keeping. `ILeadStore` gains
+  `ReplaceAsync`, which is replace-only (`attribute_exists`), so neither path can do the other's job.
+- A callback confirmation skipped for `no_consent` may be taken over by a later pass. Without this, a "yes" given
+  with the second piece of the request was never acted on, because the first piece had already recorded "no
+  consent" as final. Opted-out and other skips stay final.
+- Consent, once given in a call, is kept when a later piece does not repeat it.
+
 *Alternative:* refuse the second call with "already captured". Rejected: on call 2 the second call carried the
 number the caller had just spoken, which is better than the caller ID.
 
@@ -97,8 +105,9 @@ The system prompt keeps its rules; the tool result repeats the one the assistant
 
 ### F6. Provider not configured: unavailable, not "reconnect needed"
 
-In `BusinessCalendar.CallAsync`, a missing provider throws `CalendarProviderNotConfiguredException`, a new subclass
-of `CalendarUnavailableException`, without saving the connection. Callers already treat "unavailable" as "offer a
+In `BusinessCalendar.CallAsync`, a missing provider throws `CalendarUnavailableException` without saving the
+connection. *Changed during implementation (task 3.1):* that exception is sealed, and a message naming the provider
+is enough, so no subclass was added. Callers already treat "unavailable" as "offer a
 callback". The calendar service logs one error per request: "Calendar provider '{Provider}' is not configured; set
 Calendar:Provider={Provider} … bookings are refused until then". The provider name is configuration, not caller data,
 so it may be logged. `docs/google-calendar.md` gets a warning in its local section.

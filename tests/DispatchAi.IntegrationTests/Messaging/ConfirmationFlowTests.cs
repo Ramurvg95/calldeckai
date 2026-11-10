@@ -82,6 +82,35 @@ public sealed class ConfirmationFlowTests(ConfirmationFlowTests.Host host) : ICl
         Assert.StartsWith("Main Street Plumbing: we received your request and will call you back.", text.Body, StringComparison.Ordinal);
     }
 
+    // call-flow-fixes task 1.2, spec "Consent given on the second call".
+    [Fact]
+    public async Task Consent_given_with_the_second_piece_sends_one_text_and_a_later_piece_keeps_it()
+    {
+        var call = await CompletedLeakAsync();
+
+        await ToolAsync(call, "capture_lead", """{ "name": "Ram" }""");
+        await ToolAsync(call, "capture_lead", """{ "phone": "217-555-0177", "textConfirmation": true }""");
+        await ToolAsync(call, "capture_lead", """{ "name": "Ram Patel" }"""); // does not repeat the yes
+        await ReportAsync(call);
+
+        Assert.Single(Texts.Sent, t => t.To == "+12175550177");
+        Assert.Equal(NotificationStatus.Sent, Status(await RecordsAsync(call), NotificationKind.CallbackConfirmation).Status);
+    }
+
+    [Fact]
+    public async Task A_failed_text_is_still_sent_after_a_later_piece_without_the_yes()
+    {
+        var call = await CompletedLeakAsync();
+        Texts.Failing = TextFailure.Unavailable;
+        await ToolAsync(call, "capture_lead", """{ "name": "Ram", "phone": "217-555-0166", "textConfirmation": true }""");
+        Texts.Failing = null;
+
+        await ToolAsync(call, "capture_lead", """{ "name": "Ram Patel" }"""); // the retry runs with this piece
+        await ReportAsync(call);
+
+        Assert.Single(Texts.Sent, t => t.To == "+12175550166");
+    }
+
     [Fact]
     public async Task Duplicate_delivery_sends_one_text()
     {

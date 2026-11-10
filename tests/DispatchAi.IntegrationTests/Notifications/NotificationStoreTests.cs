@@ -70,6 +70,18 @@ public sealed class NotificationStoreTests(DynamoDbTableFixture fixture) : IClas
     }
 
     [Fact]
+    public async Task A_record_skipped_for_no_consent_can_be_taken_over_but_other_skips_cannot()
+    {
+        var store = StoreFor(NewTenant());
+        var call = NewCall();
+        Assert.True(await store.MarkSkippedAsync((await store.ClaimAsync(call, NotificationKind.CallbackConfirmation, Now, Lease, Ct))!, NotificationService.NoConsent, Ct));
+        Assert.True(await store.MarkSkippedAsync((await store.ClaimAsync(call, NotificationKind.BookingConfirmation, Now, Lease, Ct))!, NotificationService.OptedOut, Ct));
+
+        Assert.NotNull(await store.ClaimAsync(call, NotificationKind.CallbackConfirmation, Now.AddSeconds(1), Lease, Ct)); // the caller agreed later
+        Assert.Null(await store.ClaimAsync(call, NotificationKind.BookingConfirmation, Now.AddSeconds(1), Lease, Ct)); // opted out stays final
+    }
+
+    [Fact]
     public async Task Failed_record_is_taken_over_and_then_sent()
     {
         var store = StoreFor(NewTenant());

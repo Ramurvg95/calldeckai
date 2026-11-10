@@ -33,6 +33,12 @@ public interface ILeadStore
     /// <summary>Stores the lead and creates or updates the customer with its phone number, in one transaction.</summary>
     Task SaveAsync(Lead lead, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Replaces a stored lead with the same id (one callback request per call, call-flow-fixes design F1), and updates
+    /// the customer in the same transaction. Fails if the lead does not exist: it never creates one.
+    /// </summary>
+    Task ReplaceAsync(Lead lead, CancellationToken cancellationToken = default);
+
     Task<Lead?> GetAsync(string leadId, CancellationToken cancellationToken = default);
 
     Task<Customer?> GetCustomerAsync(string phone, CancellationToken cancellationToken = default);
@@ -71,15 +77,21 @@ public sealed class LeadCaptureService(ILeadStore store, TimeProvider time)
     /// Store the lead without asking for anything more, as for a life-safety lead: used before a transfer to a person
     /// (live-transfer design X3), so a transfer nobody answers still leaves a callback.
     /// </param>
+    /// <param name="existingLeadId">
+    /// The call's callback request, if it has one: it is updated instead of a second one being stored (call-flow-fixes
+    /// design F1). A value given now replaces the stored one; one not given is kept.
+    /// </param>
     public async Task<LeadCaptureResult> CaptureAsync(
-        LeadRequest request, IntakeState intake, TradeDefinition? definition, CancellationToken cancellationToken = default, bool takeWhatIsKnown = false)
+        LeadRequest request, IntakeState intake, TradeDefinition? definition, CancellationToken cancellationToken = default,
+        bool takeWhatIsKnown = false, string? existingLeadId = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(intake);
 
-        var name = PlainText.Clean(request.Name, PlainText.NameMaxLength);
-        var address = PlainText.Clean(request.ServiceAddress, PlainText.AddressMaxLength);
-        var description = PlainText.Clean(request.Description, PlainText.DescriptionMaxLength);
+        var existing = existingLeadId is null ? null : await store.GetAsync(existingLeadId, cancellationToken);
+        var name = PlainText.Clean(request.Name, PlainText.NameMaxLength) ?? existing?.Name;
+        var address = PlainText.Clean(request.ServiceAddress, PlainText.AddressMaxLength) ?? existing?.ServiceAddress;
+        var description = PlainText.Clean(request.Description, PlainText.DescriptionMaxLength) ?? existing?.Description;
 
         var givenPhone = PhoneNumberNormalizer.ToE164(request.Phone);
         var callerId = PhoneNumberNormalizer.ToE164(request.CallerNumber);
@@ -88,7 +100,9 @@ public sealed class LeadCaptureService(ILeadStore store, TimeProvider time)
             return new LeadPhoneNeeded(Rejected: request.Phone);
         }
 
-        var phone = givenPhone ?? callerId;
+        // A number the caller gave earlier in the call beats the caller ID; a number given now beats both.
+        var keptPhone = existing is { PhoneFromCallerId: false } ? existing.Phone : null;
+        var phone = givenPhone ?? keptPhone ?? callerId;
         var category = definition?.Categories.FirstOrDefault(c => c.Id == intake.CategoryId);
 
         // A life-safety lead never makes the caller answer more questions (call-safety spec): it takes whatever is
@@ -108,10 +122,10 @@ public sealed class LeadCaptureService(ILeadStore store, TimeProvider time)
 
         var summary = SummaryBuilder.Build(intake, definition);
         var lead = new Lead(
-            Guid.NewGuid().ToString("N"),
+            existing?.Id ?? Guid.NewGuid().ToString("N"),
             name,
             phone,
-            PhoneFromCallerId: givenPhone is null && phone is not null,
+            PhoneFromCallerId: givenPhone is null && keptPhone is null && phone is not null,
             address,
             description,
             summary.Trade,
@@ -120,9 +134,17 @@ public sealed class LeadCaptureService(ILeadStore store, TimeProvider time)
             summary.SafetyFlags,
             summary,
             request.ConversationId,
-            time.GetUtcNow());
+            existing?.CreatedAtUtc ?? time.GetUtcNow());
 
-        await store.SaveAsync(lead, cancellationToken);
+        if (existing is null)
+        {
+            await store.SaveAsync(lead, cancellationToken);
+        }
+        else
+        {
+            await store.ReplaceAsync(lead, cancellationToken);
+        }
+
         return new LeadCaptured(lead, ConfirmPhone: lead.PhoneFromCallerId);
     }
 
