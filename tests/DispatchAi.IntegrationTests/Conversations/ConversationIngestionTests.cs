@@ -223,6 +223,48 @@ public sealed class ConversationIngestionTests(DynamoDbTableFixture fixture) : I
         Assert.StartsWith("Customer reports active water leak", (await tenant.Conversations.GetAsync(stored.Id, Ct))!.Summary!.TechnicianSummary);
     }
 
+    // --- smoother-call-turns task 3.2: turn timing (design S6) ---
+
+    private static readonly CallLatency Timing = new(2, 1418, 1892, 334, 101, null, null);
+
+    [Fact]
+    public async Task Metrics_from_the_report_are_stored_on_the_call_and_logged_as_numbers()
+    {
+        var tenant = For(NewTenant());
+        var call = NewCall();
+
+        var stored = await tenant.Ingestion.IngestAsync(Report(call, Caller("Water from the ceiling!")) with { Latency = Timing }, Ct);
+
+        Assert.Equal(Timing, stored.Latency);
+        Assert.Equal(Timing, (await tenant.Conversations.GetAsync(stored.Id, Ct))!.Latency);
+        var entry = Assert.Single(tenant.Log.Messages, m => m.Contains("Stored call", StringComparison.Ordinal));
+        Assert.Contains("timing 2 replies, turn avg 1418 ms, slowest 1892 ms, transcriber 334 ms, endpointing 101 ms, model unknown, voice unknown", entry, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_report_without_metrics_is_stored_as_before()
+    {
+        var tenant = For(NewTenant());
+
+        var stored = await tenant.Ingestion.IngestAsync(Report(NewCall(), Caller("Water from the ceiling!")), Ct);
+
+        Assert.Null(stored.Latency);
+        Assert.Equal(ConversationOutcome.InfoOnly, stored.Outcome);
+        Assert.Contains(tenant.Log.Messages, m => m.Contains("timing not reported", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_repeated_report_without_metrics_keeps_the_stored_timing()
+    {
+        var tenant = For(NewTenant());
+        var call = NewCall();
+        await tenant.Ingestion.IngestAsync(Report(call, Caller("Water from the ceiling!")) with { Latency = Timing }, Ct);
+
+        var again = await tenant.Ingestion.IngestAsync(Report(call, Caller("Water from the ceiling!")), Ct);
+
+        Assert.Equal(Timing, again.Latency);
+    }
+
     // --- task 8.2, spec: "Logging a stored call" ---
 
     [Fact]

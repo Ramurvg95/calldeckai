@@ -48,8 +48,50 @@ public static partial class SafetyRuleSetValidator
             errors.Add($"Script '{unused}' is not used by any rule.");
         }
 
+        errors.AddRange(KeyTermProblems(rules.KeyTerms, "keyTerms", required: true));
         return errors;
     }
+
+    /// <summary>The most key terms sent to speech recognition in all (Deepgram suggests "the most important 20-50 terms").</summary>
+    public const int MaxKeyTerms = 50;
+
+    /// <summary>
+    /// Key terms are 1–40 characters of letters, spaces, hyphens and apostrophes, starting with a letter, with no
+    /// duplicates whatever their case (smoother-call-turns design S2).
+    /// </summary>
+    public static IReadOnlyList<string> KeyTermProblems(IReadOnlyList<string>? terms, string field, bool required)
+    {
+        var errors = new List<string>();
+        if (terms is null || terms.Count == 0)
+        {
+            if (required)
+            {
+                errors.Add($"{field}: at least one key term is required.");
+            }
+
+            return errors;
+        }
+
+        if (terms.Count > MaxKeyTerms)
+        {
+            errors.Add($"{field}: at most {MaxKeyTerms} key terms are allowed (found {terms.Count}).");
+        }
+
+        foreach (var term in terms.Where(t => t is null || !KeyTermPattern().IsMatch(t)))
+        {
+            errors.Add($"{field}: '{term}' is not a key term (1-40 letters, spaces, hyphens or apostrophes, starting with a letter).");
+        }
+
+        foreach (var duplicate in terms.Where(t => t is not null).GroupBy(t => t, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+        {
+            errors.Add($"{field}: '{duplicate.Key}' is listed more than once.");
+        }
+
+        return errors;
+    }
+
+    [GeneratedRegex("^[A-Za-z][A-Za-z '-]{0,39}$")]
+    private static partial Regex KeyTermPattern();
 
     /// <summary>Rules without complete review metadata, which block startup outside Development (call-safety spec).</summary>
     public static IReadOnlyList<string> UnreviewedRules(SafetyRuleSet rules) =>

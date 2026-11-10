@@ -40,6 +40,9 @@ public sealed record Conversation(
 
     /// <summary>The caller agreed to a text confirming the callback request.</summary>
     public bool CallbackTextConsent { get; init; }
+
+    /// <summary>Turn timing from the end-of-call report (smoother-call-turns design S6); null without metrics.</summary>
+    public CallLatency? Latency { get; init; }
 }
 
 public enum TransferStatus
@@ -121,7 +124,8 @@ public sealed record EndOfCallReport(
     DateTimeOffset StartedAtUtc,
     DateTimeOffset EndedAtUtc,
     string? EndedReason,
-    IReadOnlyList<TranscriptTurn> Transcript);
+    IReadOnlyList<TranscriptTurn> Transcript,
+    CallLatency? Latency = null);
 
 /// <summary>
 /// Stores an end-of-call report as the call's conversation (task 8.1): upsert by call id, transcript, outcome from
@@ -166,15 +170,29 @@ public sealed class ConversationIngestionService(
             SafetyFlags = flags,
             Summary = summary,
             Transfer = TransferEnding.Apply(conversation.Transfer, report.EndedReason),
+            Latency = report.Latency ?? conversation.Latency, // a repeated report without metrics keeps them
         }, report.Transcript, cancellationToken);
 
         // Identifiers and facts only: no transcript text, names or addresses, and the number masked (task 8.2).
         logger.LogInformation(
-            "Stored call {CallId} for tenant {TenantId}: outcome {Outcome}, caller {Caller}, {TurnCount} turns, transcript truncated {Truncated}, flags {Flags}.",
+            "Stored call {CallId} for tenant {TenantId}: outcome {Outcome}, caller {Caller}, {TurnCount} turns, transcript truncated {Truncated}, flags {Flags}, timing {Timing}.",
             report.ProviderCallId, tenant.TenantId, outcome, LogMask.Phone(saved.CallerNumber), report.Transcript.Count, saved.TranscriptTruncated,
-            string.Join(",", flags));
+            string.Join(",", flags), Timing(saved.Latency));
 
         return saved;
+    }
+
+    /// <summary>Numbers only, for the log line (design S6), for example "2 replies, turn avg 1418 ms, slowest 1892 ms, …, model unknown".</summary>
+    public static string Timing(CallLatency? latency)
+    {
+        if (latency is null)
+        {
+            return "not reported";
+        }
+
+        static string Ms(int? value) => value is { } ms ? $"{ms} ms" : "unknown";
+        return $"{latency.Turns} replies, turn avg {Ms(latency.TurnAverageMs)}, slowest {Ms(latency.TurnMaxMs)}, " +
+            $"transcriber {Ms(latency.TranscriberAverageMs)}, endpointing {Ms(latency.EndpointingAverageMs)}, model {Ms(latency.ModelAverageMs)}, voice {Ms(latency.VoiceAverageMs)}";
     }
 
     private async Task<TradeDefinition?> EffectiveDefinitionAsync(IntakeState intake, CancellationToken cancellationToken)

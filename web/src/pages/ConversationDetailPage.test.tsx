@@ -345,4 +345,39 @@ describe('conversation detail', () => {
     expect(texts.getByText('Callback confirmation: Not sent: the caller has opted out of texts')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Email alerts' })).not.toBeInTheDocument()
   })
+
+  // smoother-call-turns task 3.3: "Unmeasured latency is not zero"
+  it('shows the call timing, with unmeasured parts as unknown', async () => {
+    server.use(
+      meHandler(),
+      detailReturns(
+        detail({
+          latency: {
+            turns: 2,
+            turnAverageMs: 1418,
+            turnMaxMs: 1892,
+            transcriberAverageMs: 334,
+            endpointingAverageMs: 101,
+            modelAverageMs: null,
+            voiceAverageMs: null,
+          },
+        }),
+      ),
+    )
+    renderApp('/conversations/conv-1', signedIn)
+
+    const timing = await screen.findByText(/Call timing:/)
+
+    expect(timing).toHaveTextContent(
+      'Call timing: average reply 1.4 s, slowest 1.9 s over 2 replies (speech recognition 0.3 s, end of speech 0.1 s, AI model unknown, voice unknown)',
+    )
+  })
+
+  it('shows no timing for a call without it', async () => {
+    server.use(meHandler(), detailReturns(detail()))
+    renderApp('/conversations/conv-1', signedIn)
+
+    await screen.findByRole('region', { name: 'Transcript' })
+    expect(screen.queryByText(/Call timing:/)).not.toBeInTheDocument()
+  })
 })

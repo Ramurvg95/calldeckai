@@ -127,6 +127,16 @@ public sealed class VapiFixtureContractTests(VapiFixtureContractTests.Hosts host
         Assert.Contains("[redacted]", message.Call!.ToString(), StringComparison.Ordinal);
     }
 
+    // smoother-call-turns task 3.1: spec scenarios "Metrics stored from the report" and "Unmeasured latency is not zero".
+    [Fact]
+    public void The_recorded_report_gives_the_calls_turn_timing()
+    {
+        var latency = Assert.IsType<VapiEndOfCallReport>(Parse("tool-call-and-end-call/0005-end-of-call-report.json")).ToEndOfCallReport().Latency;
+
+        // Turns of 1,892 and 944 ms; model and voice reported as 0 on a report without the "unmeasured" flag: unknown.
+        Assert.Equal(new Application.Conversations.CallLatency(2, 1418, 1892, 334, 101, null, null), latency);
+    }
+
     [Theory]
     [MemberData(nameof(ReportFixtures))]
     public void End_of_call_reports_map_to_the_application_report(string fixture)

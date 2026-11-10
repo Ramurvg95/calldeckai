@@ -92,6 +92,13 @@ OpenSpec CLI and Node come from nvm (`source ~/.bashrc`). Set `OPENSPEC_TELEMETR
   opt-out list (`OPTOUT#`); "Texts to the caller" on the call page. Senders `folder` (`dotnet run`), `twilio` (not set
   up), `fake`. docs/caller-confirmations.md. Gate 2026-11-09: 1122 .NET tests, lint, 81 Vitest tests, web build pass.
   Open: owner task 4.3 (Twilio number, A2P 10DLC, one real text; consent is a legal check for the owner).
+- **Change `smoother-call-turns` (2026-11-09): 11/12 tasks.** The assistant now sets Deepgram Nova-3 (en-US,
+  endpointing 300 ms, key terms: `keyTerms` in the safety rules file plus trade words), per-tool start/delayed
+  messages (none for `intake_update`), a `customer.speech.timeout` "Are you still there?" hook and an explicit
+  `startSpeakingPlan`, all under `Vapi:Assistant` and validated at startup. Turn timing from `artifact.performanceMetrics`
+  is stored on the call (unmeasured = unknown, not 0), logged, and shown as "Call timing". The assistant JSON validates
+  against Vapi's published schema (after three schema quirks). Gate 2026-11-09: 1172 .NET tests, lint, 83 Vitest
+  tests, web build pass. Open: task 4.3 (one real call first: Vapi accepts it, empty start message, cost of Nova-3).
 - **How calls work:** all four D9 tools are live (`src/DispatchAi.Api/Webhooks/Tools/`), run by `VapiToolDispatcher`
   (one result per call, result XOR error, HTTP 200, 4 s budget, then the tool's `Fallback`); `ChangesState` tools run
   once per `toolCallId` (`IToolResultStore`). Routing (tenant, conversation) has the same budget; if storage is down,

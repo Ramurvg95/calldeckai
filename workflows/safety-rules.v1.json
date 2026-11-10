@@ -10,6 +10,32 @@
     "arcing_stay_away": "Stay away from it and keep everyone else away. If there is smoke, heat, or flames, leave the building and call 911 from outside.",
     "water_electrical_stay_away": "Stay out of the water near the electrical equipment and keep everyone else away from it. If anyone is in danger, call 911 now."
   },
+  "keyTerms": [
+    "sparks",
+    "sparking",
+    "arcing",
+    "burning smell",
+    "scorched",
+    "melted",
+    "outlet",
+    "socket",
+    "breaker panel",
+    "electrical panel",
+    "exposed wires",
+    "live wire",
+    "electric shock",
+    "electrocuted",
+    "gas",
+    "gas leak",
+    "rotten egg",
+    "hissing",
+    "carbon monoxide",
+    "CO alarm",
+    "CO detector",
+    "smoke",
+    "flames",
+    "fire"
+  ],
   "rules": [
     {
       "id": "gas_odor",

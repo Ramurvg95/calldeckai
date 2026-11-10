@@ -118,6 +118,18 @@ export interface CallTransfer {
   reason: string | null
 }
 
+/** A call's turn timing from the voice platform, in ms. `null`: not measured (unknown), not 0. */
+export interface CallLatency {
+  /** Assistant replies the platform timed. */
+  turns: number
+  turnAverageMs: number | null
+  turnMaxMs: number | null
+  transcriberAverageMs: number | null
+  endpointingAverageMs: number | null
+  modelAverageMs: number | null
+  voiceAverageMs: number | null
+}
+
 export interface ConversationDetail {
   id: string
   startedAtUtc: string
@@ -134,6 +146,8 @@ export interface ConversationDetail {
   lead: LinkedLead | null
   notifications: ConversationNotification[]
   transfer: CallTransfer | null
+  /** Null when the end-of-call report had no timing. */
+  latency: CallLatency | null
 }
 
 /** The business's calendar connection (calendar-integration spec). Never contains a token. */

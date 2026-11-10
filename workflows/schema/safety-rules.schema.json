@@ -98,6 +98,16 @@
         "additionalProperties": false
       }
     },
+    "keyTerms": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "default": null
+    },
     "$schema": {
       "type": [
         "string",

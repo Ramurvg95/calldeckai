@@ -87,7 +87,12 @@ public sealed record VapiEndOfCallReport : VapiMessage
             .OfType<TranscriptTurn>()
             .ToList();
 
-        return new EndOfCallReport(callId, CallerNumber, StartedAt ?? Call?.CreatedAt ?? ended, ended, EndedReason, transcript);
+        var metrics = Artifact?.PerformanceMetrics;
+        var latency = CallLatency.From(
+            metrics?.TurnLatencies?.Select(t => new TurnTiming(t.TurnLatency, t.TranscriberLatency, t.EndpointingLatency, t.ModelLatency, t.VoiceLatency, t.Unmeasured)).ToList(),
+            metrics?.TurnLatencyUnmeasuredTracked ?? false);
+
+        return new EndOfCallReport(callId, CallerNumber, StartedAt ?? Call?.CreatedAt ?? ended, ended, EndedReason, transcript, latency);
     }
 }
 
@@ -179,6 +184,34 @@ public sealed record VapiToolFunction
 public sealed record VapiArtifact
 {
     public IReadOnlyList<VapiArtifactMessage> Messages { get; init; } = [];
+
+    /// <summary>Turn timing measured on Vapi's servers (smoother-call-turns design S6); absent on some reports.</summary>
+    public VapiPerformanceMetrics? PerformanceMetrics { get; init; }
+}
+
+/// <summary><c>artifact.performanceMetrics</c> (Vapi API reference, checked 2026-11-09; present in the recorded fixtures).</summary>
+public sealed record VapiPerformanceMetrics
+{
+    public IReadOnlyList<VapiTurnLatency>? TurnLatencies { get; init; }
+
+    /// <summary>True when each turn lists what it did not measure; absent on older reports, where 0 may mean "not measured".</summary>
+    public bool? TurnLatencyUnmeasuredTracked { get; init; }
+}
+
+/// <summary>One turn's latency components, in milliseconds.</summary>
+public sealed record VapiTurnLatency
+{
+    public double TurnLatency { get; init; }
+
+    public double TranscriberLatency { get; init; }
+
+    public double EndpointingLatency { get; init; }
+
+    public double ModelLatency { get; init; }
+
+    public double VoiceLatency { get; init; }
+
+    public IReadOnlyList<string>? Unmeasured { get; init; }
 }
 
 /// <summary>One entry of <c>artifact.messages</c>: roles <c>system</c>, <c>bot</c>, <c>user</c>, <c>tool_calls</c> and <c>tool_call_result</c>.</summary>

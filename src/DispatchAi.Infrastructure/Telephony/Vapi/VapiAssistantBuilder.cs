@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using DispatchAi.Application.Assistant;
+using DispatchAi.Domain.Safety;
 
 namespace DispatchAi.Infrastructure.Telephony.Vapi;
 
@@ -11,6 +12,212 @@ public sealed class VapiAssistantOptions
     public string ModelProvider { get; set; } = "openai";
 
     public string Model { get; set; } = "gpt-4o-mini";
+
+    public VapiTranscriberOptions Transcriber { get; set; } = new();
+
+    public VapiSilencePromptOptions SilencePrompt { get; set; } = new();
+
+    public VapiStartSpeakingOptions StartSpeaking { get; set; } = new();
+
+    /// <summary>
+    /// <c>livekit</c> adds Vapi's smart endpointing ("We strongly recommend using livekit endpointing when working in
+    /// English"); unset (the default) keeps punctuation-based end-of-turn timing, so one change is measured at a time.
+    /// </summary>
+    public string? SmartEndpointing { get; set; }
+
+    /// <summary>
+    /// What the assistant says while each tool runs (design S3), by tool name. Configured entries replace the defaults
+    /// below; every function tool must have one.
+    /// </summary>
+    public Dictionary<string, VapiToolMessage> ToolMessages { get; set; } = new(StringComparer.Ordinal)
+    {
+        // Answers in about 20-100 ms on almost every turn: any filler here is what callers heard as "One moment".
+        [VapiAssistantBuilder.IntakeUpdate] = new() { Start = "", Delayed = "Thanks, just a moment." },
+        [VapiAssistantBuilder.CheckAvailability] = new() { Start = "Let me check the schedule." },
+        [VapiAssistantBuilder.BookAppointment] = new() { Start = "Let me book that." },
+        [VapiAssistantBuilder.CaptureLead] = new() { Start = "Let me note that down." },
+        [VapiAssistantBuilder.TransferToPerson] = new() { Start = "Let me see if someone is available." },
+    };
+}
+
+/// <summary>
+/// The <c>customer.speech.timeout</c> hook (design S4): the clock "starts when the assistant finishes speaking and
+/// remains active until the user speaks" (Vapi API reference, checked 2026-11-09).
+/// </summary>
+public sealed class VapiSilencePromptOptions
+{
+    /// <summary>Vapi's default is 7.5; Vapi accepts 2 to 1,000.</summary>
+    public double TimeoutSeconds { get; set; } = 7.5;
+
+    /// <summary>At most this many prompts per call (Vapi's default is 3; 1-10), counted again after the caller speaks.</summary>
+    public int MaxCount { get; set; } = 2;
+
+    public string Sentence { get; set; } = "Are you still there?";
+}
+
+/// <summary>
+/// <c>startSpeakingPlan</c> (design S5). Defaults are Vapi's documented ones (API reference, checked 2026-11-09), sent
+/// explicitly so that they are visible and can be changed one at a time.
+/// </summary>
+public sealed class VapiStartSpeakingOptions
+{
+    /// <summary>The minimum wait before the assistant replies, 0-5 s.</summary>
+    public double WaitSeconds { get; set; } = 0.4;
+
+    /// <summary>Wait after a transcript ending in punctuation, 0-3 s.</summary>
+    public double OnPunctuationSeconds { get; set; } = 0.1;
+
+    /// <summary>Wait after a transcript without final punctuation, 0-3 s.</summary>
+    public double OnNoPunctuationSeconds { get; set; } = 1.5;
+
+    /// <summary>Wait after a transcript ending in a number, 0-3 s (the schema text says 0.4, its @default tag 0.5).</summary>
+    public double OnNumberSeconds { get; set; } = 0.5;
+}
+
+/// <summary>
+/// A tool's <c>request-start</c> and <c>request-response-delayed</c> messages (Vapi API reference, checked 2026-11-09:
+/// without a <c>request-start</c> message Vapi says one of its default fillers, "Hold on a sec", "One moment", …).
+/// </summary>
+public sealed class VapiToolMessage
+{
+    /// <summary>Said when the tool starts; empty means nothing (whether Vapi then stays silent is checked in task 4.3).</summary>
+    public string Start { get; set; } = "";
+
+    /// <summary>Said only if the tool has not answered after <see cref="DelayedAfterMs"/>.</summary>
+    public string Delayed { get; set; } = "Still checking, thanks for waiting.";
+
+    /// <summary>
+    /// Must be below the tool budget (<c>Vapi:ToolBudgetMilliseconds</c>), or the fallback comes first. Unset: 5/8 of
+    /// the budget (2,500 ms at the default 4 s), filled in at startup by <see cref="VapiVoiceSettings.ApplyBudget"/>.
+    /// </summary>
+    public int? DelayedAfterMs { get; set; }
+
+    /// <summary>The delay used when none is configured.</summary>
+    public static int DefaultDelay(int toolBudgetMilliseconds) => toolBudgetMilliseconds * 5 / 8;
+}
+
+/// <summary>
+/// Speech recognition (smoother-call-turns design S1), section <c>Vapi:Assistant:Transcriber</c>. Field names and the
+/// endpointing guidance are from Vapi's API reference (checked 2026-11-09).
+/// </summary>
+public sealed class VapiTranscriberOptions
+{
+    /// <summary>Key-term prompting needs Nova-3 or Flux (developers.deepgram.com/docs/keyterm).</summary>
+    public string Model { get; set; } = "nova-3";
+
+    public string Language { get; set; } = "en-US";
+
+    /// <summary>
+    /// Silence before a transcript is sent, 10–500 ms. Vapi's default of 10 "can cause some missing transcriptions …
+    /// mostly … one-word utterances … it's recommended to try 300".
+    /// </summary>
+    public int EndpointingMs { get; set; } = 300;
+
+    /// <summary>Trade words added to the safety rules' danger words; null means <see cref="DefaultExtraKeyTerms"/>.</summary>
+    public string[]? ExtraKeyTerms { get; set; }
+
+    public static readonly IReadOnlyList<string> DefaultExtraKeyTerms =
+    [
+        "water heater", "sump pump", "garbage disposal", "shut-off valve", "sewer line", "backflow",
+        "thermostat", "furnace", "boiler", "heat pump", "air handler", "condenser",
+        "circuit breaker", "GFCI", "dimmer switch",
+    ];
+}
+
+/// <summary>
+/// The key terms every assistant sends (design S2): the safety rules' danger words, then the configured trade words,
+/// de-duplicated. Built and validated once at startup; never from tenant text or tool arguments.
+/// </summary>
+public sealed record VapiKeyTerms(IReadOnlyList<string> Terms)
+{
+    public const int MinEndpointingMs = 10;
+    public const int MaxEndpointingMs = 500;
+
+    /// <exception cref="InvalidOperationException">The terms or the endpointing setting are invalid; startup stops.</exception>
+    public static VapiKeyTerms Create(SafetyRuleSet safetyRules, VapiTranscriberOptions transcriber)
+    {
+        ArgumentNullException.ThrowIfNull(safetyRules);
+        ArgumentNullException.ThrowIfNull(transcriber);
+        var extra = transcriber.ExtraKeyTerms ?? [.. VapiTranscriberOptions.DefaultExtraKeyTerms];
+        var problems = SafetyRuleSetValidator.KeyTermProblems(extra, "Vapi:Assistant:Transcriber:ExtraKeyTerms", required: false).ToList();
+        var terms = safetyRules.KeyTerms.Concat(extra.Where(t => t is not null)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (terms.Count > SafetyRuleSetValidator.MaxKeyTerms)
+        {
+            problems.Add($"The safety key terms and Vapi:Assistant:Transcriber:ExtraKeyTerms make {terms.Count} key terms; at most {SafetyRuleSetValidator.MaxKeyTerms} are allowed.");
+        }
+
+        if (transcriber.EndpointingMs is < MinEndpointingMs or > MaxEndpointingMs)
+        {
+            problems.Add($"Vapi:Assistant:Transcriber:EndpointingMs must be {MinEndpointingMs}-{MaxEndpointingMs} (was {transcriber.EndpointingMs}).");
+        }
+
+        return problems.Count > 0
+            ? throw new InvalidOperationException("Invalid voice settings:" + Environment.NewLine + string.Join(Environment.NewLine, problems.Select(p => "  - " + p)))
+            : new VapiKeyTerms(terms);
+    }
+}
+
+/// <summary>Startup checks of the voice settings that are not about key terms (design S3).</summary>
+public static class VapiVoiceSettings
+{
+    /// <summary>Fills each unset delayed-message time from the tool budget.</summary>
+    public static void ApplyBudget(VapiAssistantOptions options, int toolBudgetMilliseconds)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        foreach (var message in options.ToolMessages.Values.Where(m => m is not null && m.DelayedAfterMs is null))
+        {
+            message.DelayedAfterMs = VapiToolMessage.DefaultDelay(toolBudgetMilliseconds);
+        }
+    }
+
+    /// <param name="toolBudgetMilliseconds">The webhook's per-tool budget (<c>Vapi:ToolBudgetMilliseconds</c>).</param>
+    /// <exception cref="InvalidOperationException">A setting is invalid; startup stops.</exception>
+    public static void Validate(VapiAssistantOptions options, int toolBudgetMilliseconds)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var problems = new List<string>();
+        foreach (var tool in VapiAssistantBuilder.FunctionTools)
+        {
+            if (!options.ToolMessages.TryGetValue(tool, out var message) || message is null)
+            {
+                problems.Add($"Vapi:Assistant:ToolMessages:{tool} is missing.");
+                continue;
+            }
+
+            var delay = message.DelayedAfterMs ?? VapiToolMessage.DefaultDelay(toolBudgetMilliseconds);
+            if (delay < 100 || delay >= toolBudgetMilliseconds)
+            {
+                problems.Add($"Vapi:Assistant:ToolMessages:{tool}:DelayedAfterMs must be at least 100 and below the tool budget of {toolBudgetMilliseconds} ms (was {delay}).");
+            }
+
+            if (string.IsNullOrWhiteSpace(message.Delayed) || message.Delayed.Length > 200 || (message.Start?.Length ?? 0) > 200)
+            {
+                problems.Add($"Vapi:Assistant:ToolMessages:{tool} needs a delayed message, and both messages must be at most 200 characters.");
+            }
+        }
+
+        var silence = options.SilencePrompt;
+        if (silence.TimeoutSeconds is < 2 or > 1000 || silence.MaxCount is < 1 or > 10 || string.IsNullOrWhiteSpace(silence.Sentence) || silence.Sentence.Length > 200)
+        {
+            problems.Add("Vapi:Assistant:SilencePrompt needs TimeoutSeconds 2-1000, MaxCount 1-10 and a sentence of at most 200 characters.");
+        }
+
+        var start = options.StartSpeaking;
+        if (start.WaitSeconds is < 0 or > 5 || new[] { start.OnPunctuationSeconds, start.OnNoPunctuationSeconds, start.OnNumberSeconds }.Any(s => s is < 0 or > 3))
+        {
+            problems.Add("Vapi:Assistant:StartSpeaking needs WaitSeconds 0-5 and the end-of-turn timings 0-3.");
+        }
+
+        if (options.SmartEndpointing is { Length: > 0 } smart && smart != "livekit")
+        {
+            problems.Add($"Vapi:Assistant:SmartEndpointing must be 'livekit' or unset (was '{smart}').");
+        }
+
+        if (problems.Count > 0)
+        {
+            throw new InvalidOperationException("Invalid voice settings:" + Environment.NewLine + string.Join(Environment.NewLine, problems.Select(p => "  - " + p)));
+        }
+    }
 }
 
 /// <summary>
@@ -24,6 +231,12 @@ public static class VapiAssistantBuilder
     public const string BookAppointment = "book_appointment";
     public const string CaptureLead = "capture_lead";
     public const string TransferToPerson = "transfer_to_person";
+
+    /// <summary>The webhook's default per-tool budget (<c>VapiWebhookOptions.ToolBudgetMilliseconds</c>).</summary>
+    public const int DefaultToolBudgetMilliseconds = 4000;
+
+    /// <summary>The function tools, in the order they are sent.</summary>
+    public static readonly IReadOnlyList<string> FunctionTools = [IntakeUpdate, CheckAvailability, BookAppointment, CaptureLead, TransferToPerson];
 
     /// <summary>
     /// The only server messages the assistant subscribes to (design D2: Vapi honours the list; without it every turn
@@ -39,7 +252,8 @@ public static class VapiAssistantBuilder
     /// Sent in each tool's <c>server.headers</c>: Vapi attaches the org credential only to URLs from saved configuration
     /// (design D4). Vapi echoes it back in later payloads, so raw bodies are never logged or stored (design D2).
     /// </param>
-    public static JsonObject Build(AssistantPrompt prompt, VapiAssistantOptions options, string toolServerUrl, string webhookSecret)
+    /// <param name="keyTerms">The validated platform key terms (smoother-call-turns design S2).</param>
+    public static JsonObject Build(AssistantPrompt prompt, VapiAssistantOptions options, string toolServerUrl, string webhookSecret, VapiKeyTerms keyTerms)
     {
         ArgumentNullException.ThrowIfNull(prompt);
         ArgumentNullException.ThrowIfNull(options);
@@ -67,6 +281,7 @@ public static class VapiAssistantBuilder
                 },
             },
             ["server"] = Server(),
+            ["messages"] = Messages(options.ToolMessages[name]),
         };
 
         return new JsonObject
@@ -74,6 +289,14 @@ public static class VapiAssistantBuilder
             ["assistant"] = new JsonObject
             {
                 ["firstMessage"] = prompt.FirstMessage,
+                ["transcriber"] = new JsonObject
+                {
+                    ["provider"] = "deepgram",
+                    ["model"] = options.Transcriber.Model,
+                    ["language"] = options.Transcriber.Language,
+                    ["endpointing"] = options.Transcriber.EndpointingMs,
+                    ["keyterm"] = new JsonArray([.. keyTerms.Terms.Select(t => (JsonNode)t)]),
+                },
                 ["model"] = new JsonObject
                 {
                     ["provider"] = options.ModelProvider,
@@ -122,6 +345,20 @@ public static class VapiAssistantBuilder
                         new JsonObject { ["type"] = "endCall" }),
                 },
                 ["serverMessages"] = new JsonArray([.. ServerMessages.Select(m => (JsonNode)m)]),
+                ["startSpeakingPlan"] = StartSpeakingPlan(options),
+
+                // Instead of silence that ends in a hang-up (design S4).
+                ["hooks"] = new JsonArray(new JsonObject
+                {
+                    ["on"] = "customer.speech.timeout",
+                    ["options"] = new JsonObject
+                    {
+                        ["timeoutSeconds"] = options.SilencePrompt.TimeoutSeconds,
+                        ["triggerMaxCount"] = options.SilencePrompt.MaxCount,
+                        ["triggerResetMode"] = "onUserSpeech",
+                    },
+                    ["do"] = new JsonArray(new JsonObject { ["type"] = "say", ["exact"] = options.SilencePrompt.Sentence }),
+                }),
 
                 // Vapi hangs up when the assistant itself says one of these (documented, checked 2026-11-02), so ending
                 // the call does not depend on the model remembering the endCall tool (it did not on a real test call).
@@ -130,6 +367,40 @@ public static class VapiAssistantBuilder
             },
         };
     }
+
+    private static JsonObject StartSpeakingPlan(VapiAssistantOptions options)
+    {
+        var plan = new JsonObject
+        {
+            ["waitSeconds"] = options.StartSpeaking.WaitSeconds,
+            ["transcriptionEndpointingPlan"] = new JsonObject
+            {
+                ["onPunctuationSeconds"] = options.StartSpeaking.OnPunctuationSeconds,
+                ["onNoPunctuationSeconds"] = options.StartSpeaking.OnNoPunctuationSeconds,
+                ["onNumberSeconds"] = options.StartSpeaking.OnNumberSeconds,
+            },
+        };
+        if (options.SmartEndpointing is { Length: > 0 } provider)
+        {
+            plan["smartEndpointingPlan"] = new JsonObject { ["provider"] = provider };
+        }
+
+        return plan;
+    }
+
+    /// <summary>
+    /// <c>blocking</c> stays false (Vapi's default), so the tool call is never held back by the message (design S3).
+    /// </summary>
+    private static JsonArray Messages(VapiToolMessage message) =>
+    [
+        new JsonObject { ["type"] = "request-start", ["content"] = message.Start ?? "" },
+        new JsonObject
+        {
+            ["type"] = "request-response-delayed",
+            ["content"] = message.Delayed,
+            ["timingMilliseconds"] = message.DelayedAfterMs ?? VapiToolMessage.DefaultDelay(DefaultToolBudgetMilliseconds),
+        },
+    ];
 
     private static JsonObject Text(string description) => new() { ["type"] = "string", ["description"] = description };
 

@@ -12,6 +12,7 @@ internal sealed record SafetyRuleSetDto(
     int Version,
     Dictionary<string, string> Scripts,
     List<SafetyRuleDto> Rules,
+    List<string>? KeyTerms = null,
     [property: JsonPropertyName("$schema")] string? Schema = null);
 
 internal sealed record SafetyRuleDto(string Id, SafetyLevel Level, SafetyTriggersDto Triggers, string ScriptId, SafetyReviewDto Review);
@@ -93,7 +94,7 @@ public static class SafetyRulesLoader
             return new SafetyRule(rule.Id, rule.Level, triggers, rule.ScriptId, new SafetyReview(rule.Review.ReviewedBy, rule.Review.ReviewedOn));
         }).ToList();
 
-        var set = new SafetyRuleSet(dto.Version, rules, dto.Scripts);
+        var set = new SafetyRuleSet(dto.Version, rules, dto.Scripts) { KeyTerms = dto.KeyTerms ?? [] };
         errors.AddRange(SafetyRuleSetValidator.Validate(set, questions));
         return errors.Count > 0 ? (null, errors) : (set, errors);
     }

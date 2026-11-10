@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router'
 import { ApiError, UnauthorizedError } from '../api/client.ts'
 import { useApi } from '../api/context.ts'
 import type {
+  CallLatency,
   CallTransfer,
   ConversationDetail,
   ConversationNotification,
@@ -98,6 +99,7 @@ function CallDetail({ call, timeZone }: { call: ConversationDetail; timeZone: st
           <Field label="Outcome" value={outcomeLabel(call.outcome)} />
         </dl>
         <SafetyBadge level={level} />
+        {call.latency && <CallTiming latency={call.latency} />}
       </header>
 
       {level === 'escalated' && (
@@ -231,6 +233,18 @@ function notificationText(n: ConversationNotification, timeZone: string | null):
     case 'failed':
       return `Email alert not sent: delivery failed${n.reason ? ` (${words(n.reason)})` : ''}`
   }
+}
+
+/** How long the caller waited for each reply (smoother-call-turns): "unknown" when the platform did not measure it. */
+function CallTiming({ latency }: { latency: CallLatency }) {
+  const seconds = (ms: number | null) => (ms === null ? 'unknown' : `${(ms / 1000).toFixed(1)} s`)
+  return (
+    <p className="text-sm text-slate-600">
+      Call timing: average reply {seconds(latency.turnAverageMs)}, slowest {seconds(latency.turnMaxMs)} over {latency.turns}{' '}
+      {latency.turns === 1 ? 'reply' : 'replies'} (speech recognition {seconds(latency.transcriberAverageMs)}, end of speech{' '}
+      {seconds(latency.endpointingAverageMs)}, AI model {seconds(latency.modelAverageMs)}, voice {seconds(latency.voiceAverageMs)})
+    </p>
+  )
 }
 
 function Summary({ summary }: { summary: ServiceSummary }) {

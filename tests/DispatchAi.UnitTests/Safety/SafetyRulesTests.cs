@@ -186,6 +186,47 @@ public sealed class SafetyRulesTests
         Assert.Contains(Errors(ShippedJson(root => Rule(root, "fire_smoke")["priority"] = 1)),
             e => e.Contains("schema"));
 
+    // --- smoother-call-turns task 1.1: key terms (design S2) ---
+
+    [Fact]
+    public void Shipped_key_terms_include_the_danger_words() =>
+        Assert.Superset(
+            new HashSet<string>(["sparks", "arcing", "gas", "gas leak", "carbon monoxide", "smoke", "fire", "electric shock", "exposed wires", "outlet"]),
+            new HashSet<string>(Shipped().KeyTerms));
+
+    [Fact]
+    public void Shipped_key_terms_leave_room_for_trade_words() =>
+        Assert.InRange(Shipped().KeyTerms.Count, 1, SafetyRuleSetValidator.MaxKeyTerms - 10);
+
+    [Fact]
+    public void Missing_key_terms_are_rejected() =>
+        Assert.Contains(Errors(ShippedJson(root => root.Remove("keyTerms"))), e => e.Contains("at least one key term"));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("gas:2")] // Deepgram has no weights: this would be boosted literally
+    [InlineData("1 alarm")]
+    [InlineData("smoke, fire")]
+    [InlineData("a very long key term that goes on and on and on")]
+    public void Key_terms_must_be_short_plain_words(string term) =>
+        Assert.Contains(Errors(ShippedJson(root => root["keyTerms"]!.AsArray().Add(term))), e => e.Contains("is not a key term"));
+
+    [Fact]
+    public void Duplicate_key_terms_are_rejected_whatever_their_case() =>
+        Assert.Contains(Errors(ShippedJson(root => root["keyTerms"]!.AsArray().Add("SPARKS"))), e => e.Contains("listed more than once"));
+
+    [Fact]
+    public void More_than_fifty_key_terms_are_rejected() =>
+        Assert.Contains(
+            Errors(ShippedJson(root =>
+            {
+                foreach (var i in Enumerable.Range(0, 40))
+                {
+                    root["keyTerms"]!.AsArray().Add("term " + new string((char)('a' + (i % 26)), 1 + (i / 26)));
+                }
+            })),
+            e => e.Contains("at most 50 key terms"));
+
     [Fact]
     public void Committed_safety_schema_matches_the_loader()
     {

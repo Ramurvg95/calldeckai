@@ -67,14 +67,22 @@ public static class InfrastructureServiceCollectionExtensions
         var safetyRulesFile = configuration["Safety:RulesFile"] is { Length: > 0 } rulesFile
             ? rulesFile
             : Path.Combine(AppContext.BaseDirectory, "workflows", "safety-rules.v1.json");
-        services.AddSingleton(SafetyRulesLoader.Load(
-            safetyRulesFile, SafetyRulesLoader.SafetyQuestions(definitions.All), requireReviewedSafetyRules));
+        var safetyRules = SafetyRulesLoader.Load(safetyRulesFile, SafetyRulesLoader.SafetyQuestions(definitions.All), requireReviewedSafetyRules);
+        services.AddSingleton(safetyRules);
+
+        // Validated here, like the safety rules: invalid key terms or endpointing stop startup (smoother-call-turns S1, S2).
+        var assistantOptions = configuration.GetSection(VapiAssistantOptions.SectionName).Get<VapiAssistantOptions>() ?? new VapiAssistantOptions();
+        services.AddSingleton(VapiKeyTerms.Create(safetyRules, assistantOptions.Transcriber));
+        var toolBudget = configuration.GetValue("Vapi:ToolBudgetMilliseconds", VapiAssistantBuilder.DefaultToolBudgetMilliseconds);
+        VapiVoiceSettings.Validate(assistantOptions, toolBudget);
         var promptFile = configuration["Workflows:PromptFile"] is { Length: > 0 } prompt
             ? prompt
             : Path.Combine(AppContext.BaseDirectory, "workflows", "prompts", "assistant.v1.md");
         services.AddSingleton(PromptTemplate.Parse(File.ReadAllText(promptFile))); // an invalid template stops startup
         services.AddScoped<AssistantService>();
-        services.AddOptions<VapiAssistantOptions>().Bind(configuration.GetSection(VapiAssistantOptions.SectionName));
+        services.AddOptions<VapiAssistantOptions>().Bind(configuration.GetSection(VapiAssistantOptions.SectionName))
+            .PostConfigure(options => VapiVoiceSettings.ApplyBudget(
+                options, configuration.GetValue("Vapi:ToolBudgetMilliseconds", VapiAssistantBuilder.DefaultToolBudgetMilliseconds)));
         services.AddOptions<VapiCallControlOptions>().Bind(configuration.GetSection(VapiCallControlOptions.SectionName));
         services.AddHttpClient<VapiCallControl>();
         services.AddScoped<IBusinessProfileStore, DynamoBusinessProfileStore>();

@@ -167,11 +167,47 @@ a booking.
 **Expected dashboard:** a new row with outcome **Abandoned**, no trade, no urgency, no badge. The detail shows only the
 assistant's greeting in the transcript, no summary content, no appointment and no lead.
 
+## Voice settings and call timing (change `smoother-call-turns`)
+
+The assistant now sets these explicitly instead of using Vapi's defaults. Each is a setting under `Vapi:Assistant`
+(pass `-- --Vapi:Assistant:...=...` to `dotnet run` to try another value):
+
+| What | Setting | Default | Why |
+|---|---|---|---|
+| Speech recognition | `Transcriber:Model`, `Transcriber:Language` | `nova-3`, `en-US` | Key terms need Nova-3 |
+| Wait before a transcript is sent | `Transcriber:EndpointingMs` (10–500) | `300` | Vapi: the default 10 "can cause some missing transcriptions … one-word utterances" (call 1's lost name) |
+| Words to listen for | `keyTerms` in `workflows/safety-rules.v1.json`, plus `Transcriber:ExtraKeyTerms` | 24 danger words + 15 trade words | Call 4: "sparks" heard as "parts" |
+| What is said while a tool runs | `ToolMessages:<tool>:Start`, `:Delayed`, `:DelayedAfterMs` | nothing for `intake_update`; a short sentence for the others; "still checking" after 5/8 of the tool budget | The "One moment" fillers were Vapi's defaults |
+| Silence | `SilencePrompt:TimeoutSeconds`, `:MaxCount`, `:Sentence` | 7.5 s, twice, "Are you still there?" | Call 2 ended in silence |
+| Turn-taking | `StartSpeaking:WaitSeconds`, `:OnPunctuationSeconds`, `:OnNoPunctuationSeconds`, `:OnNumberSeconds`; `SmartEndpointing` | Vapi's defaults (0.4, 0.1, 1.5, 0.5); smart endpointing off | Change one value at a time |
+
+Invalid values stop the API at startup with a message naming the setting.
+
+**Checked without a call (2026-11-09):** the API's answer to the recorded `assistant-request` contains every field
+above. It validates against Vapi's published API schema (`https://api.vapi.ai/api-json`) with 0 errors, once three
+quirks in that schema are allowed for: overlapping `oneOf` branches, regex patterns written as `/…/`, and the allowed
+values of `serverMessages` placed on the array. A deliberately wrong hook action and wait time are rejected.
+
+**After each call, read its timing.** The call page shows "Call timing: average reply 1.4 s, slowest 1.9 s over 2
+replies (speech recognition …, end of speech …, AI model …, voice …)", and the API logs the same numbers in its
+"Stored call" line. These are Vapi's own measurements, from when the caller stops speaking to when the reply starts,
+without phone-network time. "Unknown" means Vapi did not measure that part; it is not zero. Copy the numbers into the
+results sheet.
+
+**First call after this change (task 4.3 of `smoother-call-turns`), listen for:**
+- Vapi accepts the assistant: the greeting plays. If Vapi rejects it, callers hear the "not available" message, and
+  the API logs nothing about Vapi's reason; check the call in Vapi's dashboard.
+- No "One moment" before intake questions. If Vapi still says a filler, or rejects the empty message, set
+  `ToolMessages:intake_update:Start` to `Okay.`.
+- A one-word name is heard the first time.
+- After about 8 s of silence, "Are you still there?".
+- The transcriber's cost per minute, in the call's cost breakdown in Vapi.
+
 ## Results sheet
 
 Copy this table into the task 10.2 notes for each run.
 
-| Call | Date / time | Outcome shown | Summary correct? | Flags correct? | Longest wait after the caller stopped speaking (s) | Typical wait (s) | Billed minutes | Billed cost (USD) | Notes / prompt tuning |
+| Call | Date / time | Outcome shown | Summary correct? | Flags correct? | Longest wait after the caller stopped speaking (s) (Call timing: slowest) | Typical wait (s) (Call timing: average) | Billed minutes | Billed cost (USD) | Notes / prompt tuning |
 |---|---|---|---|---|---|---|---|---|---|
 | 1 | | | | | | | | | |
 | 2 | | | | | | | | | |

@@ -192,6 +192,7 @@ public sealed class ConversationApiTests(WebApplicationFactory<Program> factory,
         Assert.Equal(JsonValueKind.Null, detail.GetProperty("lead").ValueKind);
         Assert.Empty(detail.GetProperty("notifications").EnumerateArray());
         Assert.Equal(JsonValueKind.Null, detail.GetProperty("transfer").ValueKind);
+        Assert.Equal(JsonValueKind.Null, detail.GetProperty("latency").ValueKind);
     }
 
     // --- caller-confirmations task 3.2: the caller's texts on the call ---
@@ -213,6 +214,22 @@ public sealed class ConversationApiTests(WebApplicationFactory<Program> factory,
             .ToList();
 
         Assert.Equal([("booking_confirmation", "sent", null), ("callback_confirmation", "skipped", "opted_out")], list);
+    }
+
+    // --- smoother-call-turns task 3.3: call timing ---
+
+    [Fact]
+    public async Task Detail_shows_the_call_timing_with_unknown_components_as_null()
+    {
+        var (_, token, store) = await TenantAsync();
+        var conversation = await StoreCallAsync(store, Base);
+        await store.SaveAsync(conversation with { Latency = new CallLatency(2, 1418, 1892, 334, 101, null, null) }, null, Ct);
+
+        var latency = (await GetJsonAsync($"/api/conversations/{conversation.Id}", token)).GetProperty("latency");
+
+        Assert.Equal((2, 1418, 1892, 334, 101), (latency.GetProperty("turns").GetInt32(), latency.GetProperty("turnAverageMs").GetInt32(),
+            latency.GetProperty("turnMaxMs").GetInt32(), latency.GetProperty("transcriberAverageMs").GetInt32(), latency.GetProperty("endpointingAverageMs").GetInt32()));
+        Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (latency.GetProperty("modelAverageMs").ValueKind, latency.GetProperty("voiceAverageMs").ValueKind));
     }
 
     // --- live-transfer spec: "Dashboard shows the transfer" ---

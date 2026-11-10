@@ -7,7 +7,14 @@ namespace DispatchAi.Domain.Safety;
 /// disable or reorder them.
 /// </summary>
 /// <param name="Scripts">Fixed caller-facing scripts by id; rules refer to them by <see cref="SafetyRule.ScriptId"/>.</param>
-public sealed record SafetyRuleSet(int Version, IReadOnlyList<SafetyRule> Rules, IReadOnlyDictionary<string, string> Scripts);
+public sealed record SafetyRuleSet(int Version, IReadOnlyList<SafetyRule> Rules, IReadOnlyDictionary<string, string> Scripts)
+{
+    /// <summary>
+    /// The danger words speech recognition is told to listen for (smoother-call-turns design S2): platform-owned and
+    /// reviewed with the rules, never taken from tenant text.
+    /// </summary>
+    public IReadOnlyList<string> KeyTerms { get; init; } = [];
+}
 
 /// <param name="Review">Who reviewed the rule and its script, and when. Required outside Development.</param>
 public sealed record SafetyRule(string Id, SafetyLevel Level, SafetyTriggers Triggers, string ScriptId, SafetyReview Review);

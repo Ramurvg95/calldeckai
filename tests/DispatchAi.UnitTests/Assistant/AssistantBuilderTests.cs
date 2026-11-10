@@ -2,7 +2,9 @@ using System.Text.Json.Nodes;
 using DispatchAi.Application.Assistant;
 using DispatchAi.Application.Workflows;
 using DispatchAi.Domain.Profiles;
+using DispatchAi.Domain.Safety;
 using DispatchAi.Domain.Workflows;
+using DispatchAi.Infrastructure.Safety;
 using DispatchAi.Infrastructure.Telephony.Vapi;
 using DispatchAi.Infrastructure.Workflows;
 
@@ -26,6 +28,14 @@ public sealed class AssistantBuilderTests
         new TradeDefinitionRegistry(TradeDefinitionLoader.LoadDirectory(Path.Combine(Root, "workflows", "trades"))));
 
     private static PromptTemplate Template => PromptTemplate.Parse(TemplateText.Value);
+
+    private static readonly Lazy<SafetyRuleSet> SafetyRules = new(() => SafetyRulesLoader.Load(
+        Path.Combine(Root, "workflows", "safety-rules.v1.json"), SafetyRulesLoader.SafetyQuestions(Registry.Value.All), requireReview: false));
+
+    private static VapiKeyTerms KeyTerms => VapiKeyTerms.Create(SafetyRules.Value, new VapiTranscriberOptions());
+
+    private static JsonNode Assistant(BusinessProfile? profile = null, VapiAssistantOptions? options = null) =>
+        VapiAssistantBuilder.Build(Build(profile ?? Profile(), Effective("plumbing")), options ?? new VapiAssistantOptions(), ToolServer, Secret, KeyTerms)["assistant"]!;
 
     private static TradeDefinition Effective(string trade, IReadOnlyList<string>? enabledCategories = null)
     {
@@ -53,7 +63,7 @@ public sealed class AssistantBuilderTests
     public void Assistant_reflects_tenant_configuration()
     {
         var prompt = Build(Profile(), Effective("plumbing"));
-        var assistant = VapiAssistantBuilder.Build(prompt, new VapiAssistantOptions(), ToolServer, Secret)["assistant"]!;
+        var assistant = VapiAssistantBuilder.Build(prompt, new VapiAssistantOptions(), ToolServer, Secret, KeyTerms)["assistant"]!;
 
         Assert.Contains("You are the phone assistant for Main Street Plumbing", prompt.SystemPrompt, StringComparison.Ordinal);
         Assert.All(Registry.Value.GetLatest("plumbing")!.Categories, c => Assert.Contains(c.Label, prompt.SystemPrompt, StringComparison.Ordinal));
@@ -132,6 +142,9 @@ public sealed class AssistantBuilderTests
         Assert.Contains("Speech recognition can mishear danger words", prompt.SystemPrompt, StringComparison.Ordinal);
         Assert.True(prompt.SystemPrompt.IndexOf("Speech recognition can mishear danger words", StringComparison.Ordinal) > prompt.SystemPrompt.IndexOf("# 6. Safety", StringComparison.Ordinal));
         Assert.Contains("Never use a placeholder such as \"Caller\" for the name.", prompt.SystemPrompt, StringComparison.Ordinal);
+
+        // smoother-call-turns task 2.4: a lost or cut-off word is asked for again (design S7).
+        Assert.Contains("If the caller's answer is empty, cut off or does not make sense, ask them to repeat it. Never guess what they\n  meant.", prompt.SystemPrompt, StringComparison.Ordinal);
 
         // caller-confirmations task 2.1.
         Assert.Contains("ask whether they would like a text confirmation to their\n  callback number. Set `textConfirmation` to true only if they say yes", prompt.SystemPrompt, StringComparison.Ordinal);
@@ -223,7 +236,7 @@ public sealed class AssistantBuilderTests
     [Fact]
     public void Every_tool_calls_this_backend_with_the_secret_header()
     {
-        var assistant = VapiAssistantBuilder.Build(Build(Profile(), Effective("plumbing")), new VapiAssistantOptions(), ToolServer, Secret)["assistant"]!;
+        var assistant = VapiAssistantBuilder.Build(Build(Profile(), Effective("plumbing")), new VapiAssistantOptions(), ToolServer, Secret, KeyTerms)["assistant"]!;
         var tools = assistant["model"]!["tools"]!.AsArray();
 
         var functions = tools.Where(t => t!["type"]!.GetValue<string>() == "function").ToList();
@@ -258,9 +271,155 @@ public sealed class AssistantBuilderTests
     [Fact]
     public void The_model_comes_from_configuration()
     {
-        var model = VapiAssistantBuilder.Build(Build(Profile(), Effective("plumbing")), new VapiAssistantOptions { ModelProvider = "anthropic", Model = "claude-x" }, ToolServer, Secret)["assistant"]!["model"]!;
+        var model = VapiAssistantBuilder.Build(Build(Profile(), Effective("plumbing")), new VapiAssistantOptions { ModelProvider = "anthropic", Model = "claude-x" }, ToolServer, Secret, KeyTerms)["assistant"]!["model"]!;
 
         Assert.Equal(("anthropic", "claude-x"), (model["provider"]!.GetValue<string>(), model["model"]!.GetValue<string>()));
+    }
+
+    // --- smoother-call-turns task 1.2: transcriber and key terms (design S1, S2) ---
+
+    [Fact]
+    public void Assistant_asks_for_reliable_one_word_transcription()
+    {
+        var transcriber = Assistant()["transcriber"]!;
+
+        Assert.Equal(("deepgram", "nova-3", "en-US", 300),
+            (transcriber["provider"]!.GetValue<string>(), transcriber["model"]!.GetValue<string>(), transcriber["language"]!.GetValue<string>(), transcriber["endpointing"]!.GetValue<int>()));
+        Assert.NotEmpty(transcriber["keyterm"]!.AsArray());
+    }
+
+    [Fact]
+    public void Danger_words_are_key_terms_with_the_trade_words_and_no_duplicates()
+    {
+        var terms = Assistant()["transcriber"]!["keyterm"]!.AsArray().Select(t => t!.GetValue<string>()).ToList();
+
+        Assert.Superset(new HashSet<string>(SafetyRules.Value.KeyTerms), new HashSet<string>(terms));
+        Assert.Contains("sparks", terms);
+        Assert.Contains("carbon monoxide", terms);
+        Assert.Contains("water heater", terms); // a default trade word
+        Assert.Equal(terms.Count, terms.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.InRange(terms.Count, 1, SafetyRuleSetValidator.MaxKeyTerms);
+    }
+
+    [Fact]
+    public void Tenant_text_never_becomes_a_key_term()
+    {
+        var terms = Assistant(Profile(name: "Zyxwv Plumbing", additionalInstructions: "Say Zyxwv often."))["transcriber"]!["keyterm"]!.ToJsonString();
+
+        Assert.DoesNotContain("Zyxwv", terms, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Transcriber_settings_come_from_configuration()
+    {
+        var options = new VapiAssistantOptions { Transcriber = new VapiTranscriberOptions { Model = "nova-3-general", Language = "en", EndpointingMs = 10 } };
+        var transcriber = VapiAssistantBuilder.Build(Build(Profile(), Effective("plumbing")), options, ToolServer, Secret,
+            VapiKeyTerms.Create(SafetyRules.Value, new VapiTranscriberOptions { ExtraKeyTerms = ["backflow preventer"] }))["assistant"]!["transcriber"]!;
+
+        Assert.Equal(("nova-3-general", "en", 10), (transcriber["model"]!.GetValue<string>(), transcriber["language"]!.GetValue<string>(), transcriber["endpointing"]!.GetValue<int>()));
+        Assert.Contains("backflow preventer", transcriber["keyterm"]!.AsArray().Select(t => t!.GetValue<string>()));
+        Assert.DoesNotContain("water heater", transcriber["keyterm"]!.AsArray().Select(t => t!.GetValue<string>())); // replaced, not appended
+    }
+
+    [Fact]
+    public void A_trade_word_repeating_a_danger_word_is_sent_once()
+    {
+        var terms = VapiKeyTerms.Create(SafetyRules.Value, new VapiTranscriberOptions { ExtraKeyTerms = ["Sparks", "furnace"] }).Terms;
+
+        Assert.Single(terms, t => t.Equals("sparks", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("sparks", terms); // the danger list's spelling wins
+    }
+
+    [Theory]
+    [InlineData(9)]
+    [InlineData(501)]
+    public void Endpointing_out_of_range_stops_startup(int endpointing) =>
+        Assert.Contains("EndpointingMs must be 10-500",
+            Assert.Throws<InvalidOperationException>(() => VapiKeyTerms.Create(SafetyRules.Value, new VapiTranscriberOptions { EndpointingMs = endpointing })).Message,
+            StringComparison.Ordinal);
+
+    [Fact]
+    public void More_than_fifty_key_terms_stop_startup()
+    {
+        var extra = Enumerable.Range(0, 40).Select(i => "trade word " + (char)('a' + (i % 26)) + new string('x', i / 26)).ToArray();
+
+        Assert.Contains("at most 50 are allowed",
+            Assert.Throws<InvalidOperationException>(() => VapiKeyTerms.Create(SafetyRules.Value, new VapiTranscriberOptions { ExtraKeyTerms = extra })).Message,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_invalid_extra_key_term_stops_startup() =>
+        Assert.Contains("is not a key term",
+            Assert.Throws<InvalidOperationException>(() => VapiKeyTerms.Create(SafetyRules.Value, new VapiTranscriberOptions { ExtraKeyTerms = ["pipes:5"] })).Message,
+            StringComparison.Ordinal);
+
+    // --- smoother-call-turns task 2.1: tool messages (design S3) ---
+
+    private static IEnumerable<JsonNode> Functions(JsonNode assistant) =>
+        assistant["model"]!["tools"]!.AsArray().Where(t => t!["type"]!.GetValue<string>() == "function").Select(t => t!);
+
+    private static JsonNode Message(JsonNode tool, string type) =>
+        Assert.Single(tool["messages"]!.AsArray(), m => m!["type"]!.GetValue<string>() == type)!;
+
+    [Fact]
+    public void Every_tool_has_its_own_start_message_so_no_default_filler_is_used()
+    {
+        var tools = Functions(Assistant()).ToList();
+
+        Assert.Equal(VapiAssistantBuilder.FunctionTools, tools.Select(t => t["function"]!["name"]!.GetValue<string>()));
+        Assert.All(tools, t => Assert.NotNull(Message(t, "request-start")["content"]));
+        Assert.Equal("", Message(tools[0], "request-start")["content"]!.GetValue<string>()); // intake_update: nothing to say
+        Assert.Equal("Let me check the schedule.", Message(tools[1], "request-start")["content"]!.GetValue<string>());
+        Assert.All(tools, t => Assert.Null(Message(t, "request-start")["blocking"])); // Vapi's default: not blocking
+    }
+
+    [Fact]
+    public void Every_slow_tool_says_something_before_the_budget_ends()
+    {
+        Assert.All(Functions(Assistant()), t =>
+        {
+            var delayed = Message(t, "request-response-delayed");
+            Assert.False(string.IsNullOrWhiteSpace(delayed["content"]!.GetValue<string>()));
+            Assert.InRange(delayed["timingMilliseconds"]!.GetValue<int>(), 100, 3999);
+        });
+    }
+
+    // --- smoother-call-turns task 2.2: silence prompt (design S4) ---
+
+    [Fact]
+    public void A_silent_caller_is_asked_whether_they_are_still_there()
+    {
+        var hook = Assert.Single(Assistant()["hooks"]!.AsArray())!;
+
+        Assert.Equal("customer.speech.timeout", hook["on"]!.GetValue<string>());
+        Assert.Equal((7.5, 2, "onUserSpeech"),
+            (hook["options"]!["timeoutSeconds"]!.GetValue<double>(), hook["options"]!["triggerMaxCount"]!.GetValue<int>(), hook["options"]!["triggerResetMode"]!.GetValue<string>()));
+        var say = Assert.Single(hook["do"]!.AsArray())!;
+        Assert.Equal(("say", "Are you still there?"), (say["type"]!.GetValue<string>(), say["exact"]!.GetValue<string>()));
+    }
+
+    // --- smoother-call-turns task 2.3: start-speaking plan (design S5) ---
+
+    [Fact]
+    public void Turn_taking_defaults_are_sent_explicitly_without_smart_endpointing()
+    {
+        var plan = Assistant()["startSpeakingPlan"]!;
+        var endpointing = plan["transcriptionEndpointingPlan"]!;
+
+        Assert.Equal(0.4, plan["waitSeconds"]!.GetValue<double>());
+        Assert.Equal((0.1, 1.5, 0.5),
+            (endpointing["onPunctuationSeconds"]!.GetValue<double>(), endpointing["onNoPunctuationSeconds"]!.GetValue<double>(), endpointing["onNumberSeconds"]!.GetValue<double>()));
+        Assert.Null(plan["smartEndpointingPlan"]);
+    }
+
+    [Fact]
+    public void Smart_endpointing_is_added_when_configured()
+    {
+        var plan = Assistant(options: new VapiAssistantOptions { SmartEndpointing = "livekit", StartSpeaking = new VapiStartSpeakingOptions { WaitSeconds = 0.6 } })["startSpeakingPlan"]!;
+
+        Assert.Equal("livekit", plan["smartEndpointingPlan"]!["provider"]!.GetValue<string>());
+        Assert.Equal(0.6, plan["waitSeconds"]!.GetValue<double>());
     }
 
     private static IEnumerable<string> Required(JsonNode? tool) =>

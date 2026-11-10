@@ -392,6 +392,12 @@ and leaves a callback lead first: [live-transfer.md](live-transfer.md).
 With the caller's consent, bookings and callback requests are confirmed by text. Locally they are written as
 `.sms.txt` files to `src/DispatchAi.Api/outbox/` instead of being sent: [caller-confirmations.md](caller-confirmations.md).
 
+## 7f. Voice settings and call timing
+
+How the assistant listens (speech recognition, key terms), what it says while a tool runs or the caller is silent,
+and how each call's turn timing is measured: [manual-e2e-test.md](manual-e2e-test.md), "Voice settings and call
+timing".
+
 ## 8. Troubleshooting
 
 | Symptom | Cause | Fix |

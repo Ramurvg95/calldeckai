@@ -120,7 +120,8 @@ One call in full. `404` if the business has no such call, including when another
   "notifications": [
     { "kind": "urgent_booking", "status": "sent", "sentAtUtc": "2026-11-30T15:02:10Z", "recipients": 1, "reason": null }
   ],
-  "transfer": null
+  "transfer": null,
+  "latency": { "turns": 2, "turnAverageMs": 1418, "turnMaxMs": 1892, "transcriberAverageMs": 334, "endpointingAverageMs": 101, "modelAverageMs": null, "voiceAverageMs": null }
 }
 ```
 
@@ -131,6 +132,8 @@ One call in full. `404` if the business has no such call, including when another
   `safety`, `urgent_booking`, `urgent_callback` or `transfer_requested`; `status` is `sending`, `sent`, `failed` or `skipped`. `reason`
   explains one not sent: `no_address`, `no_sender`, or a delivery failure (`unavailable`, `throttled`, `rejected`,
   `timeout`).
+- `latency` is the call's turn timing from the voice platform ([manual-e2e-test.md](manual-e2e-test.md)), or `null`
+  when the report had none. A `null` component was not measured: it is unknown, not 0 ms.
 - `transfer` is the caller's request to speak to a person ([live-transfer.md](live-transfer.md)), or `null`:
   `{ "status": "transferring", "atUtc": "…", "reason": null }`. `status` is `transferring` (the call was handed to the
   transfer number; whether someone answered is not always known), `not_answered`, `failed` or `refused`; `reason` is

@@ -75,6 +75,7 @@ public sealed class VapiAssistantRequestHandler(
     AssistantService assistants,
     IOptions<VapiWebhookOptions> webhook,
     IOptions<VapiAssistantOptions> assistantOptions,
+    VapiKeyTerms keyTerms,
     ILogger<VapiAssistantRequestHandler> logger)
     : IVapiMessageHandler<VapiAssistantRequest>
 {
@@ -132,7 +133,7 @@ public sealed class VapiAssistantRequestHandler(
         }
 
         var toolServerUrl = settings.PublicBaseUrl.TrimEnd('/') + VapiWebhookEndpoint.Path;
-        return Results.Json(VapiAssistantBuilder.Build(prompt, assistantOptions.Value, toolServerUrl, settings.WebhookSecret));
+        return Results.Json(VapiAssistantBuilder.Build(prompt, assistantOptions.Value, toolServerUrl, settings.WebhookSecret, keyTerms));
     }
 }
 

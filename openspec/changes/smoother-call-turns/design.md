@@ -64,10 +64,10 @@ will be used." Each function tool gets `messages`:
 
 | Tool | `request-start` | `request-response-delayed` |
 |---|---|---|
-| `intake_update` | empty (see below) | "Thanks, just a moment." after 2,000 ms |
+| `intake_update` | empty (see below) | "Thanks, just a moment." after 2,500 ms |
 | `check_availability` | "Let me check the schedule." | "Still checking, thanks for waiting." after 2,500 ms |
-| `book_appointment` | "Booking that now." | same, after 2,500 ms |
-| `capture_lead` | "I'll pass that on to the team." | same, after 2,500 ms |
+| `book_appointment` | "Let me book that." | same, after 2,500 ms |
+| `capture_lead` | "Let me note that down." (the tool may still ask for a name) | same, after 2,500 ms |
 | `transfer_to_person` | "Let me see if someone is available." | same, after 2,500 ms |
 
 `intake_update` runs on almost every turn and our backend answers in about 20–100 ms, so any spoken filler there is
@@ -76,7 +76,9 @@ says nothing is **unverified**. Task 2.2 checks it on a recorded call. If Vapi r
 fallback is a very short acknowledgement ("Okay.").
 
 `blocking` stays false (the default), so the tool call is not delayed by the message. The delays are settings and
-must be below the tool budget (4 s), which a startup check enforces.
+must be below the tool budget, which a startup check enforces. *Changed during implementation (task 2.1):* a delay
+that is not configured is 5/8 of the tool budget (2,500 ms at the default 4 s, for every tool including
+`intake_update`), so a smaller budget never makes the default invalid.
 
 ### S4. Silence: a `customer.speech.timeout` hook
 

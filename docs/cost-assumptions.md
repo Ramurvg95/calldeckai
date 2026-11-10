@@ -125,6 +125,12 @@ From the `cost` and `costBreakdown` fields of Vapi's end-of-call reports for the
 | Google Cloud project and OAuth client | per project | $0 (no billing account needed for the Calendar API) | | No | from memory | **Unverified** |
 | Token encryption keys (Stage 2) | | Decided in `deploy-aws-pilot` (a KMS customer key would be a fixed monthly cost) | | Possibly | design C6 | **Unverified** |
 
+### Speech recognition (change `smoother-call-turns`)
+
+| Item | Pricing unit | Ongoing price | Free tier / credits (separate) | Fixed? | Source | Verified |
+|---|---|---|---|---|---|---|
+| Deepgram Nova-3 through Vapi (replaces Vapi's default transcriber) | per call minute | Passed through by Vapi; whether it differs from the default ($0.014 for an 83-second call on 2026-11-06) is **unverified** | Vapi credit | No | vapi.ai/pricing (pass-through) | **Unverified**: read from the first call's cost breakdown (task 4.3) |
+
 ### Alert emails (change `urgent-lead-notifications`)
 
 | Item | Pricing unit | Ongoing price | Free tier / credits (separate) | Fixed? | Source | Verified |
