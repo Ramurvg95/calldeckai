@@ -282,6 +282,46 @@ Also seen: the assistant said "tomorrow is not available" and then offered tomor
 Checked without a call: the transcribed sentences of calls 3 and 4, sent to the real API, now give the next question
 and the safety script respectively, and the tool log shows 19–104 ms per `intake_update` in the backend.
 
+### 2026-11-09, task 10.2 run 2 (after `smoother-call-turns`, notifications, transfers and texts)
+
+Seven calls through the tunnel, from 01:45 to 01:59 UTC (Monday evening in Chicago). Timing is Vapi's own
+measurement, now shown on each call page.
+
+| Call | Outcome | Expected | Avg / slowest reply | Model avg | Notes |
+|---|---|---|---|---|---|
+| 0 Check (leak, callback) | `lead_captured`, urgent | `lead_captured` | 2.36 / 3.68 s | 1.40 s | No fillers, "Ram" heard first time, text sent after "Ram. Yes." Gate-code question asked 4 times |
+| 1 Leak | `lead_captured` | `booked` | 2.51 / 4.58 s | 1.94 s | **Not booked: a leftover fake-calendar connection** (local test data, removed during the run); the fallback offered a callback as designed. Two callback requests stored |
+| 2 No heat | `lead_captured`, soon | `lead_captured` | 1.82 / 3.01 s | 0.92 s | Correct. Caller spoke in pieces; **two callback requests stored** (one per piece). "No text" respected |
+| 3 Flickering | `booked`, routine | `booked` | 2.00 / 3.41 s | 0.98 s | **"No sparks" no longer escalates** (negation fix confirmed). First booking attempt refused: phone "this number" |
+| 4 Sparking outlet | `safety_escalated`, `life_safety` | same | 1.95 / 3.18 s | 1.39 s | **Escalated** (call 4 of run 1 was missed). Safety email sent; a later `capture_lead` was refused with the script |
+| 5 Hang-up | `abandoned` | same | — | — | Correct; no timing (no reply) |
+| 1 again | `booked`, urgent | `booked` | 2.33 / 4.18 s | 1.68 s | Booked. **"Are you still there?" after silence works.** Assistant asked "where is the water coming from" although the caller said "kitchen ceiling"; never asked about a text; phone "the number I call now" refused once |
+
+**Confirmed on real calls:**
+- Vapi accepts the new assistant (transcriber, key terms, hooks, tool messages).
+- The empty `request-start` for `intake_update` is silent: no "One moment" anywhere. The other tools' messages are
+  spoken ("Let me check the schedule.").
+- One-word names are heard.
+- The silence prompt works.
+- The backend answers every tool call in 6–104 ms.
+
+**Where the time goes:** each reply takes about 2 seconds on average, with the slowest replies at 3–4.6 seconds. The
+AI model is most of it (0.9–1.9 s on average); speech recognition (0.2–0.4 s), end of speech (0.1–0.6 s) and the voice
+(about 0.35 s) are small.
+
+**Found, not fixed yet (for the next change):**
+
+| # | Seen | Cause |
+|---|---|---|
+| 1 | Two callback requests stored in one call (calls 1 and 2) | The caller spoke in pieces; the assistant called `capture_lead` after each piece, and a call can have any number of leads. Bookings have an "already booked" guard; leads do not |
+| 2 | Booking refused with "not a valid phone number" (calls 3 and 1 again) | The assistant passed the caller's words ("this number", "the number which I call now") as the phone instead of leaving it out |
+| 3 | Gate-code question asked up to 4 times (call 0) | The question asks two things ("a gate code **or** anything…"), and the assistant was unsure whether "No gate code" answered both; one answer was rejected by the grounding check |
+| 4 | "Where is the water coming from?" after "leak in my kitchen ceiling" (calls 0 and 1 again) | The assistant did not submit the location it had already heard, and asked a yes/no version first |
+| 5 | Booked without asking about a text (call 1 again) | The prompt rule was not followed; no text was sent, which is correct without consent |
+| 6 | The leftover fake-calendar connection blocked bookings | Local test data from the calendar work; removed. `docs/google-calendar.md` should warn that the fake connection only works while the API runs with `--Calendar:Provider=fake` |
+
+Still to record: the cost breakdown of one call from Vapi's dashboard (transcriber cost per minute with Nova-3).
+
 ## After the test
 
 - Stop the tunnel. Do not leave the API reachable from the internet when you are not testing.
