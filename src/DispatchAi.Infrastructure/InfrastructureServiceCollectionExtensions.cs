@@ -14,6 +14,7 @@ using DispatchAi.Application.Scheduling;
 using DispatchAi.Application.Telephony;
 using DispatchAi.Application.Tenancy;
 using DispatchAi.Application.Workflows;
+using DispatchAi.Domain.Menus;
 using DispatchAi.Domain.Profiles;
 using DispatchAi.Infrastructure.Calendar;
 using DispatchAi.Infrastructure.Conversations;
@@ -106,6 +107,8 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<BusinessProfileService>();
         services.AddScoped<BusinessSettingsService>();
         services.AddScoped<IMenuStore, DynamoMenuStore>();
+        services.AddSingleton(configuration.GetSection("Menu").Get<MenuLimits>() ?? new MenuLimits());
+        services.AddScoped<MenuService>();
         services.AddScoped<IPhoneNumberStore, DynamoPhoneNumberStore>();
         services.AddScoped<IToolResultStore, DynamoToolResultStore>();
         services.AddScoped<PhoneNumberService>();

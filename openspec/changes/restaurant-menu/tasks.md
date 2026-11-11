@@ -15,10 +15,10 @@ code broken on purpose, then the code restored.
 
 ## 2. M2: API and import
 
-- [ ] 2.1 Add the menu service and `/api/menu` (M3), with roles, the admin endpoints, audit lines and 404 for other
+- [x] 2.1 Add the menu service and `/api/menu` (M3), with roles, the admin endpoints, audit lines and 404 for other
   types. Verify: API tests for "Unpublished change", "Publish", "Staff cannot edit the draft", "Kitchen marks an item
   sold out" (staff allowed, logged), "Another restaurant's menu", the home-services 404, and the admin audit line.
-- [ ] 2.2 Add the CSV importer (M4) and `POST /api/menu/import`. Verify: unit tests for the choices format, quoting,
+- [x] 2.2 Add the CSV importer (M4) and `POST /api/menu/import`. Verify: unit tests for the choices format, quoting,
   "Import with an error", add versus replace; API tests for "Import accepted" and an import refused with errors.
   `docs/api.md` and a new `docs/restaurant-menu.md` (the CSV format with an example file) written.
 

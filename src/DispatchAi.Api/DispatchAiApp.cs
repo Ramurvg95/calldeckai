@@ -130,6 +130,7 @@ public static class DispatchAiApp
         app.MapSessionApi();
         app.MapAdminApi();
         app.MapTeamApi();
+        app.MapMenuApi();
         app.MapInvitationsApi();
 
         return app;

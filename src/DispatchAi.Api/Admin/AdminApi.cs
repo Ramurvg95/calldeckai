@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using DispatchAi.Api.Dashboard;
+using DispatchAi.Application.Menus;
 using DispatchAi.Application.Profiles;
 using DispatchAi.Application.Telephony;
 using DispatchAi.Application.Tenancy;
@@ -203,7 +204,71 @@ public static partial class AdminApi
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
+        MapMenu(admin);
         return admin;
+    }
+
+    /// <summary>A restaurant's menu from the admin area (restaurant-menu design M3): the same as /api/menu, audited.</summary>
+    private static void MapMenu(RouteGroupBuilder admin)
+    {
+        var menu = admin.MapGroup("/businesses/{id}/menu").WithTags("Admin");
+
+        async Task<IResult> For(string id, HttpContext http, ITenantRegistry registry, ITenantContext tenant, CancellationToken ct, Func<string, Task<IResult>> run) =>
+            await ForBusinessAsync(id, registry, tenant, ct) ?? await run(PlatformUser(http));
+
+        IResult Audited(MenuResult result, ILogger audit, HttpContext http, string id, string action, string details)
+        {
+            if (result is MenuResult.Draft or MenuResult.Live)
+            {
+                AdminAudit.Log(audit, AdminId(http), action, id, details);
+            }
+
+            return MenuApi.ToResult(result);
+        }
+
+        menu.MapGet("", (string id, HttpContext http, ITenantRegistry registry, ITenantContext tenant, MenuService service, CancellationToken ct) =>
+            For(id, http, registry, tenant, ct, async user => MenuApi.ToResult(await service.GetLiveAsync(user, ct)))).WithName("AdminGetLiveMenu");
+
+        menu.MapGet("/draft", (string id, HttpContext http, ITenantRegistry registry, ITenantContext tenant, MenuService service, CancellationToken ct) =>
+            For(id, http, registry, tenant, ct, async user => MenuApi.ToResult(await service.GetDraftAsync(user, ct)))).WithName("AdminGetMenuDraft");
+
+        menu.MapPut("/draft", (string id, SaveDraftRequest request, HttpContext http, ITenantRegistry registry, ITenantContext tenant, MenuService service,
+            ILogger<AdminAudit> audit, CancellationToken ct) =>
+            For(id, http, registry, tenant, ct, async user => request.Menu is null
+                ? MenuApi.MenuRequired()
+                : Audited(await service.SaveDraftAsync(request.Version, request.Menu, user, ct), audit, http, id, "menu draft saved", $"version {request.Version + 1}")))
+            .WithName("AdminSaveMenuDraft");
+
+        menu.MapPost("/publish", (string id, PublishMenuRequest request, HttpContext http, ITenantRegistry registry, ITenantContext tenant, MenuService service,
+            ILogger<AdminAudit> audit, CancellationToken ct) =>
+            For(id, http, registry, tenant, ct, async user =>
+            {
+                var result = await service.PublishAsync(request.DraftVersion, user, ct);
+                return Audited(result, audit, http, id, "menu published", result is MenuResult.Live live ? $"version {live.View.Version}" : "");
+            }))
+            .WithName("AdminPublishMenu");
+
+        menu.MapGet("/versions", (string id, HttpContext http, ITenantRegistry registry, ITenantContext tenant, MenuService service, CancellationToken ct) =>
+            For(id, http, registry, tenant, ct, async user => await service.ListVersionsAsync(user, ct) is { } v ? Results.Ok(v) : MenuApi.NotRestaurant()))
+            .WithName("AdminListMenuVersions");
+
+        menu.MapPost("/versions/{version:long}/restore", (string id, long version, RestoreMenuRequest request, HttpContext http, ITenantRegistry registry,
+            ITenantContext tenant, MenuService service, ILogger<AdminAudit> audit, CancellationToken ct) =>
+            For(id, http, registry, tenant, ct, async user =>
+                Audited(await service.RestoreAsync(version, request.DraftVersion, user, ct), audit, http, id, "menu version restored to the draft", $"version {version}")))
+            .WithName("AdminRestoreMenuVersion");
+
+        menu.MapPut("/sold-out/{itemId}", (string id, string itemId, SoldOutRequest request, HttpContext http, ITenantRegistry registry, ITenantContext tenant,
+            MenuService service, ILogger<AdminAudit> audit, CancellationToken ct) =>
+            For(id, http, registry, tenant, ct, async user =>
+                Audited(await service.SetSoldOutAsync(itemId, request.SoldOut, user, ct), audit, http, id, request.SoldOut ? "menu item marked sold out" : "menu item marked available", $"item {itemId}")))
+            .WithName("AdminSetMenuItemSoldOut");
+
+        menu.MapPost("/import", (string id, ImportMenuRequest request, HttpContext http, ITenantRegistry registry, ITenantContext tenant, MenuService service,
+            ILogger<AdminAudit> audit, CancellationToken ct) =>
+            For(id, http, registry, tenant, ct, async user =>
+                Audited(await service.ImportAsync(request.Csv, request.Mode, request.Accept, request.DraftVersion, user, ct), audit, http, id, "menu imported to the draft", $"mode {request.Mode}")))
+            .WithName("AdminImportMenu");
     }
 
     private static string RoleName(MemberRole role) => role == MemberRole.Owner ? "owner" : "staff";

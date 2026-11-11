@@ -284,6 +284,27 @@ elsewhere).
 
 Codes are 256-bit random values. Only their SHA-256 is stored, and neither codes nor addresses are logged.
 
+### Menu: `/api/menu` (restaurant-menu)
+
+Restaurants only: any other business gets `404` "Only restaurants have a menu." The menu format is in
+[restaurant-menu.md](restaurant-menu.md). Prices are whole cents. Ids are given by the server for new entries (use
+`ct_`, `it_`, `cg_` or `op_` plus 10 characters, or import), and never change.
+
+| Endpoint | Who | Does |
+|---|---|---|
+| `GET /api/menu` | members | The live menu: `{ "version", "publishedAtUtc", "publishedBy", "menu", "soldOutToday": [itemId] }`. `version` is `null` before the first publish. |
+| `GET /api/menu/draft` | members | `{ "version", "updatedAtUtc", "updatedBy", "menu", "changes": { "added", "changed", "removed", "count" }, "published", "liveVersion" }`. `changes` are item ids against the live menu. `published: true` means nothing new to publish. |
+| `PUT /api/menu/draft` | owners | `{ "version", "menu" }`: the whole draft. `400` with `errors` by path (`categories[0].items[2].priceCents`); `409` with `current` if saved since. |
+| `POST /api/menu/publish` | owners | `{ "draftVersion" }`. `200` with the live menu. `400` if invalid; `409` if the draft changed or is already published. |
+| `GET /api/menu/versions` | members | The kept versions, newest first: `[{ "version", "publishedAtUtc", "publishedBy" }]`. |
+| `POST /api/menu/versions/{n}/restore` | owners | `{ "draftVersion" }`: copies version `n` into the draft. `404` if not kept. |
+| `PUT /api/menu/sold-out/{itemId}` | members | `{ "soldOut": true }`, or `false`. Today only, in the restaurant's time zone. `404` for an item not on the live menu. |
+| `POST /api/menu/import` | owners | `{ "csv", "mode": "replace" or "add", "accept", "draftVersion" }`. Without `accept`, or with any problem: the preview `{ "menu", "categories", "items", "errors": [{ "row", "message" }] }`, and nothing is saved. With `accept` and no problems: the new draft. |
+
+- **Who saved:** `updatedBy` and `publishedBy` are `self`, `other` or `platform`, never a member's id.
+- **Admin area:** the same endpoints exist under `/api/admin/businesses/{id}/menu/...` for platform admins, audited as
+  `Admin {id} menu published for business {t}: version 3` and similar.
+
 ## Admin API (platform admins only)
 
 `/api/admin/*` needs a valid token **and** a platform admin. Anyone else gets `403` "This needs a platform admin.",

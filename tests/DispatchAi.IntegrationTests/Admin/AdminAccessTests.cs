@@ -59,7 +59,11 @@ public sealed class AdminAccessTests(AdminAccessTests.Host host) : IClassFixture
         let pattern = endpoint.RoutePattern.RawText ?? ""
         where pattern.StartsWith("/api/admin", StringComparison.Ordinal)
         from method in endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? []
-        select (new HttpMethod(method), System.Text.RegularExpressions.Regex.Replace(pattern, @"\{[^}]+\}", "some-id"));
+        select (new HttpMethod(method), Fill(pattern));
+
+    /// <summary>Route values that match their constraints: numbers for <c>:long</c>, a plain id otherwise.</summary>
+    private static string Fill(string pattern) =>
+        System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(pattern, @"\{[^}:]+:long\}", "1"), @"\{[^}]+\}", "some-id");
 
     [Fact]
     public async Task A_business_owner_is_refused_on_every_admin_endpoint()
