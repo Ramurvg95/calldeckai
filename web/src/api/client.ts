@@ -1,14 +1,27 @@
 import type { Session } from '../session/session.ts'
-import type { CalendarInfo, CalendarStatus, CallFilters, ConversationDetail, ConversationListPage, Me, Overview } from './types.ts'
+import type {
+  BusinessSettings,
+  CalendarInfo,
+  CalendarStatus,
+  CallFilters,
+  ConversationDetail,
+  ConversationListPage,
+  Me,
+  Overview,
+  SettingsView,
+} from './types.ts'
 
 /** An API response that was not a success. `status` is the HTTP status code. */
 export class ApiError extends Error {
   readonly status: number
+  /** The problem-details body, when the API sent one (for example the field errors of a 400). */
+  readonly problem: unknown
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, problem: unknown = null) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.problem = problem
   }
 }
 
@@ -71,7 +84,8 @@ export function createApiClient(options: ApiClientOptions) {
     }
 
     if (!response.ok) {
-      throw new ApiError(response.status, await problemTitle(response))
+      const problem = await problemBody(response)
+      throw new ApiError(response.status, problemTitle(problem, response.status), problem)
     }
 
     if (response.status === 204) {
@@ -123,17 +137,24 @@ export function createApiClient(options: ApiClientOptions) {
       request<CalendarStatus>('/api/calendar', { ...opts, method: 'PUT', body: { calendarId } }),
 
     disconnectCalendar: (opts?: RequestOptions) => request<undefined>('/api/calendar', { ...opts, method: 'DELETE' }),
+
+    // The business's settings (business-settings). A save names the version it was based on: 409 if someone saved since.
+    getSettings: (opts?: RequestOptions) => request<SettingsView>('/api/settings', opts),
+
+    saveSettings: (version: number, settings: BusinessSettings, opts?: RequestOptions) =>
+      request<SettingsView>('/api/settings', { ...opts, method: 'PUT', body: { version, settings } }),
   }
 }
 
-async function problemTitle(response: Response): Promise<string> {
+async function problemBody(response: Response): Promise<unknown> {
   try {
-    const problem = (await response.json()) as { title?: unknown }
-    if (typeof problem.title === 'string' && problem.title.length > 0) {
-      return problem.title
-    }
+    return await response.json()
   } catch {
-    // Not a problem-details body.
+    return null // not a JSON body
   }
-  return `The request failed (${response.status}).`
+}
+
+function problemTitle(problem: unknown, status: number): string {
+  const title = (problem as { title?: unknown } | null)?.title
+  return typeof title === 'string' && title.length > 0 ? title : `The request failed (${status}).`
 }

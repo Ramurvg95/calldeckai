@@ -113,6 +113,13 @@ OpenSpec CLI and Node come from nvm (`source ~/.bashrc`). Set `OPENSPEC_TELEMETR
   restyled sign-in and calendar. No UI library, icon package or web font; the bundle scan also rejects third-party
   assets. Gate 2026-11-10: 1228 .NET tests, lint, 129 Vitest tests, web build pass. Owner reviewed 2026-11-10: looks
   good for now; refinements later. Do not run `npx` for unpinned tools (Prettier was fetched by mistake once).
+- **Change `business-settings` (2026-11-10): 8/9 tasks (open: 4.2, owner hears the new greeting on a call).**
+  Settings page at `/settings` (`GET`/`PUT /api/settings`, `BusinessSettingsService`). The profile item has
+  `Version`/`UpdatedAtUtc`/`UpdatedBy` and a conditional replace (409 on a stale version). `seed` overwrites and
+  bumps the version. The greeting preview comes from `AssistantPromptBuilder.SpokenGreeting`, mirrored in
+  `web/src/settings/form.ts`. Saves log field names only. Gate 2026-11-10: 1248 .NET tests, lint, 162 Vitest tests,
+  web build pass. Integration test classes that build a web host should share one per class (inotify limit 128 in
+  WSL). After break proofs, rebuild before any `--no-build` run.
 - **How calls work:** all four D9 tools are live (`src/DispatchAi.Api/Webhooks/Tools/`), run by `VapiToolDispatcher`
   (one result per call, result XOR error, HTTP 200, 4 s budget, then the tool's `Fallback`); `ChangesState` tools run
   once per `toolCallId` (`IToolResultStore`). Routing (tenant, conversation) has the same budget; if storage is down,

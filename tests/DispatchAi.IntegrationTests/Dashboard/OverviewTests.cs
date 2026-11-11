@@ -43,7 +43,7 @@ public sealed class OverviewTests(WebApplicationFactory<Program> factory, Dynamo
         var context = _host.Context(tenantId);
         var tenantTable = new TenantScopedTable(table.Client, context, _host.Options);
         var keys = new TenantKeys(context);
-        var profiles = new DynamoBusinessProfileStore(tenantTable, keys);
+        var profiles = new DynamoBusinessProfileStore(tenantTable, keys, TimeProvider.System);
         await profiles.SaveAsync(new BusinessProfile("Main Street Plumbing", "America/Chicago",
             [.. new[] { DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday }
                 .Select(d => new BusinessHours(d, new TimeOnly(8, 0), new TimeOnly(17, 0)))],

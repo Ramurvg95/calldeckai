@@ -103,6 +103,7 @@ public static class DispatchAiApp
         app.MapVapiWebhook();
         app.MapDashboardApi();
         app.MapCalendarApi();
+        app.MapSettingsApi();
 
         return app;
     }

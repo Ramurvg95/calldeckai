@@ -36,7 +36,7 @@ public sealed class ConversationSearchTests(WebApplicationFactory<Program> facto
         await _host.Memberships(tenantId).AddMemberAsync(user, Ct);
         var context = _host.Context(tenantId);
         var tenantTable = new TenantScopedTable(table.Client, context, _host.Options);
-        await new DynamoBusinessProfileStore(tenantTable, new TenantKeys(context)).SaveAsync(
+        await new DynamoBusinessProfileStore(tenantTable, new TenantKeys(context), TimeProvider.System).SaveAsync(
             new BusinessProfile("Main Street Plumbing", "America/Chicago", [], "", [], "Hi", "", "", ["plumbing"]), Ct);
         var store = new DynamoConversationStore(tenantTable, new PlatformTable(table.Client, _host.Options), new TenantKeys(context), context);
         return new Tenant(tenantId, DashboardTestHost.Token(user), store);
@@ -195,7 +195,7 @@ public sealed class ConversationSearchTests(WebApplicationFactory<Program> facto
         var context = _host.Context(tenant.Id);
         var tenantTable = new TenantScopedTable(table.Client, context, _host.Options);
         var queries = new ConversationQueries(tenant.Store, new DynamoScheduleStore(tenantTable, new TenantKeys(context)),
-            new DynamoLeadStore(tenantTable, new TenantKeys(context)), new DynamoBusinessProfileStore(tenantTable, new TenantKeys(context)),
+            new DynamoLeadStore(tenantTable, new TenantKeys(context)), new DynamoBusinessProfileStore(tenantTable, new TenantKeys(context), TimeProvider.System),
             new DynamoNotificationStore(tenantTable, new TenantKeys(context)), new DashboardSettings { SearchScanLimit = 3 });
 
         var page = await queries.SearchAsync(new ConversationFilter(Query: "ram"), 25, null, Ct);

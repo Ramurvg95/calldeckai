@@ -86,4 +86,41 @@ describe('accessibility', () => {
     await screen.findByRole('button', { name: 'Connect Google Calendar' })
     expectAccessible()
   })
+
+  it('settings', async () => {
+    const hours = [
+      { day: 'monday', opens: '08:00', closes: '12:00' },
+      { day: 'monday', opens: '13:00', closes: '17:00' },
+    ]
+    server.use(
+      meHandler(),
+      http.get('/api/settings', () =>
+        HttpResponse.json({
+          version: 1,
+          updatedAtUtc: null,
+          updatedBy: null,
+          greetingAsSpoken: '',
+          limits: { businessName: 100, greeting: 300, serviceAreaDescription: 500, approvedGuidance: 2000, additionalInstructions: 1000, servicedPostalCodes: 500, notificationEmails: 5 },
+          availableTrades: ['electrical', 'hvac', 'plumbing'],
+          settings: {
+            businessName: 'Main Street',
+            timeZone: 'America/Chicago',
+            hours,
+            serviceAreaDescription: '',
+            servicedPostalCodes: [],
+            greeting: '',
+            approvedGuidance: '',
+            additionalInstructions: '',
+            enabledTrades: ['plumbing'],
+            notificationEmails: ['owner@example.com'],
+            transferNumber: '+12175550199',
+            transferHours: hours,
+          },
+        }),
+      ),
+    )
+    renderApp('/settings', signedIn)
+    await screen.findByRole('region', { name: 'Transfers' })
+    expectAccessible()
+  })
 })

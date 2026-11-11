@@ -41,7 +41,8 @@ public sealed class TenantSeeder(IServiceScopeFactory scopes)
             ?? throw new InvalidDataException($"Seed file '{path}' is empty.");
     }
 
-    public async Task SeedAsync(SeedDocument seed, CancellationToken cancellationToken = default)
+    /// <returns>The profile version written. Seeding overwrites settings edited in the dashboard (business-settings).</returns>
+    public async Task<long> SeedAsync(SeedDocument seed, CancellationToken cancellationToken = default)
     {
         // A fresh scope gets a fresh tenant context, which is set from the file exactly once.
         await using var scope = scopes.CreateAsyncScope();
@@ -67,5 +68,7 @@ public sealed class TenantSeeder(IServiceScopeFactory scopes)
         {
             await memberships.AddMemberAsync(userSub, cancellationToken);
         }
+
+        return (await services.GetRequiredService<IBusinessProfileStore>().GetSavedAsync(cancellationToken))!.Version;
     }
 }

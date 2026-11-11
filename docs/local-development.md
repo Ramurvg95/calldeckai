@@ -126,6 +126,14 @@ with `npm run scan:secrets`.
 | `/calls` | All calls, with search (name, phone digits, problem) and filters; filters stay in the address, so a filtered view can be bookmarked |
 | `/conversations/{id}` | One call: summary, transcript, booking or callback, alerts, texts, transfer and timing (alert emails link here) |
 | `/calendar` | The connected calendar |
+| `/settings` | The business's settings: name, greeting (with what callers hear), time zone, opening hours, service area, services, what the assistant may say, alert addresses, transfers |
+
+**Settings.** The page saves every section at once and shows each validation error next to its field.
+- **Two people editing at once:** the settings carry a version. A save based on an older version is refused, and the
+  page offers to load the newer settings.
+- **Logging:** each save is logged with who saved it and the names of the fields changed, never their values.
+- **Timing:** changes apply from the next call.
+- **Re-seeding:** running `seed` again **replaces** settings edited in the dashboard (see "Seed the demo tenant").
 
 **Look and feel.** The design tokens (brand, status and surface colours) are in `src/index.css`, and the shared pieces
 (cards, status pills, buttons, empty states, icons, the calls-per-day chart) are in `src/components/`. Status colours
@@ -255,10 +263,14 @@ gate-code booking question, HVAC "unusual noise or odour" set to lead only, one 
 ```powershell
 dotnet run --project src/DispatchAi.Api -- seed                        # default: seed/demo-tenant.json
 dotnet run --project src/DispatchAi.Api -- seed seed/other-tenant.json # another file
-# expect: Seeded tenant 'demo-main-street' from ...: profile, 2 trade configuration(s), 1 phone number(s), 1 member(s).
+# expect: Seeded tenant 'demo-main-street' from ...: profile (version 1; replaces any settings edited in the dashboard), 2 trade configuration(s), 1 phone number(s), 1 member(s).
 ```
 
-- Running it again changes nothing: every item is an upsert keyed by the ids in the file.
+- Running it again writes the same items again: every item is an upsert keyed by the ids in the file. The profile's
+  version goes up each time.
+- **It replaces the business's settings with the file's**, including anything changed on the dashboard's Settings
+  page. To keep dashboard edits, do not re-seed; to keep them across a DynamoDB Local restart, copy them into a
+  `seed/*.local.json` file (git-ignored) and seed from that.
 - It goes through the normal validation, so an invalid profile or a phone number already used by another tenant
   is reported and the command exits with code 1.
 - It runs only in the `Development` environment.

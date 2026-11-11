@@ -220,3 +220,50 @@ export interface CalendarInfo {
   name: string
   primary: boolean
 }
+
+export type Weekday = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday'
+
+/** One opening interval in the business's time zone, times as HH:mm. */
+export interface SettingsHours {
+  day: Weekday
+  opens: string
+  closes: string
+}
+
+/** The business's settings as the Settings page edits them (business-settings, docs/api.md). */
+export interface BusinessSettings {
+  businessName: string
+  timeZone: string
+  hours: SettingsHours[]
+  serviceAreaDescription: string
+  servicedPostalCodes: string[]
+  greeting: string
+  approvedGuidance: string
+  additionalInstructions: string
+  enabledTrades: string[]
+  notificationEmails: string[]
+  transferNumber: string | null
+  /** Null: transfers follow the opening hours. */
+  transferHours: SettingsHours[] | null
+}
+
+export interface SettingsLimits {
+  businessName: number
+  greeting: number
+  serviceAreaDescription: number
+  approvedGuidance: number
+  additionalInstructions: number
+  servicedPostalCodes: number
+  notificationEmails: number
+}
+
+export interface SettingsView {
+  version: number
+  updatedAtUtc: string | null
+  /** Who saved last: never another member's id. Null when written by the seed command. */
+  updatedBy: 'self' | 'other' | null
+  greetingAsSpoken: string
+  limits: SettingsLimits
+  availableTrades: string[]
+  settings: BusinessSettings
+}

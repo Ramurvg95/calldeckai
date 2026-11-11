@@ -75,9 +75,10 @@ public static class AdminCommands
             }
 
             var seed = TenantSeeder.Load(seedFile);
-            await app.Services.GetRequiredService<TenantSeeder>().SeedAsync(seed);
+            var version = await app.Services.GetRequiredService<TenantSeeder>().SeedAsync(seed);
             Console.WriteLine(
-                $"Seeded tenant '{seed.TenantId}' from {seedFile}: profile, {seed.TradeConfigurations?.Count ?? 0} trade configuration(s), " +
+                $"Seeded tenant '{seed.TenantId}' from {seedFile}: profile (version {version}; replaces any settings edited in the dashboard), " +
+                $"{seed.TradeConfigurations?.Count ?? 0} trade configuration(s), " +
                 $"{seed.PhoneNumbers.Count} phone number(s), {seed.MemberUserSubs.Count} member(s).");
             return 0;
         }

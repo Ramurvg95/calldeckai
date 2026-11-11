@@ -87,6 +87,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddHttpClient<VapiCallControl>();
         services.AddScoped<IBusinessProfileStore, DynamoBusinessProfileStore>();
         services.AddScoped<BusinessProfileService>();
+        services.AddScoped<BusinessSettingsService>();
         services.AddScoped<IPhoneNumberStore, DynamoPhoneNumberStore>();
         services.AddScoped<IToolResultStore, DynamoToolResultStore>();
         services.AddScoped<PhoneNumberService>();

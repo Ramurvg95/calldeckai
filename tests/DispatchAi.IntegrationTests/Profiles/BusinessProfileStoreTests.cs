@@ -14,13 +14,136 @@ public sealed class BusinessProfileStoreTests(DynamoDbTableFixture fixture) : IC
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private BusinessProfileService ServiceFor(string tenantId)
+    private BusinessProfileService ServiceFor(string tenantId) =>
+        new(StoreFor(tenantId), new StubTradeCatalog(), new ProfileLimits());
+
+    private DynamoBusinessProfileStore StoreFor(string tenantId, TimeProvider? time = null)
     {
         var context = new TenantContext();
         context.Set(tenantId);
         var table = new TenantScopedTable(fixture.Client, context, Options.Create(new DynamoDbOptions { TableName = fixture.TableName }));
-        var store = new DynamoBusinessProfileStore(table, new TenantKeys(context));
-        return new BusinessProfileService(store, new StubTradeCatalog(), new ProfileLimits());
+        return new DynamoBusinessProfileStore(table, new TenantKeys(context), time ?? TimeProvider.System);
+    }
+
+    private static string NewTenant() => $"tenant-settings-{Guid.NewGuid():N}";
+
+    // business-settings design S1: versions and the conditional replace.
+
+    [Fact]
+    public async Task Seeding_increases_the_version_and_clears_who_saved()
+    {
+        var store = StoreFor(NewTenant());
+
+        await store.SaveAsync(Profile("First"), Ct);
+        Assert.Equal(1, (await store.GetSavedAsync(Ct))!.Version);
+        await store.ReplaceAsync(Profile("Edited"), 1, "user-1", Ct);
+        await store.SaveAsync(Profile("Seeded again"), Ct);
+
+        var saved = await store.GetSavedAsync(Ct);
+        Assert.Equal(3, saved!.Version);
+        Assert.Equal("Seeded again", saved.Profile.BusinessName);
+        Assert.Null(saved.UpdatedBy);
+    }
+
+    [Fact]
+    public async Task Replace_at_the_current_version_saves_and_records_who_and_when()
+    {
+        var at = new DateTimeOffset(2026, 11, 10, 15, 2, 11, TimeSpan.Zero);
+        var store = StoreFor(NewTenant(), new FixedTime(at));
+        await store.SaveAsync(Profile("First"), Ct);
+
+        var result = await store.ReplaceAsync(Profile("Second"), 1, "user-1", Ct);
+
+        var saved = await store.GetSavedAsync(Ct);
+        Assert.Equal(new SavedProfile(saved!.Profile, 2, at, "user-1"), saved);
+        Assert.Equal("Second", saved.Profile.BusinessName);
+        Assert.Equal(2, result.Version);
+    }
+
+    [Fact]
+    public async Task A_profile_saved_before_versions_is_version_0_and_can_be_replaced_once()
+    {
+        var tenant = NewTenant();
+        await WriteUnversionedAsync(tenant, Profile("Old"));
+        var store = StoreFor(tenant);
+
+        Assert.Equal(0, (await store.GetSavedAsync(Ct))!.Version);
+        await store.ReplaceAsync(Profile("New"), 0, "user-1", Ct);
+
+        Assert.Equal(1, (await store.GetSavedAsync(Ct))!.Version);
+        await Assert.ThrowsAsync<ProfileVersionConflictException>(() => store.ReplaceAsync(Profile("Again"), 0, "user-2", Ct));
+    }
+
+    [Fact]
+    public async Task Replace_at_a_stale_version_is_refused_and_nothing_is_written()
+    {
+        var store = StoreFor(NewTenant());
+        await store.SaveAsync(Profile("First"), Ct);
+        await store.ReplaceAsync(Profile("Second"), 1, "user-1", Ct);
+
+        await Assert.ThrowsAsync<ProfileVersionConflictException>(() => store.ReplaceAsync(Profile("Stale"), 1, "user-2", Ct));
+
+        var saved = await store.GetSavedAsync(Ct);
+        Assert.Equal(("Second", 2L, "user-1"), (saved!.Profile.BusinessName, saved.Version, saved.UpdatedBy));
+    }
+
+    [Fact]
+    public async Task Replace_never_creates_a_profile()
+    {
+        var store = StoreFor(NewTenant());
+
+        await Assert.ThrowsAsync<ProfileVersionConflictException>(() => store.ReplaceAsync(Profile(), 0, "user-1", Ct));
+
+        Assert.Null(await store.GetSavedAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Concurrent_replaces_of_the_same_version_have_exactly_one_success()
+    {
+        var store = StoreFor(NewTenant());
+        await store.SaveAsync(Profile("First"), Ct);
+
+        var attempts = await Task.WhenAll(Enumerable.Range(0, 8).Select(async i =>
+        {
+            try
+            {
+                await store.ReplaceAsync(Profile($"Writer {i}"), 1, $"user-{i}", Ct);
+                return true;
+            }
+            catch (ProfileVersionConflictException)
+            {
+                return false;
+            }
+        }));
+
+        Assert.Single(attempts, ok => ok);
+        Assert.Equal(2, (await store.GetSavedAsync(Ct))!.Version);
+    }
+
+    private async Task WriteUnversionedAsync(string tenantId, BusinessProfile profile)
+    {
+        // The item shape written before business-settings: Data only.
+        await fixture.Client.PutItemAsync(new Amazon.DynamoDBv2.Model.PutItemRequest
+        {
+            TableName = fixture.TableName,
+            Item = new()
+            {
+                [DispatchTable.PartitionKey] = new() { S = $"T#{tenantId}" },
+                [DispatchTable.SortKey] = new() { S = DynamoBusinessProfileStore.SortKey },
+                ["Data"] = new()
+                {
+                    S = System.Text.Json.JsonSerializer.Serialize(profile, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)
+                    {
+                        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+                    }),
+                },
+            },
+        }, Ct);
+    }
+
+    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
     }
 
     private static BusinessProfile Profile(string name = "Main Street Plumbing") => new(

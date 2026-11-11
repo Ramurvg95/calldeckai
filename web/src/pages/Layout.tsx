@@ -1,9 +1,9 @@
-import { useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router'
 import { ApiError, UnauthorizedError } from '../api/client.ts'
 import { useApi } from '../api/context.ts'
 import type { Me } from '../api/types.ts'
-import { BusinessContext } from '../business/context.ts'
+import { BusinessContext, RefreshBusinessContext } from '../business/context.ts'
 import { Button } from '../components/Button.tsx'
 import { Icon, type IconName } from '../components/Icon.tsx'
 import { Skeleton } from '../components/Skeleton.tsx'
@@ -15,6 +15,7 @@ const navigation: { to: string; label: string; icon: IconName; end?: boolean }[]
   { to: '/', label: 'Overview', icon: 'home', end: true },
   { to: '/calls', label: 'Calls', icon: 'phone' },
   { to: '/calendar', label: 'Calendar', icon: 'calendar' },
+  { to: '/settings', label: 'Settings', icon: 'cog' },
 ]
 
 /**
@@ -60,6 +61,8 @@ export function Layout() {
   }, [menuOpen])
 
   const businessName = state.status === 'ready' ? state.me.businessName : null
+  // A reload keeps the page shown: the state only changes when the new answer arrives.
+  const refreshBusiness = useCallback(() => setAttempt((n) => n + 1), [])
 
   function doSignOut() {
     signOut()
@@ -128,7 +131,9 @@ export function Layout() {
           )}
           {state.status === 'ready' && (
             <BusinessContext.Provider value={state.me}>
-              <Outlet />
+              <RefreshBusinessContext.Provider value={refreshBusiness}>
+                <Outlet />
+              </RefreshBusinessContext.Provider>
             </BusinessContext.Provider>
           )}
         </main>

@@ -113,11 +113,7 @@ public static partial class AssistantPromptBuilder
         ArgumentNullException.ThrowIfNull(limits);
 
         var name = OneLine(profile.BusinessName, limits.BusinessNameMaxLength);
-        var greeting = OneLine(profile.Greeting, limits.GreetingMaxLength);
-        if (!DisclosesAi().IsMatch(greeting))
-        {
-            greeting = string.Format(CultureInfo.InvariantCulture, DisclosureFormat, name) + (greeting.Length > 0 ? " " + greeting : "");
-        }
+        var greeting = SpokenGreeting(profile, limits);
 
         var system = template.Text
             .Replace(PromptTemplate.BusinessFacts, Facts(profile, limits, now), StringComparison.Ordinal)
@@ -126,6 +122,22 @@ public static partial class AssistantPromptBuilder
             .Replace(PromptTemplate.BusinessName, name, StringComparison.Ordinal);
 
         return new AssistantPrompt(greeting, system);
+    }
+
+    /// <summary>
+    /// The assistant's first words: the greeting, with the AI disclosure in front when it does not say it is an AI.
+    /// <see cref="Build"/> uses it, and the settings page previews it (business-settings), so the two never differ.
+    /// </summary>
+    public static string SpokenGreeting(BusinessProfile profile, ProfileLimits limits)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(limits);
+
+        var greeting = OneLine(profile.Greeting, limits.GreetingMaxLength);
+        return DisclosesAi().IsMatch(greeting)
+            ? greeting
+            : string.Format(CultureInfo.InvariantCulture, DisclosureFormat, OneLine(profile.BusinessName, limits.BusinessNameMaxLength))
+                + (greeting.Length > 0 ? " " + greeting : "");
     }
 
     private static string Facts(BusinessProfile profile, ProfileLimits limits, DateTimeOffset? now)

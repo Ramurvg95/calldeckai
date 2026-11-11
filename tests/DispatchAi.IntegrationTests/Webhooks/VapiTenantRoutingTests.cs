@@ -139,7 +139,7 @@ public sealed class VapiTenantRoutingTests(VapiTenantRoutingTests.Host host) : I
     {
         var (tenantId, numberId) = await TenantWithNumberAsync();
         var context = Context(tenantId);
-        await new DynamoBusinessProfileStore(new TenantScopedTable(host.Table.Client, context, Options), new TenantKeys(context)).SaveAsync(new BusinessProfile(
+        await new DynamoBusinessProfileStore(new TenantScopedTable(host.Table.Client, context, Options), new TenantKeys(context), TimeProvider.System).SaveAsync(new BusinessProfile(
             "Main Street Plumbing", "America/Chicago", [new BusinessHours(DayOfWeek.Monday, new TimeOnly(8, 0), new TimeOnly(17, 0))],
             "Springfield", ["62701"], "Thanks for calling Main Street Plumbing. How can I help?", "", "", ["plumbing"]), Ct);
         await PostAsync(Fixture("tool-call-and-end-call/0001-assistant-request.json", numberId, NewCallId())); // warm-up

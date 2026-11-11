@@ -328,7 +328,7 @@ public sealed class IntakeUpdateToolTests(IntakeUpdateToolTests.Host host) : ICl
             context.Set(TenantId);
             var e164 = "+1618" + Random.Shared.Next(2_000_000, 9_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
             await new DynamoPhoneNumberStore(new PlatformTable(Table.Client, Options), context).AssignAsync(new PhoneNumberAssignment(e164, VapiTenantResolver.Provider, NumberId), ct);
-            await new DynamoBusinessProfileStore(new TenantScopedTable(Table.Client, context, Options), new TenantKeys(context)).SaveAsync(new BusinessProfile(
+            await new DynamoBusinessProfileStore(new TenantScopedTable(Table.Client, context, Options), new TenantKeys(context), TimeProvider.System).SaveAsync(new BusinessProfile(
                 "Main Street Plumbing", "America/Chicago", [new BusinessHours(DayOfWeek.Monday, new TimeOnly(8, 0), new TimeOnly(17, 0))],
                 "Springfield", ["62701"], "Thanks for calling. I'm an AI assistant.", "", "", ["plumbing"]), ct);
 

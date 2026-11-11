@@ -11,3 +11,10 @@ export function useBusiness(): Me {
   }
   return business
 }
+
+/** Reloads the business (name, alert setup) after its settings change, without leaving the page. */
+export const RefreshBusinessContext = createContext<() => void>(() => {})
+
+export function useRefreshBusiness(): () => void {
+  return useContext(RefreshBusinessContext)
+}

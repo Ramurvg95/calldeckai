@@ -499,7 +499,7 @@ public sealed class CallToolFlowTests(CallToolFlowTests.Host host) : IClassFixtu
             var context = Context();
             var e164 = "+1217" + Random.Shared.Next(2_000_000, 9_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
             await new DynamoPhoneNumberStore(new PlatformTable(Table.Client, Options), context).AssignAsync(new PhoneNumberAssignment(e164, VapiTenantResolver.Provider, NumberId), ct);
-            await new DynamoBusinessProfileStore(new TenantScopedTable(Table.Client, context, Options), new TenantKeys(context)).SaveAsync(new BusinessProfile(
+            await new DynamoBusinessProfileStore(new TenantScopedTable(Table.Client, context, Options), new TenantKeys(context), TimeProvider.System).SaveAsync(new BusinessProfile(
                 "Main Street Plumbing", "America/Chicago",
                 [.. Enum.GetValues<DayOfWeek>().Select(day => new BusinessHours(day, new TimeOnly(0, 0), new TimeOnly(23, 30)))],
                 "Springfield", ["62701"], "Thanks for calling. I'm an AI assistant.", "", "", ["plumbing"]), ct);

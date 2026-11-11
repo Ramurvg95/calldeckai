@@ -165,6 +165,19 @@ public sealed class AssistantBuilderTests
         Assert.Equal(expected, Build(Profile(greeting: greeting), Effective("plumbing")).FirstMessage);
     }
 
+    // business-settings task 2.1: the settings page's preview is exactly what the call says.
+    [Theory]
+    [InlineData("Thanks for calling. How can I help?")]
+    [InlineData("Hello, this is the Main Street virtual assistant.")]
+    [InlineData("")]
+    [InlineData("  Thanks   for\ncalling.  ")]
+    public void The_spoken_greeting_is_the_built_first_message(string greeting)
+    {
+        var profile = Profile(greeting: greeting.Replace("\\n", "\n", StringComparison.Ordinal));
+
+        Assert.Equal(Build(profile, Effective("plumbing")).FirstMessage, AssistantPromptBuilder.SpokenGreeting(profile, new ProfileLimits()));
+    }
+
     // --- design D10: section order, and nothing a tenant writes can follow the safety section ---
 
     [Fact]

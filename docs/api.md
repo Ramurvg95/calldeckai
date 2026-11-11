@@ -179,6 +179,58 @@ One call in full. `404` if the business has no such call, including when another
   transfer number; whether someone answered is not always known), `not_answered`, `failed` or `refused`; `reason` is
   for example `outside_hours`, `no_transfer_number`, `no_answer`, `busy`, `caller_hung_up` or `platform_failed`.
 
+### `GET /api/settings`
+
+The business's own settings, as the Settings page edits them (business-settings). `404` if the business has no
+settings yet (it was never seeded).
+
+```json
+{
+  "version": 4,
+  "updatedAtUtc": "2026-11-10T15:02:11+00:00",
+  "updatedBy": "self",
+  "greetingAsSpoken": "Hi, you've reached the AI assistant for Main Street Home Services. Thanks for calling. How can we help today?",
+  "limits": { "businessName": 100, "greeting": 300, "serviceAreaDescription": 500, "approvedGuidance": 2000, "additionalInstructions": 1000, "servicedPostalCodes": 500, "notificationEmails": 5 },
+  "availableTrades": ["electrical", "hvac", "plumbing"],
+  "settings": {
+    "businessName": "Main Street Home Services",
+    "timeZone": "America/Chicago",
+    "hours": [ { "day": "monday", "opens": "08:00", "closes": "17:00" } ],
+    "serviceAreaDescription": "Springfield and nearby towns",
+    "servicedPostalCodes": ["62701", "62702"],
+    "greeting": "Thanks for calling. How can we help today?",
+    "approvedGuidance": "…",
+    "additionalInstructions": "",
+    "enabledTrades": ["plumbing", "hvac"],
+    "notificationEmails": ["owner@example.com"],
+    "transferNumber": "+12175550199",
+    "transferHours": null
+  }
+}
+```
+
+- `updatedBy` is `self` (you saved last), `other` (another member did) or `null` (written by the `seed` command).
+  Other members' user ids are never returned.
+- `greetingAsSpoken` is what the assistant says first: the greeting, with the AI disclosure in front when it does not
+  say it is an AI. It is built by the same code as the call.
+- `hours` and `transferHours` are intervals in the business's time zone, `HH:mm`. A day with no interval is closed.
+  `transferHours: null` means transfers follow the opening hours.
+
+### `PUT /api/settings`
+
+Saves all settings at once: `{ "version": 4, "settings": { …the settings object above… } }`. Text is trimmed and
+blank list entries are dropped. An empty `transferNumber` means none. Changes apply from the next call.
+
+- `200`: saved; the body is the `GET` shape at the new version.
+- `400`: nothing saved. `errors` maps each field to its messages, with the field names of the profile validation
+  (`hours[2]` is the third opening interval):
+  `{ "title": "Some settings are not valid. Nothing was saved.", "errors": { "transferNumber": ["'555-0199' is not an E.164 phone number such as +12175550199."] } }`
+- `409`: someone saved since `version`; nothing saved. `current` holds the `GET` shape of the saved settings.
+- `404`: the business has no settings yet.
+
+Each save is logged with the tenant, the member's user id, the new version and the names of the changed fields, never
+their values. Re-running `seed` overwrites settings edited here ([local-development.md](local-development.md)).
+
 ## Vapi webhook
 
 `POST /webhooks/vapi` receives every Vapi server message for every tenant (ADR 0002). It is not for other clients.

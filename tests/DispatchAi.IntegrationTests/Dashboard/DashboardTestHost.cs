@@ -5,6 +5,7 @@ using DispatchAi.Infrastructure.Tenancy;
 using DispatchAi.IntegrationTests.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -15,7 +16,8 @@ namespace DispatchAi.IntegrationTests.Dashboard;
 /// The real API on a test table, with JWT settings in the same shape <c>dotnet user-jwts</c> writes, and helpers to
 /// mint tokens and memberships.
 /// </summary>
-public sealed class DashboardTestHost(WebApplicationFactory<Program> factory, DynamoDbTableFixture table)
+/// <param name="logs">Receives the API's log messages, for tests that check what is logged.</param>
+public sealed class DashboardTestHost(WebApplicationFactory<Program> factory, DynamoDbTableFixture table, ILoggerProvider? logs = null)
 {
     public const string Issuer = "dispatch-tests";
     public const string Audience = "dispatch-api";
@@ -32,6 +34,10 @@ public sealed class DashboardTestHost(WebApplicationFactory<Program> factory, Dy
         host.UseSetting("Authentication:Schemes:Bearer:SigningKeys:0:Value", Convert.ToBase64String(SigningKey));
         host.UseSetting("DynamoDb:ServiceUrl", table.ServiceUrl);
         host.UseSetting("DynamoDb:TableName", table.TableName);
+        if (logs is not null)
+        {
+            host.ConfigureLogging(logging => logging.AddProvider(logs));
+        }
     }).CreateClient();
 
     public static string Token(string? subject, byte[]? key = null, string audience = Audience, DateTime? expires = null)

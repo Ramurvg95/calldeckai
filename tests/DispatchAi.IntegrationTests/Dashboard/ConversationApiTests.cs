@@ -166,7 +166,7 @@ public sealed class ConversationApiTests(WebApplicationFactory<Program> factory,
         var (tenantId, token, store) = await TenantAsync();
         var context = _host.Context(tenantId);
         var tenantTable = new TenantScopedTable(table.Client, context, _host.Options);
-        await new DynamoBusinessProfileStore(tenantTable, new TenantKeys(context)).SaveAsync(new BusinessProfile(
+        await new DynamoBusinessProfileStore(tenantTable, new TenantKeys(context), TimeProvider.System).SaveAsync(new BusinessProfile(
             "Main Street Plumbing", "America/Chicago", [], "", [], "Hi", "", "", ["plumbing"]), Ct);
 
         var start = new DateTimeOffset(2026, 11, 30, 20, 0, 0, TimeSpan.Zero); // 14:00 CST
@@ -277,7 +277,7 @@ public sealed class ConversationApiTests(WebApplicationFactory<Program> factory,
     {
         var (tenantId, token, _) = await TenantAsync();
         var context = _host.Context(tenantId);
-        await new DynamoBusinessProfileStore(new TenantScopedTable(table.Client, context, _host.Options), new TenantKeys(context))
+        await new DynamoBusinessProfileStore(new TenantScopedTable(table.Client, context, _host.Options), new TenantKeys(context), TimeProvider.System)
             .SaveAsync(new BusinessProfile("Main Street Plumbing", "America/Chicago", [], "", [], "Hi", "", "", ["plumbing"]), Ct);
 
         var me = await GetJsonAsync("/api/me", token);
@@ -291,7 +291,7 @@ public sealed class ConversationApiTests(WebApplicationFactory<Program> factory,
     {
         var (tenantId, token, _) = await TenantAsync();
         var context = _host.Context(tenantId);
-        await new DynamoBusinessProfileStore(new TenantScopedTable(table.Client, context, _host.Options), new TenantKeys(context))
+        await new DynamoBusinessProfileStore(new TenantScopedTable(table.Client, context, _host.Options), new TenantKeys(context), TimeProvider.System)
             .SaveAsync(new BusinessProfile("Main Street Plumbing", "America/Chicago", [], "", [], "Hi", "", "", ["plumbing"]) { NotificationEmails = ["owner@example.com"] }, Ct);
 
         var me = await GetJsonAsync("/api/me", token);
