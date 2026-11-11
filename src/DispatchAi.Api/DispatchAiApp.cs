@@ -101,6 +101,17 @@ public static class DispatchAiApp
 
         app.UseHttpLogging();
 
+        // safe-error-responses: one generic answer for any unhandled error, in every environment. In Development, ASP.NET
+        // adds its developer exception page outside this pipeline; this handler runs inside it, so that page, which
+        // echoes request headers (X-Vapi-Secret, Authorization), never sees an exception.
+        app.UseExceptionHandler(errors => errors.Run(async http =>
+        {
+            var feature = http.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerPathFeature>();
+            http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("DispatchAi.Api.UnhandledErrors").LogError(
+                "Unhandled {ExceptionType} on {Method} {Path}.", feature?.Error.GetType().Name, http.Request.Method, feature?.Path);
+            await Results.Problem(statusCode: StatusCodes.Status500InternalServerError, title: "An unexpected error occurred.").ExecuteAsync(http);
+        }));
+
         // Authentication first, so a rate limit can be per signed-in user (the invitations policy).
         app.UseAuthentication();
         app.UseRateLimiter();
