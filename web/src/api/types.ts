@@ -333,3 +333,86 @@ export interface AdminBusiness {
   phoneNumber: string | null
   type: BusinessType
 }
+
+// --- The restaurant menu (restaurant-menu, docs/api.md) ---
+
+export interface ChoiceOption {
+  id: string
+  name: string
+  /** Added to the item's price when picked; may be negative. Cents. */
+  priceDeltaCents: number
+}
+
+/** Pick at least `min` and at most `max` options; `min` of 1 or more makes it required. */
+export interface ChoiceGroup {
+  id: string
+  name: string
+  min: number
+  max: number
+  options: ChoiceOption[]
+}
+
+export interface MenuItem {
+  id: string
+  name: string
+  description: string | null
+  priceCents: number
+  tags: string[]
+  available: boolean
+  availableHours: { day: Weekday; opens: string; closes: string }[] | null
+  choiceGroups: ChoiceGroup[]
+}
+
+export interface MenuCategory {
+  id: string
+  name: string
+  items: MenuItem[]
+}
+
+export interface Menu {
+  categories: MenuCategory[]
+}
+
+export type SavedBy = 'self' | 'other' | 'platform' | null
+
+export interface LiveMenu {
+  /** Null before the first publish. */
+  version: number | null
+  publishedAtUtc: string | null
+  publishedBy: SavedBy
+  menu: Menu
+  soldOutToday: string[]
+}
+
+export interface MenuChanges {
+  added: string[]
+  changed: string[]
+  removed: string[]
+  count: number
+}
+
+export interface MenuDraft {
+  version: number
+  updatedAtUtc: string | null
+  updatedBy: SavedBy
+  menu: Menu
+  changes: MenuChanges
+  /** The draft is what is live: nothing to publish. */
+  published: boolean
+  liveVersion: number | null
+}
+
+export interface MenuVersion {
+  version: number
+  publishedAtUtc: string
+  publishedBy: SavedBy
+}
+
+export interface MenuImportPreview {
+  menu: Menu
+  categories: number
+  items: number
+  errors: { row: number | null; message: string }[]
+}
+
+export type MenuImportMode = 'replace' | 'add'

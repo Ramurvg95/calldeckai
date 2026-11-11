@@ -7,13 +7,15 @@ import { Button } from '../components/Button.tsx'
 import { Card } from '../components/Card.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { Skeleton } from '../components/Skeleton.tsx'
+import { MenuPanel } from '../menu/MenuPanel.tsx'
 import { TeamPanel, type TeamActions } from '../team/TeamPanel.tsx'
 import { SettingsPanel } from './SettingsPage.tsx'
 
-type Tab = 'settings' | 'phone' | 'team'
+type Tab = 'settings' | 'menu' | 'phone' | 'team'
 
-const tabs: { id: Tab; label: string }[] = [
+const allTabs: { id: Tab; label: string; restaurantsOnly?: boolean }[] = [
   { id: 'settings', label: 'Settings' },
+  { id: 'menu', label: 'Menu', restaurantsOnly: true },
   { id: 'phone', label: 'Phone number' },
   { id: 'team', label: 'Team and invitations' },
 ]
@@ -41,6 +43,7 @@ export function AdminBusinessPage() {
 
   const loadSettings = useCallback((opts: { signal: AbortSignal }) => api.admin.getSettings(id, opts), [api, id])
   const saveSettings = useCallback((version: number, settings: BusinessSettings) => api.admin.saveSettings(id, version, settings), [api, id])
+  const menuApi = useMemo(() => api.admin.menu(id), [api, id])
   const team = useMemo<TeamActions>(
     () => ({
       load: (opts) => api.admin.getTeam(id, opts),
@@ -79,8 +82,9 @@ export function AdminBusinessPage() {
         </p>
       </header>
 
+      {/* The menu is for restaurants only (business-types). */}
       <div role="tablist" aria-label="Business" className="flex flex-wrap gap-1 border-b border-slate-200">
-        {tabs.map((t) => (
+        {allTabs.filter((t) => !t.restaurantsOnly || business.type === 'restaurant').map((t) => (
           <button
             key={t.id}
             type="button"
@@ -98,6 +102,7 @@ export function AdminBusinessPage() {
 
       <div role="tabpanel" id={`${tabIds}-${tab}-panel`} aria-labelledby={`${tabIds}-${tab}`}>
         {tab === 'settings' && <SettingsPanel load={loadSettings} save={saveSettings} />}
+        {tab === 'menu' && <MenuPanel api={menuApi} canEdit timeZone={null} />}
         {tab === 'phone' && <PhoneNumber business={business} onAssigned={setBusiness} />}
         {tab === 'team' && <TeamPanel actions={team} canEdit defaultRole="owner" timeZone={null} />}
       </div>

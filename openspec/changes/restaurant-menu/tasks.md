@@ -24,10 +24,10 @@ code broken on purpose, then the code restored.
 
 ## 3. M3: The Menu page
 
-- [ ] 3.1 Add `/menu` for restaurants: categories, items, the item editor with choice groups and availability hours,
+- [x] 3.1 Add `/menu` for restaurants: categories, items, the item editor with choice groups and availability hours,
   draft save and discard, and the unpublished changes count (M5). Verify: Vitest tests for adding an item with a
   required size, field errors mapped to the right item, a 409 conflict, and the leave warning.
-- [ ] 3.2 Add publish with the changes list, versions and restore, sold-out switches (staff too), the import dialog,
+- [x] 3.2 Add publish with the changes list, versions and restore, sold-out switches (staff too), the import dialog,
   the callers' summary, and the admin area tab. Verify: Vitest tests for each; staff see only the live menu and the
   switches; the accessibility test covers `/menu`.
 

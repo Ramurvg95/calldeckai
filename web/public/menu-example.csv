@@ -1,0 +1,9 @@
+Category,Item,Description,Price,Tags,Choices
+Pizzas,Margherita pizza,"Tomato, mozzarella and fresh basil.",12.00,vegetarian,"Size*: Small, Medium +3.00, Large +6.00 | Toppings (0-5): Olives +1.50, Mushrooms +1.50, Ham +2.00"
+Pizzas,Pepperoni pizza,"Tomato, mozzarella and pepperoni.",14.00,spicy,"Size*: Small, Medium +3.00, Large +6.00"
+Pizzas,Garden pizza,"Peppers, onions, mushrooms and olives.",13.50,"vegetarian, vegan","Size*: Small, Medium +3.00, Large +6.00 | Cheese: Vegan cheese +1.00"
+Starters,Garlic bread,,5.50,vegetarian,"Cheese: Mozzarella +1.00"
+Starters,Chicken wings,Six wings with a dip.,9.00,,"Sauce*: Barbecue, Hot, Honey mustard"
+Desserts,Tiramisu,,7.00,contains_nuts,
+Drinks,Lemonade,Homemade.,3.00,"vegan, gluten_free","Size*: Regular, Large +1.00"
+Drinks,Cola,,2.50,vegan,

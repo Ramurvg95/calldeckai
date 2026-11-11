@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
-import { call, detail, memberHandlers, overview, overviewHandler } from '../test/fixtures.ts'
+import { call, demoBusiness, detail, memberHandlers, overview, overviewHandler } from '../test/fixtures.ts'
 import { renderApp } from '../test/renderApp.tsx'
 import { server } from '../test/server.ts'
 
@@ -179,4 +179,43 @@ describe('accessibility', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Phone number' }))
     expectAccessible()
   })
+
+  it('menu', async () => {
+    const restaurant = { ...demoBusiness, businessType: 'restaurant' as const }
+    const menu = {
+      categories: [
+        {
+          id: 'ct_aaaaaaaaaa',
+          name: 'Pizzas',
+          items: [
+            {
+              id: 'it_aaaaaaaaaa',
+              name: 'Margherita',
+              description: null,
+              priceCents: 1200,
+              tags: ['vegetarian'],
+              available: true,
+              availableHours: null,
+              choiceGroups: [{ id: 'cg_aaaaaaaaaa', name: 'Size', min: 1, max: 1, options: [{ id: 'op_aaaaaaaaaa', name: 'Small', priceDeltaCents: 0 }] }],
+            },
+          ],
+        },
+      ],
+    }
+    server.use(
+      ...memberHandlers(restaurant),
+      http.get('/api/menu', () => HttpResponse.json({ version: 1, publishedAtUtc: '2026-11-11T18:00:00Z', publishedBy: 'self', menu, soldOutToday: [] })),
+      http.get('/api/menu/draft', () =>
+        HttpResponse.json({ version: 1, updatedAtUtc: null, updatedBy: null, menu, changes: { added: [], changed: [], removed: [], count: 0 }, published: true, liveVersion: 1 }),
+      ),
+    )
+    renderApp('/menu', signedIn)
+    await screen.findByRole('switch', { name: 'Margherita sold out today' })
+    expectAccessible()
+    await userEvent.click(screen.getByRole('tab', { name: 'Edit menu' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Margherita' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Upload menu file' }))
+    expectAccessible()
+  })
 })
+

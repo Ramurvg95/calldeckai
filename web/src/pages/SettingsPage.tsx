@@ -4,7 +4,7 @@ import { ApiError, UnauthorizedError } from '../api/client.ts'
 import { useApi } from '../api/context.ts'
 import type { BusinessSettings, SettingsView } from '../api/types.ts'
 import { useBusiness, useRefreshBusiness } from '../business/context.ts'
-import { Button } from '../components/Button.tsx'
+import { Button, ButtonLink } from '../components/Button.tsx'
 import { Card } from '../components/Card.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { Skeleton } from '../components/Skeleton.tsx'
@@ -73,7 +73,7 @@ function placeErrors(problem: unknown, submitted: SettingsForm): PageErrors {
 /** Business settings (business-settings spec, design S4): every section on one page, saved at once. Staff see them read-only. */
 export function SettingsPage() {
   const api = useApi()
-  const { role } = useBusiness()
+  const { role, businessType } = useBusiness()
   const refreshBusiness = useRefreshBusiness()
   const load = useCallback((opts: { signal: AbortSignal }) => api.getSettings(opts), [api])
   const save = useCallback((version: number, settings: BusinessSettings) => api.saveSettings(version, settings), [api])
@@ -84,6 +84,16 @@ export function SettingsPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
         <p className="mt-1 text-sm text-slate-600">How your assistant answers, when you are open, and where alerts and transfers go.</p>
       </header>
+      {businessType === 'restaurant' && (
+        <Card title="Menu">
+          <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-slate-600">
+            <p>The menu callers order from: items, prices, sizes and extras. Upload a spreadsheet or edit it, then publish.</p>
+            <ButtonLink to="/menu" variant="primary">
+              Open the menu
+            </ButtonLink>
+          </div>
+        </Card>
+      )}
       <SettingsPanel load={load} save={save} readOnly={role === 'staff'} onSaved={refreshBusiness} />
     </section>
   )

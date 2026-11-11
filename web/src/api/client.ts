@@ -9,8 +9,14 @@ import type {
   ConversationDetail,
   ConversationListPage,
   InvitationPreview,
+  LiveMenu,
   Me,
   MemberRole,
+  Menu,
+  MenuDraft,
+  MenuImportMode,
+  MenuImportPreview,
+  MenuVersion,
   Overview,
   SentInvitation,
   SessionInfo,
@@ -171,8 +177,12 @@ export function createApiClient(options: ApiClientOptions) {
     acceptInvitation: (code: string, opts?: RequestOptions) =>
       request<{ tenantId: string }>('/api/invitations/accept', { ...opts, method: 'POST', body: { code } }),
 
+    // The restaurant's menu (restaurant-menu). Also under the admin area, through menuApi(prefix).
+    menu: menuApi(request, '/api/menu'),
+
     // The platform admin area (tenant-onboarding design O3).
     admin: {
+      menu: (id: string) => menuApi(request, `${adminBusiness(id)}/menu`),
       listBusinesses: (opts?: RequestOptions) => request<AdminBusiness[]>('/api/admin/businesses', opts),
       createBusiness: (business: { id: string; name: string; timeZone: string; type: BusinessType; trades: string[] }, opts?: RequestOptions) =>
         request<AdminBusiness>('/api/admin/businesses', { ...opts, method: 'POST', body: business }),
@@ -191,6 +201,29 @@ export function createApiClient(options: ApiClientOptions) {
     },
   }
 }
+
+type Request = <T>(path: string, options?: RequestOptions) => Promise<T>
+
+/** The menu endpoints under a prefix: the member's own (/api/menu) or a business in the admin area. */
+function menuApi(request: Request, prefix: string) {
+  return {
+    live: (opts?: RequestOptions) => request<LiveMenu>(prefix, opts),
+    draft: (opts?: RequestOptions) => request<MenuDraft>(`${prefix}/draft`, opts),
+    saveDraft: (version: number, menu: Menu, opts?: RequestOptions) =>
+      request<MenuDraft>(`${prefix}/draft`, { ...opts, method: 'PUT', body: { version, menu } }),
+    publish: (draftVersion: number, opts?: RequestOptions) => request<LiveMenu>(`${prefix}/publish`, { ...opts, method: 'POST', body: { draftVersion } }),
+    versions: (opts?: RequestOptions) => request<MenuVersion[]>(`${prefix}/versions`, opts),
+    restore: (version: number, draftVersion: number, opts?: RequestOptions) =>
+      request<MenuDraft>(`${prefix}/versions/${version}/restore`, { ...opts, method: 'POST', body: { draftVersion } }),
+    setSoldOut: (itemId: string, soldOut: boolean, opts?: RequestOptions) =>
+      request<LiveMenu>(`${prefix}/sold-out/${encodeURIComponent(itemId)}`, { ...opts, method: 'PUT', body: { soldOut } }),
+    /** Without accept, or with problems: the preview. With accept and no problems: the new draft. */
+    import: (csv: string, mode: MenuImportMode, accept: boolean, draftVersion: number, opts?: RequestOptions) =>
+      request<MenuImportPreview | MenuDraft>(`${prefix}/import`, { ...opts, method: 'POST', body: { csv, mode, accept, draftVersion } }),
+  }
+}
+
+export type MenuApi = ReturnType<typeof menuApi>
 
 const adminBusiness = (id: string) => `/api/admin/businesses/${encodeURIComponent(id)}`
 

@@ -203,4 +203,22 @@ describe('admin area', () => {
 
     await waitFor(() => expect(calls).toEqual(["create luigis-pizza Luigi's Pizza America/Chicago "]))
   })
+
+  // restaurant-menu task 3.2: the admin area's Menu tab, for restaurants only.
+  it('shows a Menu tab for restaurants only', async () => {
+    adminApi()
+    server.use(
+      http.get('/api/admin/businesses', () => HttpResponse.json([demo, { ...rapid, tenantId: 'luigis-pizza', name: "Luigi's Pizza", type: 'restaurant' }])),
+      http.get('/api/admin/businesses/:id/menu', () => HttpResponse.json({ version: null, publishedAtUtc: null, publishedBy: null, menu: { categories: [] }, soldOutToday: [] })),
+    )
+    const restaurantPage = renderApp('/admin/businesses/luigis-pizza', signedIn)
+    await userEvent.click(await screen.findByRole('tab', { name: 'Menu' }))
+    expect(await screen.findByText(/Not published yet/)).toBeInTheDocument()
+    restaurantPage.unmount()
+
+    renderApp('/admin/businesses/demo-main-street', signedIn)
+    await screen.findByRole('tab', { name: 'Settings' })
+    expect(screen.queryByRole('tab', { name: 'Menu' })).not.toBeInTheDocument()
+  })
 })
+

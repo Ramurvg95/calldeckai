@@ -7,6 +7,7 @@ import { ConversationDetailPage } from './pages/ConversationDetailPage.tsx'
 import { ConversationsPage } from './pages/ConversationsPage.tsx'
 import { JoinPage } from './pages/JoinPage.tsx'
 import { Layout, RequireAdmin, RequireBusiness } from './pages/Layout.tsx'
+import { MenuPage } from './pages/MenuPage.tsx'
 import { OverviewPage } from './pages/OverviewPage.tsx'
 import { SettingsPage } from './pages/SettingsPage.tsx'
 import { TeamPage } from './pages/TeamPage.tsx'
@@ -35,6 +36,7 @@ export const routes: RouteObject[] = [
                   { path: 'calendar', element: <CalendarPage /> },
                   { path: 'settings', element: <SettingsPage /> },
                   { path: 'team', element: <TeamPage /> },
+                  { path: 'menu', element: <MenuPage /> },
                 ],
               },
               {
