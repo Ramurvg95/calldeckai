@@ -71,10 +71,20 @@ Option { Id, Name, PriceDeltaCents }
     limit.
   - *Alternative:* splitting a menu over several items, or keeping menus in S3. Rejected for now: more writes and
     reads per call, and S3 is a new AWS service. To be revisited if real menus come near the limit.
+- *Measured (task 1.2):* a 500-item menu with 1,500 choice groups and 7,500 options compresses to **264 KB** with
+  realistic wording, and to **412 KB** in the worst case (random letters). So a menu of that size fits, but not
+  "far below". Typical menus (50–150 items) are far smaller.
+  - The random ids (about 9,500 of 13 characters) are a large share of the size.
+  - The documented next step, if real menus come near the limit, is **shared choice groups**: "Size" defined once and
+    used by every pizza. It is also how till systems model it, and easier to edit.
 - **Publish** is one transaction:
   1. put `MENU#V#{n+1}` (condition: absent);
   2. update `MENU#LIVE` to `n+1` (condition: still `n`);
-  3. a condition check that the draft is still at the version the user published.
+  3. an update of the draft, with the condition that it is still at the version the user published and not
+     published yet; the update records it as published (`PublishedAs`).
+
+  *Found in task 1.2:* without the "not published yet" condition, two publishes of the same draft both succeeded, as
+  versions n+1 and n+2. Saving the draft again clears the mark.
 
   Old versions beyond 20 are deleted afterwards (best effort).
 - **Draft saves** use the conditional version check from business-settings (S1): 409 with the current draft.

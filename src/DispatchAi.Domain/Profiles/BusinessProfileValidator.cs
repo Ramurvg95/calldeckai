@@ -65,7 +65,8 @@ public static partial class BusinessProfileValidator
         && TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out _)
         && TimeZoneInfo.TryConvertIanaIdToWindowsId(timeZone, out _);
 
-    private static void ValidateHours(List<ValidationError> errors, string field, IReadOnlyList<BusinessHours> hours)
+    /// <summary>Opening intervals: real days, closing after opening, no overlaps. Shared with menu item hours.</summary>
+    internal static void ValidateHours(List<ValidationError> errors, string field, IReadOnlyList<BusinessHours> hours)
     {
         for (var i = 0; i < hours.Count; i++)
         {

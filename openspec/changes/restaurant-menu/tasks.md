@@ -6,9 +6,9 @@ code broken on purpose, then the code restored.
 
 ## 1. M1: The menu model and storage
 
-- [ ] 1.1 Add the model, ids, limits and `MenuValidator` (M1). Verify: unit tests for "Item with a required size",
+- [x] 1.1 Add the model, ids, limits and `MenuValidator` (M1). Verify: unit tests for "Item with a required size",
   "Invalid choice group", each limit, negative totals, repeated names, and error paths.
-- [ ] 1.2 Add the menu store: draft (versioned), published versions with the live pointer (publish transaction),
+- [x] 1.2 Add the menu store: draft (versioned), published versions with the live pointer (publish transaction),
   keep 20, restore, and sold-out by local date (M2). Verify: DynamoDB Local tests for a stale draft save, concurrent
   publishes (one wins), the live pointer, pruning, "Next day" with a fixed clock across the time zone's midnight, and
   the size limit. Record the measured compressed size of a generated 500-item menu.
