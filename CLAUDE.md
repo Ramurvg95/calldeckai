@@ -120,6 +120,19 @@ OpenSpec CLI and Node come from nvm (`source ~/.bashrc`). Set `OPENSPEC_TELEMETR
   `web/src/settings/form.ts`. Saves log field names only. Gate 2026-11-10: 1248 .NET tests, lint, 162 Vitest tests,
   web build pass. Integration test classes that build a web host should share one per class (inotify limit 128 in
   WSL). After break proofs, rebuild before any `--no-build` run.
+- **Change `tenant-onboarding` (2026-11-11): 13/14 tasks (open: 6.2, the owner runs the flow in the browser).**
+  - **Admins:** `grant-admin`/`revoke-admin` (Development only) and `/admin`: create a business, edit its settings
+    and phone number, invite people.
+  - **Invitations:** `/join?code=`. 256-bit codes, only their SHA-256 stored; one use, 7 days, resend and revoke; a
+    verified email must match; 10 a minute per user.
+  - **Roles:** owner and staff, with `OwnerOnly` on settings saves, calendar changes and team changes. `/team` for
+    owners; the last owner is guarded by `OwnerCount` in `REGISTRY#TENANTS`.
+  - **Session:** `/api/session` needs no membership. Sign-in uses it, and the shell starts from it, with a switcher
+    for several businesses.
+  - **Storage:** the business-side items (`TENANT#`, `INVITE#`, `REGISTRY#`) are platform items, keyed from the
+    tenant context.
+  - **Login provider:** still to be chosen. `Invitations:AllowUnverifiedEmail` is Development only.
+  - **Gate 2026-11-11:** 1314 .NET tests, lint, 196 Vitest tests and the web build pass.
 - **How calls work:** all four D9 tools are live (`src/DispatchAi.Api/Webhooks/Tools/`), run by `VapiToolDispatcher`
   (one result per call, result XOR error, HTTP 200, 4 s budget, then the tool's `Fallback`); `ChangesState` tools run
   once per `toolCallId` (`IToolResultStore`). Routing (tenant, conversation) has the same budget; if storage is down,

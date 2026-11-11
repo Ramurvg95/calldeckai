@@ -1,11 +1,15 @@
 import { Navigate, type RouteObject } from 'react-router'
 import { ApiProvider } from './api/ApiProvider.tsx'
+import { AdminBusinessPage } from './pages/AdminBusinessPage.tsx'
+import { AdminPage } from './pages/AdminPage.tsx'
 import { CalendarPage } from './pages/CalendarPage.tsx'
 import { ConversationDetailPage } from './pages/ConversationDetailPage.tsx'
 import { ConversationsPage } from './pages/ConversationsPage.tsx'
-import { Layout } from './pages/Layout.tsx'
+import { JoinPage } from './pages/JoinPage.tsx'
+import { Layout, RequireAdmin, RequireBusiness } from './pages/Layout.tsx'
 import { OverviewPage } from './pages/OverviewPage.tsx'
 import { SettingsPage } from './pages/SettingsPage.tsx'
+import { TeamPage } from './pages/TeamPage.tsx'
 import { SignInPage } from './pages/SignInPage.tsx'
 import { RequireSession } from './session/RequireSession.tsx'
 
@@ -18,14 +22,28 @@ export const routes: RouteObject[] = [
       {
         element: <RequireSession />,
         children: [
+          { path: 'join', element: <JoinPage /> },
           {
             element: <Layout />,
             children: [
-              { index: true, element: <OverviewPage /> },
-              { path: 'calls', element: <ConversationsPage /> },
-              { path: 'conversations/:id', element: <ConversationDetailPage /> },
-              { path: 'calendar', element: <CalendarPage /> },
-              { path: 'settings', element: <SettingsPage /> },
+              {
+                element: <RequireBusiness />,
+                children: [
+                  { index: true, element: <OverviewPage /> },
+                  { path: 'calls', element: <ConversationsPage /> },
+                  { path: 'conversations/:id', element: <ConversationDetailPage /> },
+                  { path: 'calendar', element: <CalendarPage /> },
+                  { path: 'settings', element: <SettingsPage /> },
+                  { path: 'team', element: <TeamPage /> },
+                ],
+              },
+              {
+                element: <RequireAdmin />,
+                children: [
+                  { path: 'admin', element: <AdminPage /> },
+                  { path: 'admin/businesses/:id', element: <AdminBusinessPage /> },
+                ],
+              },
             ],
           },
         ],

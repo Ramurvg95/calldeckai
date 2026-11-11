@@ -16,6 +16,17 @@ export interface Me {
   timeZone: string | null
   /** False while the business has no address for urgent and safety alert emails. */
   notificationsConfigured: boolean
+  /** The member's role in this business (business-team). */
+  role: MemberRole
+}
+
+export type MemberRole = 'owner' | 'staff'
+
+/** GET /api/session: who is signed in and their businesses; answered without a membership (tenant-onboarding). */
+export interface SessionInfo {
+  userId: string
+  platformAdmin: boolean
+  businesses: { tenantId: string; name: string; role: MemberRole }[]
 }
 
 export interface ConversationListItem {
@@ -260,10 +271,58 @@ export interface SettingsLimits {
 export interface SettingsView {
   version: number
   updatedAtUtc: string | null
-  /** Who saved last: never another member's id. Null when written by the seed command. */
-  updatedBy: 'self' | 'other' | null
+  /** Who saved last: never another member's id. 'platform' is the admin area; null is the seed command. */
+  updatedBy: 'self' | 'other' | 'platform' | null
   greetingAsSpoken: string
   limits: SettingsLimits
   availableTrades: string[]
   settings: BusinessSettings
+}
+
+export type InvitationStatus = 'pending' | 'accepted' | 'revoked' | 'expired'
+
+export interface InvitationView {
+  inviteId: string
+  email: string
+  role: MemberRole
+  status: InvitationStatus
+  sentAtUtc: string
+  expiresAtUtc: string
+  emailSent: boolean
+  acceptedAtUtc: string | null
+}
+
+/** A new or re-sent invitation. The link is only ever in this response. */
+export interface SentInvitation {
+  invitation: InvitationView
+  link: string
+}
+
+export interface TeamMember {
+  userId: string
+  email: string | null
+  role: MemberRole
+  joinedAtUtc: string | null
+  /** Whether this is the signed-in user. */
+  you: boolean
+}
+
+export interface Team {
+  members: TeamMember[]
+  invitations: InvitationView[]
+}
+
+export interface InvitationPreview {
+  businessName: string
+  role: MemberRole
+  expiresAtUtc: string
+}
+
+export interface AdminBusiness {
+  tenantId: string
+  name: string
+  createdAtUtc: string | null
+  /** 0 until the invited owner joins. */
+  owners: number
+  phoneNumber: string | null
 }

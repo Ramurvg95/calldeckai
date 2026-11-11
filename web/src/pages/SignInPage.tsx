@@ -40,7 +40,8 @@ export function SignInPage() {
     setBusy(true)
     setError(null)
     try {
-      await api.getMe({ session, redirectOnUnauthorized: false })
+      // The session answers people who have not joined a business yet, so an invited person can sign in to accept.
+      await api.getSessionInfo({ session, redirectOnUnauthorized: false })
       signIn(session)
       void navigate(state.from && state.from !== '/sign-in' ? state.from : '/', { replace: true })
     } catch (failure) {
@@ -48,7 +49,7 @@ export function SignInPage() {
         failure instanceof UnauthorizedError
           ? 'That token was not accepted. Create a new one with dotnet user-jwts.'
           : failure instanceof ApiError && failure.status === 403
-            ? 'This user is not a member of a business. If you belong to several, enter the business id.'
+            ? 'That token has no valid user. Create a new one with dotnet user-jwts.'
             : 'Could not reach the server. Is the API running?',
       )
     } finally {
@@ -101,7 +102,16 @@ const highlights: { icon: IconName; text: string }[] = [
   { icon: 'alert', text: 'Emergencies flagged and escalated at once' },
 ]
 
-function SignInFrame({ children }: { children: ReactNode }) {
+/** The sign-in look, shared with the join page. */
+export function SignInFrame({
+  children,
+  title = 'Sign in to Dispatch AI',
+  subtitle = 'See every call, booking and follow-up in one place.',
+}: {
+  children: ReactNode
+  title?: string
+  subtitle?: string
+}) {
   return (
     <div className="flex min-h-screen bg-slate-50 font-sans text-slate-900">
       <aside className="hidden w-[44%] flex-col justify-between bg-gradient-to-br from-brand-700 to-brand-900 p-12 text-white lg:flex">
@@ -128,8 +138,8 @@ function SignInFrame({ children }: { children: ReactNode }) {
       </aside>
       <main className="flex flex-1 items-center justify-center px-4 py-12">
         <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-          <h1 className="text-2xl font-semibold tracking-tight">Sign in to Dispatch AI</h1>
-          <p className="mt-1 mb-6 text-sm text-slate-600">See every call, booking and follow-up in one place.</p>
+          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+          <p className="mt-1 mb-6 text-sm text-slate-600">{subtitle}</p>
           {children}
         </div>
       </main>

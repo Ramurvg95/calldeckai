@@ -27,7 +27,8 @@ public sealed record SettingsHours(DayOfWeek Day, string Opens, string Closes);
 public sealed record SettingsLimits(
     int BusinessName, int Greeting, int ServiceAreaDescription, int ApprovedGuidance, int AdditionalInstructions, int ServicedPostalCodes, int NotificationEmails);
 
-/// <param name="UpdatedBy"><c>self</c>, <c>other</c>, or null when last written by the seed command: never another member's id.</param>
+/// <param name="UpdatedBy"><c>self</c>, <c>other</c>, <c>platform</c> (the admin area), or null when last written by the seed
+/// command: never another member's or an admin's id.</param>
 /// <param name="GreetingAsSpoken">The assistant's first words with these settings.</param>
 public sealed record SettingsView(
     long Version,
@@ -59,6 +60,12 @@ public sealed partial class BusinessSettingsService(
     IBusinessProfileStore store, ITradeCatalog trades, ProfileLimits limits, ITenantContext tenant, ILogger<BusinessSettingsService> logger)
 {
     private const string TimeFormat = "HH:mm";
+
+    /// <summary>
+    /// Saves made from the admin area are recorded as <c>platform:{admin sub}</c> (tenant-onboarding design O3), and
+    /// members see them as made by "the platform".
+    /// </summary>
+    public const string PlatformUserPrefix = "platform:";
 
     public async Task<SettingsView?> GetAsync(string userId, CancellationToken cancellationToken = default) =>
         await store.GetSavedAsync(cancellationToken) is { } saved ? View(saved, userId) : null;
@@ -107,7 +114,7 @@ public sealed partial class BusinessSettingsService(
     private SettingsView View(SavedProfile saved, string userId) => new(
         saved.Version,
         saved.UpdatedAtUtc,
-        saved.UpdatedBy is null ? null : saved.UpdatedBy == userId ? "self" : "other",
+        saved.UpdatedBy is null ? null : saved.UpdatedBy == userId ? "self" : saved.UpdatedBy.StartsWith(PlatformUserPrefix, StringComparison.Ordinal) ? "platform" : "other",
         AssistantPromptBuilder.SpokenGreeting(saved.Profile, limits),
         new SettingsLimits(
             limits.BusinessNameMaxLength, limits.GreetingMaxLength, limits.ServiceAreaDescriptionMaxLength, limits.ApprovedGuidanceMaxLength,

@@ -50,6 +50,8 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<IAmazonDynamoDB>(sp => DynamoDbClientFactory.Create(sp.GetRequiredService<IOptions<DynamoDbOptions>>().Value));
 
         services.AddScoped<ITenantContext, TenantContext>();
+        services.AddScoped<MemberContext>();
+        services.AddScoped<IMemberContext>(sp => sp.GetRequiredService<MemberContext>());
         services.AddScoped<TenantKeys>();
         services.AddScoped<TenantScopedTable>();
         services.AddSingleton<PlatformTable>();
@@ -91,7 +93,13 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IPhoneNumberStore, DynamoPhoneNumberStore>();
         services.AddScoped<IToolResultStore, DynamoToolResultStore>();
         services.AddScoped<PhoneNumberService>();
-        services.AddScoped<IMembershipStore, DynamoMembershipStore>();
+        services.AddScoped<DynamoMembershipStore>();
+        services.AddScoped<IMembershipStore>(sp => sp.GetRequiredService<DynamoMembershipStore>());
+        services.AddScoped<IInvitationStore, DynamoInvitationStore>();
+        services.AddSingleton(configuration.GetSection(InvitationOptions.SectionName).Get<InvitationOptions>() ?? new InvitationOptions());
+        services.AddScoped<InvitationService>();
+        services.AddScoped<ITenantRegistry, DynamoTenantRegistry>();
+        services.AddScoped<IPlatformAdminStore, DynamoPlatformAdminStore>();
         services.AddScoped<ITradeConfigurationStore, DynamoTradeConfigurationStore>();
         services.AddScoped<TradeConfigurationService>();
         services.AddScoped<IScheduleStore, DynamoScheduleStore>();

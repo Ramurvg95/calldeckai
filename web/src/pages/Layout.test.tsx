@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
-import { meHandler } from '../test/fixtures.ts'
+import { memberHandlers } from '../test/fixtures.ts'
 import { renderApp } from '../test/renderApp.tsx'
 import { server } from '../test/server.ts'
 
@@ -13,7 +13,7 @@ const emptyList = () => http.get('/api/conversations', () => HttpResponse.json({
 // dashboard-redesign task 1.2: the app shell (design V2, spec "One layout for every signed-in page").
 describe('app shell', () => {
   it('marks the current page for assistive technology', async () => {
-    server.use(meHandler(), emptyList())
+    server.use(...memberHandlers(), emptyList())
     renderApp('/calls', signedIn)
 
     const nav = await screen.findByRole('navigation', { name: 'Main' })
@@ -24,7 +24,7 @@ describe('app shell', () => {
   })
 
   it('opens the phone menu from its button and closes it with Escape', async () => {
-    server.use(meHandler(), emptyList())
+    server.use(...memberHandlers(), emptyList())
     renderApp('/calls', signedIn)
 
     const button = await screen.findByRole('button', { name: 'Open menu' })
@@ -42,7 +42,7 @@ describe('app shell', () => {
   })
 
   it('closes the phone menu after navigating', async () => {
-    server.use(meHandler(), emptyList(), http.get('/api/calendar', () => HttpResponse.json({ connected: false, provider: null, calendarId: null, calendarName: null, status: null, connectedAtUtc: null })))
+    server.use(...memberHandlers(), emptyList(), http.get('/api/calendar', () => HttpResponse.json({ connected: false, provider: null, calendarId: null, calendarName: null, status: null, connectedAtUtc: null })))
     renderApp('/calls', signedIn)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Open menu' }))
@@ -53,7 +53,7 @@ describe('app shell', () => {
   })
 
   it('shows the business name and signs out', async () => {
-    server.use(meHandler(), emptyList())
+    server.use(...memberHandlers(), emptyList())
     renderApp('/calls', signedIn)
 
     expect(await screen.findByText('Main Street Home Services')).toBeInTheDocument()

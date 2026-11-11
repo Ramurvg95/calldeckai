@@ -1,9 +1,11 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
+using DispatchAi.Api.Admin;
 using DispatchAi.Api.Dashboard;
 using DispatchAi.Api.Webhooks;
 using DispatchAi.Api.Webhooks.Tools;
+using DispatchAi.Application.Tenancy;
 using DispatchAi.Infrastructure;
 using DispatchAi.Infrastructure.Telephony.Vapi;
 using Microsoft.AspNetCore.HttpLogging;
@@ -72,6 +74,7 @@ public static class DispatchAiApp
                     Window = TimeSpan.FromMinutes(1),
                     QueueLimit = 0,
                 }));
+            limiter.AddPolicy(InvitationsApi.RateLimitPolicy, InvitationsApi.Partition);
         });
 
         // Request lines, allow-listed headers and status only. Any header not on the allow-list, including
@@ -89,9 +92,13 @@ public static class DispatchAiApp
 
         var app = builder.Build();
 
+        CheckInvitationOptions(app.Environment, app.Services.GetRequiredService<InvitationOptions>());
+
         app.UseHttpLogging();
-        app.UseRateLimiter();
+
+        // Authentication first, so a rate limit can be per signed-in user (the invitations policy).
         app.UseAuthentication();
+        app.UseRateLimiter();
         app.UseAuthorization();
 
         if (app.Environment.IsDevelopment())
@@ -104,7 +111,27 @@ public static class DispatchAiApp
         app.MapDashboardApi();
         app.MapCalendarApi();
         app.MapSettingsApi();
+        app.MapSessionApi();
+        app.MapAdminApi();
+        app.MapTeamApi();
+        app.MapInvitationsApi();
 
         return app;
+    }
+
+    /// <summary>
+    /// tenant-onboarding design O4: accepting invitations without a verified email is for Development only, where
+    /// development tokens carry no email. Elsewhere the invitation link alone would be the credential.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">It is allowed outside Development.</exception>
+    public static void CheckInvitationOptions(IHostEnvironment environment, InvitationOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(environment);
+        ArgumentNullException.ThrowIfNull(options);
+        if (!environment.IsDevelopment() && options.AllowUnverifiedEmail)
+        {
+            throw new InvalidOperationException(
+                $"{InvitationOptions.SectionName}:AllowUnverifiedEmail is for Development only (current: {environment.EnvironmentName}).");
+        }
     }
 }

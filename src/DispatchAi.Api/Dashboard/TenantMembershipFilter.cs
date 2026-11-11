@@ -7,7 +7,7 @@ namespace DispatchAi.Api.Dashboard;
 /// The tenant never comes from the request itself: a <c>tenantId</c> in the query string or body is ignored, and
 /// <see cref="TenantHeader"/> only chooses among tenants the user is already a member of.
 /// </summary>
-public sealed class TenantMembershipFilter(IMembershipStore memberships, ITenantContext tenant, ILogger<TenantMembershipFilter> logger)
+public sealed class TenantMembershipFilter(IMembershipStore memberships, ITenantContext tenant, MemberContext member, ILogger<TenantMembershipFilter> logger)
     : IEndpointFilter
 {
     /// <summary>Selects the tenant for a user who belongs to several. Checked against their memberships.</summary>
@@ -26,16 +26,17 @@ public sealed class TenantMembershipFilter(IMembershipStore memberships, ITenant
             return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "The token has no subject.");
         }
 
-        IReadOnlyList<string> tenants;
+        IReadOnlyList<Membership> active;
         try
         {
-            tenants = await memberships.ListActiveTenantIdsAsync(subject, http.RequestAborted);
+            active = await memberships.ListActiveMembershipsAsync(subject, http.RequestAborted);
         }
         catch (ArgumentException)
         {
             return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "The token's subject is not a valid user id.");
         }
 
+        var tenants = active.Select(m => m.TenantId).ToList();
         var requested = http.Request.Headers[TenantHeader].ToString();
         var chosen = tenants switch
         {
@@ -58,6 +59,14 @@ public sealed class TenantMembershipFilter(IMembershipStore memberships, ITenant
         }
 
         tenant.Set(chosen);
+        var membership = active.First(m => m.TenantId == chosen);
+        if (membership.Role is null)
+        {
+            // Made before roles (tenant-onboarding design O1): an owner; its missing items are written once.
+            await memberships.CompleteLegacyMembershipAsync(subject, http.RequestAborted);
+        }
+
+        member.Set(membership.EffectiveRole);
         return await next(context);
     }
 }

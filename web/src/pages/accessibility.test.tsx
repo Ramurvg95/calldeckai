@@ -1,7 +1,8 @@
 import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
-import { call, detail, meHandler, overview, overviewHandler } from '../test/fixtures.ts'
+import { call, detail, memberHandlers, overview, overviewHandler } from '../test/fixtures.ts'
 import { renderApp } from '../test/renderApp.tsx'
 import { server } from '../test/server.ts'
 
@@ -44,7 +45,7 @@ describe('accessibility', () => {
 
   it('overview', async () => {
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       overviewHandler(
         overview({
           week: { calls: 1, booked: 1, callbacks: 0, safety: 0, abandoned: 0, afterHours: 0, averageReplyMs: 2000 },
@@ -59,7 +60,7 @@ describe('accessibility', () => {
   })
 
   it('calls', async () => {
-    server.use(meHandler(), http.get('/api/conversations', () => HttpResponse.json({ items: [call({ outcome: 'safety_escalated', safetyFlags: ['life_safety'] })], nextCursor: 'c' })))
+    server.use(...memberHandlers(), http.get('/api/conversations', () => HttpResponse.json({ items: [call({ outcome: 'safety_escalated', safetyFlags: ['life_safety'] })], nextCursor: 'c' })))
     renderApp('/calls?q=ram', signedIn)
     await screen.findByRole('table')
     expectAccessible()
@@ -67,7 +68,7 @@ describe('accessibility', () => {
 
   it('call detail', async () => {
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       http.get('/api/conversations/:id', () =>
         HttpResponse.json(detail({ notifications: [{ kind: 'urgent_booking', status: 'sent', sentAtUtc: '2026-11-30T15:02:00Z', recipients: 1, reason: null }] })),
       ),
@@ -79,7 +80,7 @@ describe('accessibility', () => {
 
   it('calendar', async () => {
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       http.get('/api/calendar', () => HttpResponse.json({ connected: false, provider: null, calendarId: null, calendarName: null, status: null, connectedAtUtc: null })),
     )
     renderApp('/calendar', signedIn)
@@ -93,7 +94,7 @@ describe('accessibility', () => {
       { day: 'monday', opens: '13:00', closes: '17:00' },
     ]
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       http.get('/api/settings', () =>
         HttpResponse.json({
           version: 1,
@@ -121,6 +122,61 @@ describe('accessibility', () => {
     )
     renderApp('/settings', signedIn)
     await screen.findByRole('region', { name: 'Transfers' })
+    expectAccessible()
+  })
+
+  it('join', async () => {
+    server.use(http.get('/api/invitations/preview', () => HttpResponse.json({ businessName: 'Rapid Plumbing', role: 'owner', expiresAtUtc: '2026-11-18T04:22:10Z' })))
+    renderApp('/join?code=MSDpfG1_cdWZ7aQx9VbKc2mN4pRtYw3hJ8eLsUoA6fG', signedIn)
+    await screen.findByRole('button', { name: 'Accept and join' })
+    expectAccessible()
+  })
+
+  it('team', async () => {
+    server.use(
+      ...memberHandlers(),
+      http.get('/api/team', () =>
+        HttpResponse.json({
+          members: [
+            { userId: 'demo-owner', email: 'owner@rapid.example', role: 'owner', joinedAtUtc: '2026-11-10T16:00:00Z', you: true },
+            { userId: 'staff-1', email: null, role: 'staff', joinedAtUtc: null, you: false },
+          ],
+          invitations: [
+            { inviteId: 'a'.repeat(32), email: 'tech@rapid.example', role: 'staff', status: 'pending', sentAtUtc: '2026-11-10T15:00:00Z', expiresAtUtc: '2026-11-17T15:00:00Z', emailSent: false, acceptedAtUtc: null },
+          ],
+        }),
+      ),
+    )
+    renderApp('/team', signedIn)
+    await screen.findByRole('region', { name: 'Members' })
+    expectAccessible()
+  })
+
+  it('admin', async () => {
+    server.use(
+      http.get('/api/session', () => HttpResponse.json({ userId: 'platform-owner', platformAdmin: true, businesses: [] })),
+      http.get('/api/admin/businesses', () =>
+        HttpResponse.json([{ tenantId: 'rapid-plumbing', name: 'Rapid Plumbing', createdAtUtc: '2026-11-11T04:08:57Z', owners: 0, phoneNumber: null }]),
+      ),
+    )
+    renderApp('/admin', signedIn)
+    await screen.findByRole('table')
+    expectAccessible()
+  })
+
+  it('admin business', async () => {
+    server.use(
+      http.get('/api/session', () => HttpResponse.json({ userId: 'platform-owner', platformAdmin: true, businesses: [] })),
+      http.get('/api/admin/businesses', () =>
+        HttpResponse.json([{ tenantId: 'rapid-plumbing', name: 'Rapid Plumbing', createdAtUtc: null, owners: 1, phoneNumber: '+12175550142' }]),
+      ),
+      http.get('/api/admin/businesses/:id/team', () => HttpResponse.json({ members: [], invitations: [] })),
+    )
+    renderApp('/admin/businesses/rapid-plumbing', signedIn)
+    await userEvent.click(await screen.findByRole('tab', { name: 'Team and invitations' }))
+    await screen.findByRole('region', { name: 'Invite someone' })
+    expectAccessible()
+    await userEvent.click(screen.getByRole('tab', { name: 'Phone number' }))
     expectAccessible()
   })
 })

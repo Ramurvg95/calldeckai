@@ -7,6 +7,8 @@ export interface SessionState {
   ended: 'expired' | null
   signIn: (session: Session) => void
   signOut: (reason?: 'expired') => void
+  /** Acts for this business from now on: sent as X-Tenant-Id (tenant-onboarding design O2). */
+  selectBusiness: (tenantId: string) => void
 }
 
 export const SessionContext = createContext<SessionState | null>(null)

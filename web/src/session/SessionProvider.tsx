@@ -20,6 +20,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setEnded(reason ?? null)
         setSession(null)
       },
+      selectBusiness: (tenantId) => {
+        if (!session || session.tenantId === tenantId) {
+          return
+        }
+        const next = { ...session, tenantId }
+        saveSession(next)
+        setSession(next)
+      },
     }),
     [session, ended],
   )

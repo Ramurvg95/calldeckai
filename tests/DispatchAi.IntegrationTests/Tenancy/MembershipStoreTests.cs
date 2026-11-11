@@ -29,7 +29,7 @@ public sealed class MembershipStoreTests(DynamoDbTableFixture fixture) : IClassF
     }
 
     private DynamoMembershipStore StoreFor(string? tenantId) =>
-        new(new PlatformTable(fixture.Client, Options), ContextFor(tenantId));
+        new(new PlatformTable(fixture.Client, Options), ContextFor(tenantId), TimeProvider.System);
 
     private static string NewSub() => $"user-{Guid.NewGuid():N}";
 

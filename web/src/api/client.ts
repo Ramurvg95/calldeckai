@@ -1,14 +1,20 @@
 import type { Session } from '../session/session.ts'
 import type {
+  AdminBusiness,
   BusinessSettings,
   CalendarInfo,
   CalendarStatus,
   CallFilters,
   ConversationDetail,
   ConversationListPage,
+  InvitationPreview,
   Me,
+  MemberRole,
   Overview,
+  SentInvitation,
+  SessionInfo,
   SettingsView,
+  Team,
 } from './types.ts'
 
 /** An API response that was not a success. `status` is the HTTP status code. */
@@ -143,8 +149,49 @@ export function createApiClient(options: ApiClientOptions) {
 
     saveSettings: (version: number, settings: BusinessSettings, opts?: RequestOptions) =>
       request<SettingsView>('/api/settings', { ...opts, method: 'PUT', body: { version, settings } }),
+
+    // Who is signed in, and their businesses: answered without a membership (tenant-onboarding design O2).
+    getSessionInfo: (opts?: RequestOptions) => request<SessionInfo>('/api/session', opts),
+
+    // The business's team (business-team). Changes need the owner role.
+    getTeam: (opts?: RequestOptions) => request<Team>('/api/team', opts),
+    invite: (email: string, role: MemberRole, opts?: RequestOptions) =>
+      request<SentInvitation>('/api/team/invitations', { ...opts, method: 'POST', body: { email, role } }),
+    resendInvitation: (inviteId: string, opts?: RequestOptions) =>
+      request<SentInvitation>(`/api/team/invitations/${encodeURIComponent(inviteId)}/resend`, { ...opts, method: 'POST' }),
+    revokeInvitation: (inviteId: string, opts?: RequestOptions) =>
+      request<undefined>(`/api/team/invitations/${encodeURIComponent(inviteId)}`, { ...opts, method: 'DELETE' }),
+    removeMember: (userId: string, opts?: RequestOptions) =>
+      request<undefined>(`/api/team/members/${encodeURIComponent(userId)}`, { ...opts, method: 'DELETE' }),
+
+    // Joining by invitation. The code is only ever sent in the query string of the preview and the body of accept.
+    previewInvitation: (code: string, opts?: RequestOptions) =>
+      request<InvitationPreview>(`/api/invitations/preview?code=${encodeURIComponent(code)}`, opts),
+    acceptInvitation: (code: string, opts?: RequestOptions) =>
+      request<{ tenantId: string }>('/api/invitations/accept', { ...opts, method: 'POST', body: { code } }),
+
+    // The platform admin area (tenant-onboarding design O3).
+    admin: {
+      listBusinesses: (opts?: RequestOptions) => request<AdminBusiness[]>('/api/admin/businesses', opts),
+      createBusiness: (business: { id: string; name: string; timeZone: string; trades: string[] }, opts?: RequestOptions) =>
+        request<AdminBusiness>('/api/admin/businesses', { ...opts, method: 'POST', body: business }),
+      getSettings: (id: string, opts?: RequestOptions) => request<SettingsView>(`${adminBusiness(id)}/settings`, opts),
+      saveSettings: (id: string, version: number, settings: BusinessSettings, opts?: RequestOptions) =>
+        request<SettingsView>(`${adminBusiness(id)}/settings`, { ...opts, method: 'PUT', body: { version, settings } }),
+      assignPhoneNumber: (id: string, e164: string, providerNumberId: string, opts?: RequestOptions) =>
+        request<AdminBusiness>(`${adminBusiness(id)}/phone-number`, { ...opts, method: 'PUT', body: { e164, providerNumberId } }),
+      getTeam: (id: string, opts?: RequestOptions) => request<Team>(`${adminBusiness(id)}/team`, opts),
+      invite: (id: string, email: string, role: MemberRole, opts?: RequestOptions) =>
+        request<SentInvitation>(`${adminBusiness(id)}/invitations`, { ...opts, method: 'POST', body: { email, role } }),
+      resendInvitation: (id: string, inviteId: string, opts?: RequestOptions) =>
+        request<SentInvitation>(`${adminBusiness(id)}/invitations/${encodeURIComponent(inviteId)}/resend`, { ...opts, method: 'POST' }),
+      revokeInvitation: (id: string, inviteId: string, opts?: RequestOptions) =>
+        request<undefined>(`${adminBusiness(id)}/invitations/${encodeURIComponent(inviteId)}`, { ...opts, method: 'DELETE' }),
+    },
   }
 }
+
+const adminBusiness = (id: string) => `/api/admin/businesses/${encodeURIComponent(id)}`
 
 async function problemBody(response: Response): Promise<unknown> {
   try {

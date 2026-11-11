@@ -17,7 +17,9 @@ namespace DispatchAi.IntegrationTests.Dashboard;
 /// mint tokens and memberships.
 /// </summary>
 /// <param name="logs">Receives the API's log messages, for tests that check what is logged.</param>
-public sealed class DashboardTestHost(WebApplicationFactory<Program> factory, DynamoDbTableFixture table, ILoggerProvider? logs = null)
+/// <param name="configure">More settings or services for this host, for example a fake email sender.</param>
+public sealed class DashboardTestHost(
+    WebApplicationFactory<Program> factory, DynamoDbTableFixture table, ILoggerProvider? logs = null, Action<IWebHostBuilder>? configure = null)
 {
     public const string Issuer = "dispatch-tests";
     public const string Audience = "dispatch-api";
@@ -26,7 +28,7 @@ public sealed class DashboardTestHost(WebApplicationFactory<Program> factory, Dy
 
     public DynamoDbTableFixture Table => table;
 
-    public HttpClient Client { get; } = factory.WithWebHostBuilder(host =>
+    private readonly WebApplicationFactory<Program> _app = factory.WithWebHostBuilder(host =>
     {
         host.UseSetting("Authentication:Schemes:Bearer:ValidIssuer", Issuer);
         host.UseSetting("Authentication:Schemes:Bearer:ValidAudiences:0", Audience);
@@ -38,14 +40,29 @@ public sealed class DashboardTestHost(WebApplicationFactory<Program> factory, Dy
         {
             host.ConfigureLogging(logging => logging.AddProvider(logs));
         }
-    }).CreateClient();
 
-    public static string Token(string? subject, byte[]? key = null, string audience = Audience, DateTime? expires = null)
+        configure?.Invoke(host);
+    });
+
+    private HttpClient? _client;
+
+    public HttpClient Client => _client ??= _app.CreateClient();
+
+    /// <summary>The app's services, for example the fake email sender.</summary>
+    public IServiceProvider Services => _app.Services;
+
+    public static string Token(string? subject, byte[]? key = null, string audience = Audience, DateTime? expires = null, string? email = null, bool emailVerified = false)
     {
         var claims = new Dictionary<string, object>();
         if (subject is not null)
         {
             claims["sub"] = subject;
+        }
+
+        if (email is not null)
+        {
+            claims["email"] = email;
+            claims["email_verified"] = emailVerified;
         }
 
         return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
@@ -85,7 +102,7 @@ public sealed class DashboardTestHost(WebApplicationFactory<Program> factory, Dy
         return context;
     }
 
-    public DynamoMembershipStore Memberships(string tenantId) => new(new PlatformTable(table.Client, Options), Context(tenantId));
+    public DynamoMembershipStore Memberships(string tenantId) => new(new PlatformTable(table.Client, Options), Context(tenantId), TimeProvider.System);
 
     public static string NewId(string prefix) => $"{prefix}-{Guid.NewGuid():N}";
 }

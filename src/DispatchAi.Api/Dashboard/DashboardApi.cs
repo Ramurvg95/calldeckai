@@ -25,7 +25,7 @@ public static class DashboardApi
 
         // Who the dashboard is signed in as, and for which business. The time zone lets the dashboard show times in the
         // business's local time (dashboard-web spec).
-        api.MapGet("/me", async (HttpContext http, ITenantContext tenant, IBusinessProfileStore profiles, CancellationToken cancellationToken) =>
+        api.MapGet("/me", async (HttpContext http, ITenantContext tenant, IMemberContext member, IBusinessProfileStore profiles, CancellationToken cancellationToken) =>
         {
             var profile = await profiles.GetAsync(cancellationToken);
             return Results.Ok(new MeResponse(
@@ -33,7 +33,8 @@ public static class DashboardApi
                 tenant.TenantId,
                 profile?.BusinessName,
                 profile?.TimeZone,
-                profile?.NotificationEmails.Count > 0));
+                profile?.NotificationEmails.Count > 0,
+                member.Role));
         })
             .WithName("GetMe")
             .WithSummary("The signed-in user and the business the request acts for.")
@@ -171,5 +172,6 @@ public static class DashboardApi
     /// <param name="BusinessName">Null if the business has no profile yet.</param>
     /// <param name="TimeZone">IANA time zone of the business, for example America/Chicago; null without a profile.</param>
     /// <param name="NotificationsConfigured">False while the business has no address for urgent and safety alerts.</param>
-    public sealed record MeResponse(string UserId, string TenantId, string? BusinessName, string? TimeZone, bool NotificationsConfigured);
+    /// <param name="Role">The member's role in this business (business-team spec).</param>
+    public sealed record MeResponse(string UserId, string TenantId, string? BusinessName, string? TimeZone, bool NotificationsConfigured, MemberRole Role);
 }

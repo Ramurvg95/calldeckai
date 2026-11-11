@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
-import { call, meHandler } from '../test/fixtures.ts'
+import { call, demoBusiness, memberHandlers, sessionHandler } from '../test/fixtures.ts'
 import { renderApp } from '../test/renderApp.tsx'
 import { server } from '../test/server.ts'
 
@@ -21,7 +21,7 @@ describe('conversation list', () => {
   // dashboard-web spec: "Conversations exist"
   it('shows one row per conversation, newest first, as returned', async () => {
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       listReturns(
         call({ id: 'c3', startedAtUtc: '2026-11-30T17:30:00Z' }),
         call({ id: 'c2', startedAtUtc: '2026-11-30T16:00:00Z' }),
@@ -42,7 +42,7 @@ describe('conversation list', () => {
 
   it('shows every column, with times in the business time zone', async () => {
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       listReturns(call({ trade: 'hvac', urgency: 'soon', outcome: 'lead_captured', durationSeconds: 184, callerName: 'Ram Patel', problem: 'Not heating' })),
     )
 
@@ -55,7 +55,7 @@ describe('conversation list', () => {
   })
 
   it('uses a different business time zone when the business has one', async () => {
-    server.use(meHandler({ userId: 'u', tenantId: 't', businessName: 'West', timeZone: 'America/Los_Angeles', notificationsConfigured: true }), listReturns(call()))
+    server.use(...memberHandlers({ userId: 'u', tenantId: 't', businessName: 'West', timeZone: 'America/Los_Angeles', notificationsConfigured: true, role: 'owner' }), listReturns(call()))
 
     renderApp('/calls', signedIn)
 
@@ -64,7 +64,7 @@ describe('conversation list', () => {
   })
 
   it('links each row to its detail page', async () => {
-    server.use(meHandler(), listReturns(call({ id: 'conv-42' })))
+    server.use(...memberHandlers(), listReturns(call({ id: 'conv-42' })))
 
     renderApp('/calls', signedIn)
 
@@ -73,7 +73,7 @@ describe('conversation list', () => {
   })
 
   it('shows calls still in progress', async () => {
-    server.use(meHandler(), listReturns(call({ outcome: null, durationSeconds: null, trade: null, urgency: null })))
+    server.use(...memberHandlers(), listReturns(call({ outcome: null, durationSeconds: null, trade: null, urgency: null })))
 
     renderApp('/calls', signedIn)
 
@@ -84,7 +84,7 @@ describe('conversation list', () => {
   // dashboard-web spec: "Safety flag is highlighted"
   it('marks a safety-escalated call with a text label, not colour alone', async () => {
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       listReturns(
         call({ id: 'safe', outcome: 'booked' }),
         call({ id: 'danger', outcome: 'safety_escalated', safetyFlags: ['life_safety'] }),
@@ -99,7 +99,7 @@ describe('conversation list', () => {
   })
 
   it('marks a call flagged for safety review after it ended', async () => {
-    server.use(meHandler(), listReturns(call({ outcome: 'info_only', safetyFlags: ['safety_review'] })))
+    server.use(...memberHandlers(), listReturns(call({ outcome: 'info_only', safetyFlags: ['safety_review'] })))
 
     renderApp('/calls', signedIn)
 
@@ -109,7 +109,7 @@ describe('conversation list', () => {
   })
 
   it('keeps the warning icon out of what screen readers announce', async () => {
-    server.use(meHandler(), listReturns(call({ outcome: 'safety_escalated', safetyFlags: ['life_safety'] })))
+    server.use(...memberHandlers(), listReturns(call({ outcome: 'safety_escalated', safetyFlags: ['life_safety'] })))
 
     renderApp('/calls', signedIn)
 
@@ -119,7 +119,7 @@ describe('conversation list', () => {
 
   // dashboard-web spec: "No conversations"
   it('shows an empty-state message instead of a table', async () => {
-    server.use(meHandler(), listReturns())
+    server.use(...memberHandlers(), listReturns())
 
     renderApp('/calls', signedIn)
 
@@ -131,7 +131,7 @@ describe('conversation list', () => {
     let release!: () => void
     const gate = new Promise<void>((resolve) => (release = resolve))
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       http.get('/api/conversations', async () => {
         await gate
         return HttpResponse.json({ items: [], nextCursor: null })
@@ -150,7 +150,7 @@ describe('conversation list', () => {
   it('shows an error with a retry action that loads the calls', async () => {
     let failures = 1
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       http.get('/api/conversations', () =>
         failures-- > 0 ? new HttpResponse(null, { status: 500 }) : HttpResponse.json({ items: [call()], nextCursor: null }),
       ),
@@ -168,7 +168,7 @@ describe('conversation list', () => {
 
   it('loads the next page with the cursor', async () => {
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       http.get('/api/conversations', ({ request }) =>
         new URL(request.url).searchParams.get('cursor') === 'page-2'
           ? HttpResponse.json({ items: [call({ id: 'older' })], nextCursor: null })
@@ -185,7 +185,7 @@ describe('conversation list', () => {
   })
 
   it('shows the business name in the header', async () => {
-    server.use(meHandler(), listReturns())
+    server.use(...memberHandlers(), listReturns())
 
     renderApp('/calls', signedIn)
 
@@ -195,9 +195,8 @@ describe('conversation list', () => {
   it('offers a retry when the business cannot be loaded', async () => {
     let failures = 1
     server.use(
-      http.get('/api/me', () =>
-        failures-- > 0 ? new HttpResponse(null, { status: 500 }) : HttpResponse.json({ userId: 'u', tenantId: 't', businessName: null, timeZone: null }),
-      ),
+      sessionHandler(),
+      http.get('/api/me', () => (failures-- > 0 ? new HttpResponse(null, { status: 500 }) : HttpResponse.json({ ...demoBusiness, businessName: null, timeZone: null }))),
       listReturns(),
     )
 
@@ -220,7 +219,7 @@ describe('conversation list', () => {
 
   it('keeps filters in the address, so a reload shows the same filtered list', async () => {
     const seen: string[] = []
-    server.use(meHandler(), recordingList(seen))
+    server.use(...memberHandlers(), recordingList(seen))
 
     renderApp('/calls?safety=true&outcome=booked&q=ram', signedIn)
 
@@ -234,7 +233,7 @@ describe('conversation list', () => {
 
   it('searches when the search is submitted, and filters when a filter changes', async () => {
     const seen: string[] = []
-    server.use(meHandler(), recordingList(seen))
+    server.use(...memberHandlers(), recordingList(seen))
     renderApp('/calls', signedIn)
     await rows()
 
@@ -247,7 +246,7 @@ describe('conversation list', () => {
 
   it('clears every filter with one action', async () => {
     const seen: string[] = []
-    server.use(meHandler(), recordingList(seen))
+    server.use(...memberHandlers(), recordingList(seen))
     renderApp('/calls?q=ram&safety=true', signedIn)
     await rows()
 
@@ -259,7 +258,7 @@ describe('conversation list', () => {
   })
 
   it('says when no call matches the filters', async () => {
-    server.use(meHandler(), listReturns())
+    server.use(...memberHandlers(), listReturns())
 
     renderApp('/calls?q=nobody', signedIn)
 
@@ -269,7 +268,7 @@ describe('conversation list', () => {
 
   // call-search spec "Older calls not searched"
   it('says when the search stopped at the limit and offers to search older calls', async () => {
-    server.use(meHandler(), http.get('/api/conversations', () => HttpResponse.json({ items: [], nextCursor: 'c1', scanLimitReached: true })))
+    server.use(...memberHandlers(), http.get('/api/conversations', () => HttpResponse.json({ items: [], nextCursor: 'c1', scanLimitReached: true })))
 
     renderApp('/calls?q=ram', signedIn)
 

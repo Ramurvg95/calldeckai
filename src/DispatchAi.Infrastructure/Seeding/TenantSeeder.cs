@@ -57,10 +57,17 @@ public sealed class TenantSeeder(IServiceScopeFactory scopes)
             await tradeConfigurations.SaveAsync(configuration, cancellationToken);
         }
 
+
+
+        // Registered by name, so seeded businesses are listed in the admin area like created ones (tenant-onboarding).
+        var registry = services.GetRequiredService<ITenantRegistry>();
+        await registry.UpsertAsync(seed.TenantId, seed.Profile.BusinessName, cancellationToken);
+
         var phoneNumbers = services.GetRequiredService<PhoneNumberService>();
         foreach (var number in seed.PhoneNumbers ?? [])
         {
             await phoneNumbers.AssignAsync(number, cancellationToken);
+            await registry.SetPhoneNumberAsync(seed.TenantId, number.E164, cancellationToken);
         }
 
         var memberships = services.GetRequiredService<IMembershipStore>();

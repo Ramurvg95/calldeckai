@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import type { ConversationDetail } from '../api/types.ts'
-import { call, demoBusiness, detail, meHandler } from '../test/fixtures.ts'
+import { call, demoBusiness, detail, memberHandlers } from '../test/fixtures.ts'
 import { renderApp } from '../test/renderApp.tsx'
 import { server } from '../test/server.ts'
 
@@ -23,7 +23,7 @@ describe('conversation detail', () => {
   // dashboard-web spec: "Open detail"
   it('opens from the list and shows the summary, transcript and outcome', async () => {
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       http.get('/api/conversations', () => HttpResponse.json({ items: [call({ id: 'conv-1' })], nextCursor: null })),
       detailReturns(detail()),
     )
@@ -38,7 +38,7 @@ describe('conversation detail', () => {
   })
 
   it('labels the intake summary as customer-reported, not a diagnosis', async () => {
-    server.use(meHandler(), detailReturns(detail()))
+    server.use(...memberHandlers(), detailReturns(detail()))
     renderApp('/conversations/conv-1', signedIn)
 
     const summary = within(await screen.findByRole('region', { name: 'Intake summary' }))
@@ -49,7 +49,7 @@ describe('conversation detail', () => {
   })
 
   it('shows each answer, marking uncertain ones, and what was not answered', async () => {
-    server.use(meHandler(), detailReturns(detail()))
+    server.use(...memberHandlers(), detailReturns(detail()))
     renderApp('/conversations/conv-1', signedIn)
 
     const summary = within(await screen.findByRole('region', { name: 'Intake summary' }))
@@ -63,7 +63,7 @@ describe('conversation detail', () => {
   })
 
   it('labels every transcript turn by speaker, in order, with its time into the call', async () => {
-    server.use(meHandler(), detailReturns(detail()))
+    server.use(...memberHandlers(), detailReturns(detail()))
     renderApp('/conversations/conv-1', signedIn)
 
     const turns = within(await screen.findByRole('region', { name: 'Transcript' })).getAllByRole('listitem')
@@ -76,7 +76,7 @@ describe('conversation detail', () => {
   })
 
   it('shows the booked appointment in local time', async () => {
-    server.use(meHandler(), detailReturns(detail()))
+    server.use(...memberHandlers(), detailReturns(detail()))
     renderApp('/conversations/conv-1', signedIn)
 
     const appointment = within(await screen.findByRole('region', { name: 'Appointment booked' }))
@@ -88,7 +88,7 @@ describe('conversation detail', () => {
 
   it('shows a requested callback', async () => {
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       detailReturns(
         detail({
           outcome: 'lead_captured',
@@ -108,7 +108,7 @@ describe('conversation detail', () => {
 
   it('shows the safety escalation with a text label and which rule fired', async () => {
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       detailReturns(
         detail({
           outcome: 'safety_escalated',
@@ -127,7 +127,7 @@ describe('conversation detail', () => {
   })
 
   it('explains a post-call safety review flag', async () => {
-    server.use(meHandler(), detailReturns(detail({ outcome: 'info_only', safetyFlags: ['safety_review'], appointment: null })))
+    server.use(...memberHandlers(), detailReturns(detail({ outcome: 'info_only', safetyFlags: ['safety_review'], appointment: null })))
     renderApp('/conversations/conv-1', signedIn)
 
     expect(await screen.findByText('Safety review')).toBeVisible()
@@ -135,14 +135,14 @@ describe('conversation detail', () => {
   })
 
   it('says when an old part of a long transcript was not stored', async () => {
-    server.use(meHandler(), detailReturns(detail({ transcriptTruncated: true })))
+    server.use(...memberHandlers(), detailReturns(detail({ transcriptTruncated: true })))
     renderApp('/conversations/conv-1', signedIn)
 
     expect(await screen.findByText(/only its most recent part was stored/)).toBeInTheDocument()
   })
 
   it('handles a call with no summary and no transcript', async () => {
-    server.use(meHandler(), detailReturns(detail({ outcome: 'abandoned', summary: null, transcript: [], appointment: null, callerNumber: null })))
+    server.use(...memberHandlers(), detailReturns(detail({ outcome: 'abandoned', summary: null, transcript: [], appointment: null, callerNumber: null })))
     renderApp('/conversations/conv-1', signedIn)
 
     expect(await screen.findByText('No transcript was stored for this call.')).toBeInTheDocument()
@@ -152,7 +152,7 @@ describe('conversation detail', () => {
 
   // dashboard-web spec: "Conversation not found"
   it('shows a not-found message for a 404', async () => {
-    server.use(meHandler(), detailReturns(detail({ id: 'someone-else' })))
+    server.use(...memberHandlers(), detailReturns(detail({ id: 'someone-else' })))
     renderApp('/conversations/conv-1', signedIn)
 
     expect(await screen.findByText('This call was not found.')).toBeInTheDocument()
@@ -163,7 +163,7 @@ describe('conversation detail', () => {
   it('shows loading, then an error with a retry that loads the call', async () => {
     let failures = 1
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       http.get('/api/conversations/:id', () =>
         failures-- > 0 ? new HttpResponse(null, { status: 500 }) : HttpResponse.json(detail()),
       ),
@@ -182,7 +182,7 @@ describe('conversation detail', () => {
   it('requests the id from the address', async () => {
     let requested: string | undefined
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       http.get('/api/conversations/:id', ({ params }) => {
         requested = String(params.id)
         return HttpResponse.json(detail({ id: String(params.id) }))
@@ -197,7 +197,7 @@ describe('conversation detail', () => {
   // business-notifications spec: "Notification status is visible on the call"
   it('shows a sent email alert with its local time and recipients', async () => {
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       detailReturns(detail({ notifications: [{ kind: 'safety', status: 'sent', sentAtUtc: '2026-11-30T15:01:00Z', recipients: 2, reason: null }] })),
     )
     renderApp('/conversations/conv-1', signedIn)
@@ -209,7 +209,7 @@ describe('conversation detail', () => {
 
   it('shows a failed email alert as not sent, with the reason', async () => {
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       detailReturns(detail({ notifications: [{ kind: 'urgent_booking', status: 'failed', sentAtUtc: null, recipients: 0, reason: 'unavailable' }] })),
     )
     renderApp('/conversations/conv-1', signedIn)
@@ -221,7 +221,7 @@ describe('conversation detail', () => {
 
   it('shows an alert skipped because no address is set', async () => {
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       detailReturns(detail({ notifications: [{ kind: 'urgent_callback', status: 'skipped', sentAtUtc: null, recipients: 0, reason: 'no_address' }] })),
     )
     renderApp('/conversations/conv-1', signedIn)
@@ -232,7 +232,7 @@ describe('conversation detail', () => {
   })
 
   it('has no alerts section for a call without alerts', async () => {
-    server.use(meHandler(), detailReturns(detail()))
+    server.use(...memberHandlers(), detailReturns(detail()))
     renderApp('/conversations/conv-1', signedIn)
 
     await screen.findByRole('region', { name: 'Transcript' })
@@ -240,14 +240,14 @@ describe('conversation detail', () => {
   })
 
   it('warns on every page while no notification address is set', async () => {
-    server.use(meHandler({ ...demoBusiness, notificationsConfigured: false }), detailReturns(detail()))
+    server.use(...memberHandlers({ ...demoBusiness, notificationsConfigured: false }), detailReturns(detail()))
     renderApp('/conversations/conv-1', signedIn)
 
     expect(await screen.findByText(/No notification address is set/)).toBeInTheDocument()
   })
 
   it('does not warn when an address is set', async () => {
-    server.use(meHandler(), detailReturns(detail()))
+    server.use(...memberHandlers(), detailReturns(detail()))
     renderApp('/conversations/conv-1', signedIn)
 
     await screen.findByRole('region', { name: 'Transcript' })
@@ -256,7 +256,7 @@ describe('conversation detail', () => {
 
   // live-transfer spec: "Dashboard shows the transfer"
   it('shows a transferred call with the time', async () => {
-    server.use(meHandler(), detailReturns(detail({ transfer: { status: 'transferring', atUtc: '2026-11-30T15:02:00Z', reason: null } })))
+    server.use(...memberHandlers(), detailReturns(detail({ transfer: { status: 'transferring', atUtc: '2026-11-30T15:02:00Z', reason: null } })))
     renderApp('/conversations/conv-1', signedIn)
 
     const transfer = within(await screen.findByRole('region', { name: 'Asked for a person' }))
@@ -265,7 +265,7 @@ describe('conversation detail', () => {
   })
 
   it('asks for a callback when the transfer was not answered', async () => {
-    server.use(meHandler(), detailReturns(detail({ transfer: { status: 'not_answered', atUtc: '2026-11-30T15:02:00Z', reason: 'no_answer' } })))
+    server.use(...memberHandlers(), detailReturns(detail({ transfer: { status: 'not_answered', atUtc: '2026-11-30T15:02:00Z', reason: 'no_answer' } })))
     renderApp('/conversations/conv-1', signedIn)
 
     const transfer = within(await screen.findByRole('region', { name: 'Asked for a person' }))
@@ -274,7 +274,7 @@ describe('conversation detail', () => {
   })
 
   it('shows a refused transfer with the reason', async () => {
-    server.use(meHandler(), detailReturns(detail({ transfer: { status: 'refused', atUtc: '2026-11-30T15:02:00Z', reason: 'outside_hours' } })))
+    server.use(...memberHandlers(), detailReturns(detail({ transfer: { status: 'refused', atUtc: '2026-11-30T15:02:00Z', reason: 'outside_hours' } })))
     renderApp('/conversations/conv-1', signedIn)
 
     const transfer = within(await screen.findByRole('region', { name: 'Asked for a person' }))
@@ -284,7 +284,7 @@ describe('conversation detail', () => {
 
   it('names the transfer alert', async () => {
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       detailReturns(detail({ notifications: [{ kind: 'transfer_requested', status: 'sent', sentAtUtc: '2026-11-30T15:02:00Z', recipients: 1, reason: null }] })),
     )
     renderApp('/conversations/conv-1', signedIn)
@@ -295,7 +295,7 @@ describe('conversation detail', () => {
   })
 
   it('has no transfer section when the caller did not ask for a person', async () => {
-    server.use(meHandler(), detailReturns(detail()))
+    server.use(...memberHandlers(), detailReturns(detail()))
     renderApp('/conversations/conv-1', signedIn)
 
     await screen.findByRole('region', { name: 'Transcript' })
@@ -305,7 +305,7 @@ describe('conversation detail', () => {
   // caller-confirmations task 3.2: sent, declined, failed and opted out
   it('shows each text to the caller with its status, apart from the email alerts', async () => {
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       detailReturns(
         detail({
           notifications: [
@@ -327,7 +327,7 @@ describe('conversation detail', () => {
 
   it('shows a failed and an opted-out text', async () => {
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       detailReturns(
         detail({
           notifications: [
@@ -349,7 +349,7 @@ describe('conversation detail', () => {
   // smoother-call-turns task 3.3: "Unmeasured latency is not zero"
   it('shows the call timing, with unmeasured parts as unknown', async () => {
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       detailReturns(
         detail({
           latency: {
@@ -374,7 +374,7 @@ describe('conversation detail', () => {
   })
 
   it('shows no timing for a call without it', async () => {
-    server.use(meHandler(), detailReturns(detail()))
+    server.use(...memberHandlers(), detailReturns(detail()))
     renderApp('/conversations/conv-1', signedIn)
 
     await screen.findByRole('region', { name: 'Transcript' })
@@ -384,7 +384,7 @@ describe('conversation detail', () => {
   // --- dashboard-redesign task 3.1: the detail layout (design V5) ---
 
   it('shows the transcript as messages, the caller and the assistant told apart', async () => {
-    server.use(meHandler(), detailReturns(detail()))
+    server.use(...memberHandlers(), detailReturns(detail()))
     renderApp('/conversations/conv-1', signedIn)
 
     const turns = within(await screen.findByRole('region', { name: 'Transcript' })).getAllByRole('listitem')
@@ -396,7 +396,7 @@ describe('conversation detail', () => {
 
   it('shows the outcome, urgency and safety as pills in the header', async () => {
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       detailReturns(detail({ outcome: 'safety_escalated', safetyFlags: ['life_safety'], appointment: null })),
     )
     renderApp('/conversations/conv-1', signedIn)

@@ -80,8 +80,16 @@ public sealed class DashboardAuthTests(WebApplicationFactory<Program> factory, D
         using var response = await GetMe(Token(user));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(new DashboardApi.MeResponse(user, tenant, null, null, false), await response.Content.ReadFromJsonAsync<DashboardApi.MeResponse>(Ct));
+        Assert.Equal(
+            new DashboardApi.MeResponse(user, tenant, null, null, false, Application.Tenancy.MemberRole.Owner),
+            await response.Content.ReadFromJsonAsync<DashboardApi.MeResponse>(ApiJson, Ct));
     }
+
+    /// <summary>As the API writes JSON: enums in snake case ("owner").</summary>
+    private static readonly System.Text.Json.JsonSerializerOptions ApiJson = new(System.Text.Json.JsonSerializerDefaults.Web)
+    {
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(System.Text.Json.JsonNamingPolicy.SnakeCaseLower) },
+    };
 
     // --- tenancy spec: "Tenant id in query string is ignored" ---
 
@@ -93,7 +101,7 @@ public sealed class DashboardAuthTests(WebApplicationFactory<Program> factory, D
 
         using var response = await GetMe(Token(user), query: $"?tenantId={tenantB}&tenant={tenantB}");
 
-        Assert.Equal(tenantA, (await response.Content.ReadFromJsonAsync<DashboardApi.MeResponse>(Ct))!.TenantId);
+        Assert.Equal(tenantA, (await response.Content.ReadFromJsonAsync<DashboardApi.MeResponse>(ApiJson, Ct))!.TenantId);
     }
 
     [Fact]
@@ -117,7 +125,7 @@ public sealed class DashboardAuthTests(WebApplicationFactory<Program> factory, D
         Assert.Equal(HttpStatusCode.Forbidden, (await GetMe(Token(user))).StatusCode);
 
         using var chosen = await GetMe(Token(user), tenantHeader: tenantB);
-        Assert.Equal(tenantB, (await chosen.Content.ReadFromJsonAsync<DashboardApi.MeResponse>(Ct))!.TenantId);
+        Assert.Equal(tenantB, (await chosen.Content.ReadFromJsonAsync<DashboardApi.MeResponse>(ApiJson, Ct))!.TenantId);
     }
 
     [Fact]

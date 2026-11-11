@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import type { ConversationDetail, ConversationListItem, Me, Overview, OverviewFigures } from '../api/types.ts'
+import type { ConversationDetail, ConversationListItem, Me, Overview, OverviewFigures, SessionInfo } from '../api/types.ts'
 
 export const demoBusiness: Me = {
   userId: 'demo-owner',
@@ -7,6 +7,7 @@ export const demoBusiness: Me = {
   businessName: 'Main Street Home Services',
   timeZone: 'America/Chicago',
   notificationsConfigured: true,
+  role: 'owner',
 }
 
 const zero: OverviewFigures = { calls: 0, booked: 0, callbacks: 0, safety: 0, abandoned: 0, afterHours: 0, averageReplyMs: null }
@@ -29,6 +30,15 @@ export const overviewHandler = (body: Overview = overview()) => http.get('/api/o
 
 /** /api/me for a signed-in member of the demo business. */
 export const meHandler = (me: Me = demoBusiness) => http.get('/api/me', () => HttpResponse.json(me))
+
+/** /api/session for a member of exactly that one business (tenant-onboarding), with or without the admin area. */
+export const sessionHandler = (me: Me = demoBusiness, platformAdmin = false) =>
+  http.get('/api/session', () =>
+    HttpResponse.json<SessionInfo>({ userId: me.userId, platformAdmin, businesses: [{ tenantId: me.tenantId, name: me.businessName ?? me.tenantId, role: me.role }] }),
+  )
+
+/** What the signed-in shell loads first: the session, then the business. */
+export const memberHandlers = (me: Me = demoBusiness) => [sessionHandler(me), meHandler(me)]
 
 export function call(overrides: Partial<ConversationListItem> = {}): ConversationListItem {
   return {

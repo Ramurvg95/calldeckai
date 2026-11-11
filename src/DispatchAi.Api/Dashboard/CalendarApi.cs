@@ -61,6 +61,7 @@ public static class CalendarApi
             return Results.Ok(new CalendarConnectResponse(authorization.AuthorizationUrl(state, Challenge(verifier))));
         })
             .WithName("ConnectCalendar")
+            .RequireOwner()
             .WithSummary("Starts connecting a calendar: returns the provider's consent page to send the member to.")
             .Produces<CalendarConnectResponse>()
             .ProducesProblem(StatusCodes.Status409Conflict);
@@ -113,6 +114,7 @@ public static class CalendarApi
             return Results.Ok(new CalendarStatusResponse(true, updated.Provider, updated.CalendarId, updated.CalendarName, updated.Status, updated.ConnectedAtUtc));
         })
             .WithName("ChooseCalendar")
+            .RequireOwner()
             .WithSummary("Chooses which of the connected account's calendars the business uses.")
             .Produces<CalendarStatusResponse>()
             .ProducesProblem(StatusCodes.Status400BadRequest);
@@ -132,6 +134,7 @@ public static class CalendarApi
             return Results.NoContent();
         })
             .WithName("DisconnectCalendar")
+            .RequireOwner()
             .WithSummary("Disconnects the calendar: revokes access at the provider where possible and deletes the stored credentials.")
             .Produces(StatusCodes.Status204NoContent);
 

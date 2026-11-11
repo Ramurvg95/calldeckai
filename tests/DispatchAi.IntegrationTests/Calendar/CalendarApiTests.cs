@@ -30,7 +30,7 @@ public sealed class CalendarApiTests(CalendarApiTests.Host host) : IClassFixture
         var (tenantId, user) = (DashboardTestHost.NewId("tenant"), DashboardTestHost.NewId("user"));
         var context = new TenantContext();
         context.Set(tenantId);
-        await new DynamoMembershipStore(new PlatformTable(host.Table.Client, host.Options), context).AddMemberAsync(user, Ct);
+        await new DynamoMembershipStore(new PlatformTable(host.Table.Client, host.Options), context, TimeProvider.System).AddMemberAsync(user, Ct);
         return (tenantId, DashboardTestHost.Token(user));
     }
 

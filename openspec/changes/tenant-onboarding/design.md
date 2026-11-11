@@ -41,6 +41,24 @@ All new items are in the existing single table.
 | Invitation (lookup) | `INVITE#{sha256(code)}` / `INVITE` | TenantId, InviteId, Status, ExpiresAtUtc, `ExpiresAt` (TTL, +30 days) | Found by the code's hash only. |
 | Invitation (business side) | `T#{tenant}` / `INVITE#{inviteId}` | Email, Role, Status, SentAtUtc, ExpiresAtUtc, CodeHash, CreatedBy | Listed on the Team page and in the admin area. |
 
+*Found during implementation (task 1.1):* the business-side items cannot be tenant items (`T#{tenant}`). A
+transaction goes through one guarded table, and the tenant table refuses `USER#` keys while the platform table refuses
+`T#` keys. So the business side, the registry and the invitations are **platform items**, and the platform table now
+also allows the prefixes `TENANT#` and `REGISTRY#`:
+
+| Item | PK / SK |
+|---|---|
+| Membership (business side) | `TENANT#{tenant}` / `MEMBER#{sub}` |
+| Invitation (business side) | `TENANT#{tenant}` / `INVITE#{inviteId}` |
+| Business registry | `REGISTRY#TENANTS` / `{tenantId}` (one partition, no GSI1: platform items are never indexed there) |
+
+- **Keys come from the tenant context.** The membership store builds every `TENANT#` key from the tenant context,
+  never from a request value or a parameter, which keeps the architecture rule that store methods take no tenant id.
+- **The registry is cross-tenant by design**, used only by the admin area and seed. It takes tenant ids and is not a
+  "Store".
+- **Two kinds of removal.** `DeactivateMemberAsync` keeps its old behaviour (it removes even the last owner, and only
+  keeps the count right). `RemoveMemberAsync` is the Team page's removal, with the last-owner guard.
+
 - **Code:** 32 random bytes (`RandomNumberGenerator`), base64url. Only its SHA-256 is stored. With 256 bits,
   guessing is not a practical threat, and the lookup needs no secret salt.
 - **Status:** `pending`, `accepted`, `revoked`. Expiry is computed from `ExpiresAtUtc`, never left to TTL deletion
@@ -134,6 +152,15 @@ answers 403 to staff. It is applied to:
 - **Rate limit:** preview and accept share a fixed window of 10 requests a minute per user and per IP. Over the limit
   gives 429.
 - **Logs:** the invite id and the tenant only.
+
+*Found during implementation (task 3.2):*
+- **Per-user limit.** ASP.NET's per-endpoint rate-limit policy takes one partition key, so the limit is **per
+  signed-in user**, not also per IP. With 256-bit codes, guessing is not practical either way.
+- **Pipeline order.** The rate limiter ran before authentication, so every request looked anonymous and all users
+  shared one limit. Authentication now runs first. The test "Too many attempts are refused" checks that another user
+  is not limited.
+- **Two safeguards.** Both the lookup item and the business-side record carry the "still pending and not expired"
+  conditions, so either one alone refuses a used, revoked or expired code.
 
 ### O5. Team (owners)
 

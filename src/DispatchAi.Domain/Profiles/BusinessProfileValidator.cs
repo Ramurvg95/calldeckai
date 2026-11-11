@@ -152,6 +152,9 @@ public static partial class BusinessProfileValidator
         }
     }
 
+    /// <summary>The address rule for alert addresses and invitations.</summary>
+    public static bool IsEmail(string? email) => email is not null && email.Length <= 254 && EmailPattern().IsMatch(email);
+
     // Deliberately simple: one "@", no spaces, a dot in the domain. The mail service is the final judge.
     [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
     private static partial Regex EmailPattern();

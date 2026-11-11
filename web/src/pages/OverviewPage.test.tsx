@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
-import { call, meHandler, overview, overviewHandler } from '../test/fixtures.ts'
+import { call, memberHandlers, overview, overviewHandler } from '../test/fixtures.ts'
 import { renderApp } from '../test/renderApp.tsx'
 import { server } from '../test/server.ts'
 
@@ -30,7 +30,7 @@ const busyWeek = overview({
 // dashboard-redesign task 4.2: the overview page (business-overview spec).
 describe('overview', () => {
   it('is the home page and shows the week with today beside each figure', async () => {
-    server.use(meHandler(), overviewHandler(busyWeek))
+    server.use(...memberHandlers(), overviewHandler(busyWeek))
     renderApp('/', signedIn)
 
     const figures = within(await screen.findByRole('group', { name: 'Last 7 days' }))
@@ -48,7 +48,7 @@ describe('overview', () => {
 
   // spec "A quiet day" and "the chart's numbers are available to screen readers"
   it('shows calls per day, quiet days included, also as a table', async () => {
-    server.use(meHandler(), overviewHandler(busyWeek))
+    server.use(...memberHandlers(), overviewHandler(busyWeek))
     renderApp('/', signedIn)
 
     const chart = within(await screen.findByRole('region', { name: 'Calls per day' }))
@@ -68,7 +68,7 @@ describe('overview', () => {
   })
 
   it("shows a column's value on hover and keyboard focus", async () => {
-    server.use(meHandler(), overviewHandler(busyWeek))
+    server.use(...memberHandlers(), overviewHandler(busyWeek))
     renderApp('/', signedIn)
     const column = await screen.findByRole('img', { name: 'Thursday, November 26: 0 calls' })
 
@@ -81,7 +81,7 @@ describe('overview', () => {
 
   // spec "Callback request listed"
   it('lists the calls that need follow-up, each with its reason and a link', async () => {
-    server.use(meHandler(), overviewHandler(busyWeek))
+    server.use(...memberHandlers(), overviewHandler(busyWeek))
     renderApp('/', signedIn)
 
     const list = within(await screen.findByRole('region', { name: 'Needs follow-up' }))
@@ -95,7 +95,7 @@ describe('overview', () => {
   })
 
   it('says when nothing needs follow-up, and links to all calls', async () => {
-    server.use(meHandler(), overviewHandler({ ...busyWeek, followUp: [] }))
+    server.use(...memberHandlers(), overviewHandler({ ...busyWeek, followUp: [] }))
     renderApp('/', signedIn)
 
     expect(await screen.findByText('Nothing to follow up this week.')).toBeInTheDocument()
@@ -104,7 +104,7 @@ describe('overview', () => {
 
   // spec "New business"
   it('shows a friendly empty state for a business without calls', async () => {
-    server.use(meHandler(), overviewHandler())
+    server.use(...memberHandlers(), overviewHandler())
     renderApp('/', signedIn)
 
     expect(await screen.findByText('No calls yet.')).toBeInTheDocument()
@@ -113,7 +113,7 @@ describe('overview', () => {
   })
 
   it('names the business number in the empty state when it is known', async () => {
-    server.use(meHandler(), overviewHandler(overview({ businessNumber: '+14016846065' })))
+    server.use(...memberHandlers(), overviewHandler(overview({ businessNumber: '+14016846065' })))
     renderApp('/', signedIn)
 
     expect(await screen.findByText(/Call \+14016846065 to try it./)).toBeInTheDocument()
@@ -122,7 +122,7 @@ describe('overview', () => {
   it('offers a retry when the overview cannot be loaded', async () => {
     let failures = 1
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       http.get('/api/overview', () => (failures-- > 0 ? new HttpResponse(null, { status: 500 }) : HttpResponse.json(busyWeek))),
     )
     renderApp('/', signedIn)

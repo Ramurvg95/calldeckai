@@ -3,15 +3,17 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 import { loadSession } from './session/session.ts'
-import { meHandler, overview, overviewHandler } from './test/fixtures.ts'
+import type { SessionInfo } from './api/types.ts'
+import { demoBusiness, meHandler, memberHandlers, overview, overviewHandler } from './test/fixtures.ts'
 import { renderApp } from './test/renderApp.tsx'
 import { server } from './test/server.ts'
 
+const session = (businesses: SessionInfo['businesses'], platformAdmin = false): SessionInfo => ({ userId: 'u', platformAdmin, businesses })
 
 describe('sign-in and sessions', () => {
   // dashboard-web spec: "Expired session"
   it('redirects to sign-in when the API responds with 401', async () => {
-    server.use(meHandler(), http.get('/api/overview', () => new HttpResponse(null, { status: 401 })))
+    server.use(...memberHandlers(), http.get('/api/overview', () => new HttpResponse(null, { status: 401 })))
 
     const { router } = renderApp('/', { token: 'expired-token' })
 
@@ -45,11 +47,12 @@ describe('sign-in and sessions', () => {
 
   it('signs in with a valid development token and opens the overview', async () => {
     server.use(
-      http.get('/api/me', ({ request }) =>
+      http.get('/api/session', ({ request }) =>
         request.headers.get('Authorization') === 'Bearer good-token'
-          ? HttpResponse.json({ userId: 'demo-owner', tenantId: 'demo-main-street', businessName: null, timeZone: null })
+          ? HttpResponse.json(session([{ tenantId: 'demo-main-street', name: 'Main Street', role: 'owner' }]))
           : new HttpResponse(null, { status: 401 }),
       ),
+      meHandler(),
       overviewHandler(),
     )
     const { router } = renderApp('/sign-in')
@@ -62,21 +65,19 @@ describe('sign-in and sessions', () => {
     expect(loadSession()).toEqual({ token: 'good-token' })
   })
 
-  it('returns to the page the user came from after signing in', async () => {
-    server.use(
-      http.get('/api/me', () => HttpResponse.json({ userId: 'u', tenantId: 't', businessName: null, timeZone: null })),
-    )
-    const { router } = renderApp('/conversations/abc')
+  it('returns to the page the user came from after signing in, with its query string', async () => {
+    server.use(...memberHandlers(), http.get('/api/conversations', () => HttpResponse.json({ items: [], nextCursor: null, scanLimitReached: false })))
+    const { router } = renderApp('/calls?q=ram')
     await screen.findByRole('heading', { name: 'Sign in to Dispatch AI' })
 
     await userEvent.type(screen.getByLabelText('Development token'), 'good-token')
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/conversations/abc'))
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/calls?q=ram'))
   })
 
   it('keeps the user on sign-in with a message when the token is rejected', async () => {
-    server.use(http.get('/api/me', () => new HttpResponse(null, { status: 401 })))
+    server.use(http.get('/api/session', () => new HttpResponse(null, { status: 401 })))
     const { router } = renderApp('/sign-in')
 
     await userEvent.type(screen.getByLabelText('Development token'), 'bad-token')
@@ -87,22 +88,28 @@ describe('sign-in and sessions', () => {
     expect(loadSession()).toBeNull()
   })
 
-  it('explains a token whose user is not a member of a business', async () => {
-    server.use(http.get('/api/me', () => HttpResponse.json({ title: 'Not a member' }, { status: 403 })))
+  // tenant-onboarding: a person who has not joined yet can sign in (to accept an invitation) and is told how to join.
+  it('signs in a person who is not a member yet, and says how to join', async () => {
+    server.use(http.get('/api/session', () => HttpResponse.json(session([]))))
     renderApp('/sign-in')
 
     await userEvent.type(screen.getByLabelText('Development token'), 'stranger')
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('not a member of a business')
+    expect(await screen.findByText('You are not a member of a business yet.')).toBeInTheDocument()
+    expect(screen.getByText(/Open the invitation link you were sent/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Overview' })).not.toBeInTheDocument()
   })
 
   it('sends the chosen business id with every request', async () => {
     const seen: (string | null)[] = []
     server.use(
+      http.get('/api/session', () =>
+        HttpResponse.json(session([{ tenantId: 'tenant-a', name: 'A Plumbing', role: 'owner' }, { tenantId: 'tenant-b', name: 'B Heating', role: 'staff' }])),
+      ),
       http.get('/api/me', ({ request }) => {
         seen.push(request.headers.get('X-Tenant-Id'))
-        return HttpResponse.json({ userId: 'u', tenantId: 'tenant-b', businessName: null, timeZone: null })
+        return HttpResponse.json({ ...demoBusiness, tenantId: request.headers.get('X-Tenant-Id'), role: 'owner' })
       }),
       http.get('/api/overview', ({ request }) => {
         seen.push(request.headers.get('X-Tenant-Id'))
@@ -116,13 +123,12 @@ describe('sign-in and sessions', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     await screen.findByRole('heading', { name: 'Overview' })
 
-    // The heading renders before the page's request completes, so wait for the request itself.
-    // Sign-in's check, the layout's /api/me, then the overview.
-    await waitFor(() => expect(seen).toEqual(['tenant-b', 'tenant-b', 'tenant-b']))
+    // The layout's /api/me, then the overview.
+    await waitFor(() => expect(seen).toEqual(['tenant-b', 'tenant-b']))
   })
 
   it('signs out', async () => {
-    server.use(meHandler(), overviewHandler())
+    server.use(...memberHandlers(), overviewHandler())
     const { router } = renderApp('/', { token: 'good-token' })
 
     await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }))

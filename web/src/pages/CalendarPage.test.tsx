@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CalendarInfo, CalendarStatus } from '../api/types.ts'
-import { meHandler } from '../test/fixtures.ts'
+import { memberHandlers } from '../test/fixtures.ts'
 import { renderApp } from '../test/renderApp.tsx'
 import { server } from '../test/server.ts'
 
@@ -35,7 +35,7 @@ describe('calendar page', () => {
   it('offers to connect when no calendar is connected, and sends the member to the consent page', async () => {
     const assign = vi.fn()
     vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, assign })
-    server.use(meHandler(), calendarReturns(notConnected), http.post('/api/calendar/connect', () => HttpResponse.json({ authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?state=s1' })))
+    server.use(...memberHandlers(), calendarReturns(notConnected), http.post('/api/calendar/connect', () => HttpResponse.json({ authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?state=s1' })))
 
     renderApp('/calendar', signedIn)
     await userEvent.click(await screen.findByRole('button', { name: 'Connect Google Calendar' }))
@@ -46,7 +46,7 @@ describe('calendar page', () => {
   it('shows the connected calendar and lets the member choose another one', async () => {
     let chosen: unknown
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       calendarReturns(connected),
       http.get('/api/calendar/calendars', () => HttpResponse.json(calendars)),
       http.put('/api/calendar', async ({ request }) => {
@@ -64,7 +64,7 @@ describe('calendar page', () => {
   })
 
   it('makes a connection that needs reconnecting visible', async () => {
-    server.use(meHandler(), calendarReturns({ ...connected, status: 'reconnect_needed' }))
+    server.use(...memberHandlers(), calendarReturns({ ...connected, status: 'reconnect_needed' }))
 
     renderApp('/calendar', signedIn)
 
@@ -83,7 +83,7 @@ describe('calendar page', () => {
     ['expired', 'took too long or was already used'],
     ['failed', 'could not be connected'],
   ])('reports the consent result "%s"', async (result, text) => {
-    server.use(meHandler(), calendarReturns(result === 'connected' ? connected : notConnected), http.get('/api/calendar/calendars', () => HttpResponse.json(calendars)))
+    server.use(...memberHandlers(), calendarReturns(result === 'connected' ? connected : notConnected), http.get('/api/calendar/calendars', () => HttpResponse.json(calendars)))
 
     renderApp(`/calendar?result=${result}`, signedIn)
 
@@ -94,7 +94,7 @@ describe('calendar page', () => {
     let deleted = 0
     let status = connected
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       http.get('/api/calendar', () => HttpResponse.json(status)),
       http.get('/api/calendar/calendars', () => HttpResponse.json(calendars)),
       http.delete('/api/calendar', () => {
@@ -116,7 +116,7 @@ describe('calendar page', () => {
   it('shows an error with a retry when the settings cannot be loaded', async () => {
     let calls = 0
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       http.get('/api/calendar', () => (++calls === 1 ? new HttpResponse(null, { status: 500 }) : HttpResponse.json(notConnected))),
     )
 
@@ -128,7 +128,7 @@ describe('calendar page', () => {
   })
 
   it('is reachable from the header', async () => {
-    server.use(meHandler(), http.get('/api/conversations', () => HttpResponse.json({ items: [], nextCursor: null })), calendarReturns(notConnected))
+    server.use(...memberHandlers(), http.get('/api/conversations', () => HttpResponse.json({ items: [], nextCursor: null })), calendarReturns(notConnected))
 
     renderApp('/calls', signedIn)
     await userEvent.click(await screen.findByRole('link', { name: 'Calendar' }))

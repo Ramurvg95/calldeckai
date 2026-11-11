@@ -127,6 +127,9 @@ with `npm run scan:secrets`.
 | `/conversations/{id}` | One call: summary, transcript, booking or callback, alerts, texts, transfer and timing (alert emails link here) |
 | `/calendar` | The connected calendar |
 | `/settings` | The business's settings: name, greeting (with what callers hear), time zone, opening hours, service area, services, what the assistant may say, alert addresses, transfers |
+| `/team` | Owners only in the sidebar: the business's members and invitations; invite, re-send, revoke, remove |
+| `/join?code=…` | Accepting an invitation ([onboarding.md](onboarding.md)) |
+| `/admin` | Platform admins only: every business, creating one, and each business's settings, phone number and team |
 
 **Settings.** The page saves every section at once and shows each validation error next to its field.
 - **Two people editing at once:** the settings carry a version. A save based on an older version is refused, and the
@@ -325,6 +328,20 @@ dotnet run --project src/DispatchAi.Api --urls http://127.0.0.1:5099            
 curl.exe -H "Authorization: Bearer <token>" http://127.0.0.1:5099/api/me
 # expect: {"userId":"demo-owner","tenantId":"demo-main-street","businessName":"Main Street Home Services","timeZone":"America/Chicago","notificationsConfigured":true}
 ```
+
+**More people, for trying onboarding ([onboarding.md](onboarding.md)).** Make a token for any name. Add an email to
+see the "wrong account" check:
+
+```powershell
+dotnet user-jwts create --name platform-owner --project src/DispatchAi.Api --output token   # then: grant-admin platform-owner
+dotnet user-jwts create --name new-owner --project src/DispatchAi.Api --output token
+dotnet user-jwts create --name new-owner --claim email=owner@rapid.example --claim email_verified=true --project src/DispatchAi.Api --output token
+dotnet run --project src/DispatchAi.Api -- grant-admin platform-owner    # revoke-admin to undo; Development only
+```
+
+- **Tokens without an email.** These can accept invitations only because `Invitations:AllowUnverifiedEmail` is true
+  in `appsettings.Development.json`. The app refuses to start with it anywhere else.
+- **Invitation emails** are written to `src/DispatchAi.Api/outbox/` (git-ignored), like alert emails.
 
 No token gives 401; a token whose user is not a member of any business gives 403. A user in several businesses picks
 one with the `X-Tenant-Id` header. A tenant id in the query string is always ignored.

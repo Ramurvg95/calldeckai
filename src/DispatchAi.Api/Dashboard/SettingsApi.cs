@@ -35,20 +35,10 @@ public static class SettingsApi
                 return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "settings is required.");
             }
 
-            return await service.SaveAsync(request.Version, request.Settings, UserId(http), cancellationToken) switch
-            {
-                SettingsSaveResult.Saved saved => Results.Ok(saved.View),
-                SettingsSaveResult.Invalid invalid => Results.ValidationProblem(
-                    invalid.Errors.GroupBy(e => e.Field).ToDictionary(g => g.Key, g => g.Select(e => e.Message).ToArray()),
-                    title: "Some settings are not valid. Nothing was saved."),
-                SettingsSaveResult.Conflict conflict => Results.Problem(
-                    statusCode: StatusCodes.Status409Conflict,
-                    title: "Someone else saved these settings. Your changes were not saved.",
-                    extensions: new Dictionary<string, object?> { ["current"] = conflict.Current }),
-                _ => NoProfile(),
-            };
+            return ToResult(await service.SaveAsync(request.Version, request.Settings, UserId(http), cancellationToken));
         })
             .WithName("SaveSettings")
+            .RequireOwner()
             .WithSummary("Saves all settings at once, if they are valid and still at the version they were based on.")
             .WithDescription("400: errors by field, nothing saved. 409: saved by someone else since that version; the current settings are under `current`.")
             .Produces<SettingsView>()
@@ -58,6 +48,20 @@ public static class SettingsApi
 
         return endpoints;
     }
+
+    /// <summary>A save's answer, shared with the admin area's save of a business's settings.</summary>
+    public static IResult ToResult(SettingsSaveResult result) => result switch
+    {
+        SettingsSaveResult.Saved saved => Results.Ok(saved.View),
+        SettingsSaveResult.Invalid invalid => Results.ValidationProblem(
+            invalid.Errors.GroupBy(e => e.Field).ToDictionary(g => g.Key, g => g.Select(e => e.Message).ToArray()),
+            title: "Some settings are not valid. Nothing was saved."),
+        SettingsSaveResult.Conflict conflict => Results.Problem(
+            statusCode: StatusCodes.Status409Conflict,
+            title: "Someone else saved these settings. Your changes were not saved.",
+            extensions: new Dictionary<string, object?> { ["current"] = conflict.Current }),
+        _ => NoProfile(),
+    };
 
     private static string UserId(HttpContext http) => http.User.FindFirst(TenantMembershipFilter.SubjectClaim)!.Value;
 

@@ -1,9 +1,9 @@
-import { useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { useBlocker } from 'react-router'
 import { ApiError, UnauthorizedError } from '../api/client.ts'
 import { useApi } from '../api/context.ts'
-import type { SettingsView } from '../api/types.ts'
-import { useRefreshBusiness } from '../business/context.ts'
+import type { BusinessSettings, SettingsView } from '../api/types.ts'
+import { useBusiness, useRefreshBusiness } from '../business/context.ts'
 import { Button } from '../components/Button.tsx'
 import { Card } from '../components/Card.tsx'
 import { Icon } from '../components/Icon.tsx'
@@ -70,15 +70,46 @@ function placeErrors(problem: unknown, submitted: SettingsForm): PageErrors {
   return errors
 }
 
-/** Business settings (business-settings spec, design S4): every section on one page, saved at once. */
+/** Business settings (business-settings spec, design S4): every section on one page, saved at once. Staff see them read-only. */
 export function SettingsPage() {
   const api = useApi()
+  const { role } = useBusiness()
+  const refreshBusiness = useRefreshBusiness()
+  const load = useCallback((opts: { signal: AbortSignal }) => api.getSettings(opts), [api])
+  const save = useCallback((version: number, settings: BusinessSettings) => api.saveSettings(version, settings), [api])
+
+  return (
+    <section className="space-y-6">
+      <header>
+        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+        <p className="mt-1 text-sm text-slate-600">How your assistant answers, when you are open, and where alerts and transfers go.</p>
+      </header>
+      <SettingsPanel load={load} save={save} readOnly={role === 'staff'} onSaved={refreshBusiness} />
+    </section>
+  )
+}
+
+/**
+ * Loads and edits one business's settings: the member's own (Settings page) or any business's (admin area,
+ * tenant-onboarding design O6). `load` and `save` must be stable (useCallback).
+ */
+export function SettingsPanel({
+  load,
+  save,
+  readOnly = false,
+  onSaved,
+}: {
+  load: (opts: { signal: AbortSignal }) => Promise<SettingsView>
+  save: (version: number, settings: BusinessSettings) => Promise<SettingsView>
+  readOnly?: boolean
+  onSaved?: () => void
+}) {
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<LoadState>({ status: 'loading' })
 
   useEffect(() => {
     const controller = new AbortController()
-    api.getSettings({ signal: controller.signal }).then(
+    load({ signal: controller.signal }).then(
       (view) => setState({ status: 'ready', view }),
       (failure: unknown) => {
         if (failure instanceof UnauthorizedError || controller.signal.aborted) {
@@ -89,15 +120,10 @@ export function SettingsPage() {
       },
     )
     return () => controller.abort()
-  }, [api, attempt])
+  }, [load, attempt])
 
   return (
-    <section className="space-y-6">
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-        <p className="mt-1 text-sm text-slate-600">How your assistant answers, when you are open, and where alerts and transfers go.</p>
-      </header>
-
+    <>
       {state.status === 'loading' && <Skeleton label="Loading settings…" lines={8} />}
 
       {state.status === 'error' && (
@@ -116,14 +142,22 @@ export function SettingsPage() {
         </div>
       )}
 
-      {state.status === 'ready' && <SettingsEditor initial={state.view} />}
-    </section>
+      {state.status === 'ready' && <SettingsEditor initial={state.view} save={save} readOnly={readOnly} onSaved={onSaved} />}
+    </>
   )
 }
 
-function SettingsEditor({ initial }: { initial: SettingsView }) {
-  const api = useApi()
-  const refreshBusiness = useRefreshBusiness()
+function SettingsEditor({
+  initial,
+  save: saveSettings,
+  readOnly,
+  onSaved,
+}: {
+  initial: SettingsView
+  save: (version: number, settings: BusinessSettings) => Promise<SettingsView>
+  readOnly: boolean
+  onSaved?: () => void
+}) {
   const [view, setView] = useState(initial)
   const [saved, setSaved] = useState(() => toForm(initial.settings))
   const [draft, setDraft] = useState(saved)
@@ -173,9 +207,9 @@ function SettingsEditor({ initial }: { initial: SettingsView }) {
     setJustSaved(false)
     const submitted = draft
     try {
-      adopt(await api.saveSettings(view.version, toSettings(submitted)))
+      adopt(await saveSettings(view.version, toSettings(submitted)))
       setJustSaved(true)
-      refreshBusiness()
+      onSaved?.()
     } catch (error: unknown) {
       if (error instanceof UnauthorizedError) {
         return
@@ -269,202 +303,212 @@ function SettingsEditor({ initial }: { initial: SettingsView }) {
         </div>
       )}
 
-      <Card title="Business">
-        <div className="space-y-5">
-          <TextField
-            name="businessName"
-            label="Business name"
-            value={draft.businessName}
-            onChange={(businessName) => edit({ businessName })}
-            maxLength={limits.businessName}
-            errors={fieldErrors.businessName}
-          />
-          <div className="space-y-3">
+      {readOnly && (
+        <p className="flex items-center gap-2 rounded-xl border border-info-border bg-info-bg px-4 py-3 text-sm text-info-fg">
+          <Icon name="user" className="h-4 w-4" />
+          Only an owner of the business can change these settings.
+        </p>
+      )}
+
+      {/* Disabling the fieldset disables every control in it: staff see the settings, read-only. */}
+      <fieldset disabled={readOnly} className="m-0 min-w-0 space-y-6 border-0 p-0">
+        <Card title="Business">
+          <div className="space-y-5">
             <TextField
-              name="greeting"
-              label="Greeting"
-              hint="What the assistant says when it answers a call."
-              value={draft.greeting}
-              onChange={(greeting) => edit({ greeting })}
-              maxLength={limits.greeting}
-              multiline
-              rows={2}
-              errors={fieldErrors.greeting}
+              name="businessName"
+              label="Business name"
+              value={draft.businessName}
+              onChange={(businessName) => edit({ businessName })}
+              maxLength={limits.businessName}
+              errors={fieldErrors.businessName}
             />
-            <div role="note" aria-label="Callers hear" className="rounded-lg border border-brand-100 bg-brand-50 px-4 py-3">
-              <p className="text-xs font-semibold tracking-wide text-brand-700 uppercase">Callers hear</p>
-              <p className="mt-1 text-sm text-slate-800">“{spokenGreeting(draft.businessName, draft.greeting, limits)}”</p>
-              <p className="mt-1 text-xs text-slate-500">If your greeting does not say it is an AI assistant, this is added in front.</p>
+            <div className="space-y-3">
+              <TextField
+                name="greeting"
+                label="Greeting"
+                hint="What the assistant says when it answers a call."
+                value={draft.greeting}
+                onChange={(greeting) => edit({ greeting })}
+                maxLength={limits.greeting}
+                multiline
+                rows={2}
+                errors={fieldErrors.greeting}
+              />
+              <div role="note" aria-label="Callers hear" className="rounded-lg border border-brand-100 bg-brand-50 px-4 py-3">
+                <p className="text-xs font-semibold tracking-wide text-brand-700 uppercase">Callers hear</p>
+                <p className="mt-1 text-sm text-slate-800">“{spokenGreeting(draft.businessName, draft.greeting, limits)}”</p>
+                <p className="mt-1 text-xs text-slate-500">If your greeting does not say it is an AI assistant, this is added in front.</p>
+              </div>
+            </div>
+            <div>
+              <label htmlFor={fieldId('timeZone')} className="block text-sm font-medium text-slate-800">
+                Time zone
+              </label>
+              <select
+                id={fieldId('timeZone')}
+                value={draft.timeZone}
+                onChange={(e) => edit({ timeZone: e.target.value })}
+                aria-invalid={fieldErrors.timeZone ? true : undefined}
+                className={`${inputClasses(Boolean(fieldErrors.timeZone))} mt-1.5 sm:max-w-sm`}
+              >
+                <optgroup label="United States">
+                  {zones.us.map((zone) => (
+                    <option key={zone} value={zone}>
+                      {zone.replaceAll('_', ' ')}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="All time zones">
+                  {zones.others.map((zone) => (
+                    <option key={zone} value={zone}>
+                      {zone.replaceAll('_', ' ')}
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+              <FieldErrors id={`${fieldId('timeZone')}-errors`} messages={fieldErrors.timeZone} />
             </div>
           </div>
-          <div>
-            <label htmlFor={fieldId('timeZone')} className="block text-sm font-medium text-slate-800">
-              Time zone
-            </label>
-            <select
-              id={fieldId('timeZone')}
-              value={draft.timeZone}
-              onChange={(e) => edit({ timeZone: e.target.value })}
-              aria-invalid={fieldErrors.timeZone ? true : undefined}
-              className={`${inputClasses(Boolean(fieldErrors.timeZone))} mt-1.5 sm:max-w-sm`}
-            >
-              <optgroup label="United States">
-                {zones.us.map((zone) => (
-                  <option key={zone} value={zone}>
-                    {zone.replaceAll('_', ' ')}
-                  </option>
-                ))}
-              </optgroup>
-              <optgroup label="All time zones">
-                {zones.others.map((zone) => (
-                  <option key={zone} value={zone}>
-                    {zone.replaceAll('_', ' ')}
-                  </option>
-                ))}
-              </optgroup>
-            </select>
-            <FieldErrors id={`${fieldId('timeZone')}-errors`} messages={fieldErrors.timeZone} />
-          </div>
-        </div>
-      </Card>
+        </Card>
 
-      <Card title="Opening hours">
-        <p className="mb-3 text-sm text-slate-600">In your time zone. Bookings are offered, and calls are counted as after hours, from these.</p>
-        <HoursEditor name="hours" days={draft.hours} onChange={(hours) => edit({ hours })} errors={errors?.hours ?? new Map()} />
-        <FieldErrors id={`${fieldId('hours')}-errors`} messages={fieldErrors.hours} />
-      </Card>
+        <Card title="Opening hours">
+          <p className="mb-3 text-sm text-slate-600">In your time zone. Bookings are offered, and calls are counted as after hours, from these.</p>
+          <HoursEditor name="hours" days={draft.hours} onChange={(hours) => edit({ hours })} errors={errors?.hours ?? new Map()} />
+          <FieldErrors id={`${fieldId('hours')}-errors`} messages={fieldErrors.hours} />
+        </Card>
 
-      <Card title="Service area">
-        <div className="space-y-5">
-          <TextField
-            name="serviceAreaDescription"
-            label="Description"
-            hint="How the assistant describes where you work, for example “Springfield and towns within 20 miles”."
-            value={draft.serviceAreaDescription}
-            onChange={(serviceAreaDescription) => edit({ serviceAreaDescription })}
-            maxLength={limits.serviceAreaDescription}
-            multiline
-            rows={2}
-            errors={fieldErrors.serviceAreaDescription}
-          />
-          <div>
+        <Card title="Service area">
+          <div className="space-y-5">
             <TextField
-              name="servicedPostalCodes"
-              label="Postal codes served"
-              hint="One per line, or separated by commas."
-              value={draft.postalCodes}
-              onChange={(postalCodes) => edit({ postalCodes })}
+              name="serviceAreaDescription"
+              label="Description"
+              hint="How the assistant describes where you work, for example “Springfield and towns within 20 miles”."
+              value={draft.serviceAreaDescription}
+              onChange={(serviceAreaDescription) => edit({ serviceAreaDescription })}
+              maxLength={limits.serviceAreaDescription}
               multiline
-              rows={3}
-              errors={fieldErrors.servicedPostalCodes}
+              rows={2}
+              errors={fieldErrors.serviceAreaDescription}
             />
-            <p className="mt-1 text-right text-xs text-slate-500 tabular-nums">
-              {postalCount} of {limits.servicedPostalCodes} postal codes
-            </p>
+            <div>
+              <TextField
+                name="servicedPostalCodes"
+                label="Postal codes served"
+                hint="One per line, or separated by commas."
+                value={draft.postalCodes}
+                onChange={(postalCodes) => edit({ postalCodes })}
+                multiline
+                rows={3}
+                errors={fieldErrors.servicedPostalCodes}
+              />
+              <p className="mt-1 text-right text-xs text-slate-500 tabular-nums">
+                {postalCount} of {limits.servicedPostalCodes} postal codes
+              </p>
+            </div>
           </div>
-        </div>
-      </Card>
+        </Card>
 
-      <Card title="Services">
-        <fieldset>
-          <legend className="text-sm text-slate-600">The trades your assistant takes calls for.</legend>
-          <div className="mt-3 flex flex-wrap gap-3">
-            {view.availableTrades.map((trade, i) => (
-              <label key={trade} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-800 has-checked:border-brand-600 has-checked:bg-brand-50">
-                <input
-                  id={i === 0 ? fieldId('enabledTrades') : undefined}
-                  type="checkbox"
-                  checked={draft.enabledTrades.includes(trade)}
-                  onChange={(e) =>
-                    edit({ enabledTrades: e.target.checked ? [...draft.enabledTrades, trade] : draft.enabledTrades.filter((t) => t !== trade) })
-                  }
-                  className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600"
-                />
-                {tradeLabel(trade)}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <FieldErrors id={`${fieldId('enabledTrades')}-errors`} messages={fieldErrors.enabledTrades} />
-      </Card>
-
-      <Card title="What the assistant may say">
-        <div className="space-y-5">
-          <p className="text-sm text-slate-600">Safety instructions (gas, sparks, carbon monoxide) come from the platform and cannot be changed here.</p>
-          <TextField
-            name="approvedGuidance"
-            label="Approved tips"
-            hint="Simple tips the assistant may share, for example where the main water shut-off usually is."
-            value={draft.approvedGuidance}
-            onChange={(approvedGuidance) => edit({ approvedGuidance })}
-            maxLength={limits.approvedGuidance}
-            multiline
-            rows={4}
-            errors={fieldErrors.approvedGuidance}
-          />
-          <TextField
-            name="additionalInstructions"
-            label="Extra instructions"
-            hint="How you like calls handled, for example “Ask for the best time to reach the caller.”"
-            value={draft.additionalInstructions}
-            onChange={(additionalInstructions) => edit({ additionalInstructions })}
-            maxLength={limits.additionalInstructions}
-            multiline
-            rows={4}
-            errors={fieldErrors.additionalInstructions}
-          />
-        </div>
-      </Card>
-
-      <AlertsCard
-        addresses={draft.notificationEmails}
-        max={limits.notificationEmails}
-        errors={fieldErrors.notificationEmails}
-        onChange={(notificationEmails) => edit({ notificationEmails })}
-      />
-
-      <Card title="Transfers">
-        <div className="space-y-5">
-          <TextField
-            name="transferNumber"
-            label="Transfer number"
-            type="tel"
-            placeholder="+12175550199"
-            hint="Callers who ask for a person are transferred here. Use the international format. Leave it empty to offer a callback instead."
-            value={draft.transferNumber}
-            onChange={(transferNumber) => edit({ transferNumber })}
-            errors={fieldErrors.transferNumber}
-          />
+        <Card title="Services">
           <fieldset>
-            <legend className="text-sm font-medium text-slate-800">When to transfer</legend>
-            <div className="mt-2 flex flex-wrap gap-4">
-              {(
-                [
-                  ['opening', 'During opening hours'],
-                  ['custom', 'Custom hours'],
-                ] as const
-              ).map(([mode, label]) => (
-                <label key={mode} className="flex items-center gap-2 text-sm text-slate-800">
+            <legend className="text-sm text-slate-600">The trades your assistant takes calls for.</legend>
+            <div className="mt-3 flex flex-wrap gap-3">
+              {view.availableTrades.map((trade, i) => (
+                <label key={trade} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-800 has-checked:border-brand-600 has-checked:bg-brand-50">
                   <input
-                    type="radio"
-                    name="transferHoursMode"
-                    checked={draft.transferHoursMode === mode}
-                    onChange={() => edit({ transferHoursMode: mode, ...(mode === 'custom' && draft.transferHoursMode !== 'custom' ? { transferHours: draft.hours } : {}) })}
-                    className="h-4 w-4 border-slate-300 text-brand-600 focus:ring-brand-600"
+                    id={i === 0 ? fieldId('enabledTrades') : undefined}
+                    type="checkbox"
+                    checked={draft.enabledTrades.includes(trade)}
+                    onChange={(e) =>
+                      edit({ enabledTrades: e.target.checked ? [...draft.enabledTrades, trade] : draft.enabledTrades.filter((t) => t !== trade) })
+                    }
+                    className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600"
                   />
-                  {label}
+                  {tradeLabel(trade)}
                 </label>
               ))}
             </div>
           </fieldset>
-          {draft.transferHoursMode === 'custom' && (
-            <HoursEditor name="transferHours" days={draft.transferHours} onChange={(transferHours) => edit({ transferHours })} errors={errors?.transferHours ?? new Map()} />
-          )}
-          <FieldErrors id={`${fieldId('transferHours')}-errors`} messages={fieldErrors.transferHours} />
-        </div>
-      </Card>
+          <FieldErrors id={`${fieldId('enabledTrades')}-errors`} messages={fieldErrors.enabledTrades} />
+        </Card>
 
-      {dirty && (
+        <Card title="What the assistant may say">
+          <div className="space-y-5">
+            <p className="text-sm text-slate-600">Safety instructions (gas, sparks, carbon monoxide) come from the platform and cannot be changed here.</p>
+            <TextField
+              name="approvedGuidance"
+              label="Approved tips"
+              hint="Simple tips the assistant may share, for example where the main water shut-off usually is."
+              value={draft.approvedGuidance}
+              onChange={(approvedGuidance) => edit({ approvedGuidance })}
+              maxLength={limits.approvedGuidance}
+              multiline
+              rows={4}
+              errors={fieldErrors.approvedGuidance}
+            />
+            <TextField
+              name="additionalInstructions"
+              label="Extra instructions"
+              hint="How you like calls handled, for example “Ask for the best time to reach the caller.”"
+              value={draft.additionalInstructions}
+              onChange={(additionalInstructions) => edit({ additionalInstructions })}
+              maxLength={limits.additionalInstructions}
+              multiline
+              rows={4}
+              errors={fieldErrors.additionalInstructions}
+            />
+          </div>
+        </Card>
+
+        <AlertsCard
+          addresses={draft.notificationEmails}
+          max={limits.notificationEmails}
+          errors={fieldErrors.notificationEmails}
+          onChange={(notificationEmails) => edit({ notificationEmails })}
+        />
+
+        <Card title="Transfers">
+          <div className="space-y-5">
+            <TextField
+              name="transferNumber"
+              label="Transfer number"
+              type="tel"
+              placeholder="+12175550199"
+              hint="Callers who ask for a person are transferred here. Use the international format. Leave it empty to offer a callback instead."
+              value={draft.transferNumber}
+              onChange={(transferNumber) => edit({ transferNumber })}
+              errors={fieldErrors.transferNumber}
+            />
+            <fieldset>
+              <legend className="text-sm font-medium text-slate-800">When to transfer</legend>
+              <div className="mt-2 flex flex-wrap gap-4">
+                {(
+                  [
+                    ['opening', 'During opening hours'],
+                    ['custom', 'Custom hours'],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <label key={mode} className="flex items-center gap-2 text-sm text-slate-800">
+                    <input
+                      type="radio"
+                      name="transferHoursMode"
+                      checked={draft.transferHoursMode === mode}
+                      onChange={() => edit({ transferHoursMode: mode, ...(mode === 'custom' && draft.transferHoursMode !== 'custom' ? { transferHours: draft.hours } : {}) })}
+                      className="h-4 w-4 border-slate-300 text-brand-600 focus:ring-brand-600"
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            {draft.transferHoursMode === 'custom' && (
+              <HoursEditor name="transferHours" days={draft.transferHours} onChange={(transferHours) => edit({ transferHours })} errors={errors?.transferHours ?? new Map()} />
+            )}
+            <FieldErrors id={`${fieldId('transferHours')}-errors`} messages={fieldErrors.transferHours} />
+          </div>
+        </Card>
+      </fieldset>
+
+      {dirty && !readOnly && (
         <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white/95 px-5 py-3 shadow-lg backdrop-blur">
           <p className="text-sm font-medium text-slate-800">You have unsaved changes.</p>
           <div className="flex gap-2">
@@ -495,7 +539,8 @@ function lastSaved(view: SettingsView, timeZone: string): string {
     return 'Not saved from the dashboard yet.'
   }
   const at = formatLocalDateTime(view.updatedAtUtc, timeZone)
-  return view.updatedBy === 'self' ? `Last saved ${at} by you.` : view.updatedBy === 'other' ? `Last saved ${at} by another member.` : `Last saved ${at}.`
+  const by = { self: ' by you', other: ' by another member', platform: ' by Dispatch AI' }
+  return `Last saved ${at}${view.updatedBy ? by[view.updatedBy] : ''}.`
 }
 
 function AlertsCard({ addresses, max, errors, onChange }: { addresses: string[]; max: number; errors: string[] | undefined; onChange: (addresses: string[]) => void }) {

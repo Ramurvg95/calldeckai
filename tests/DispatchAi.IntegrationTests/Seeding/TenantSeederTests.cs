@@ -71,7 +71,9 @@ public sealed class TenantSeederTests(DynamoDbTableFixture fixture) : IClassFixt
         Assert.Single(items, i => i["PK"].S == "USER#demo-owner");                    // one membership
         Assert.Equal(["TRADECFG#hvac", "TRADECFG#plumbing"],                          // one configuration per trade
             items.Where(i => i["SK"].S.StartsWith("TRADECFG#", StringComparison.Ordinal)).Select(i => i["SK"].S).Order());
-        Assert.Equal(6, items.Count);
+        Assert.Single(items, i => i["PK"].S == $"TENANT#{seed.TenantId}" && i["SK"].S == "MEMBER#demo-owner"); // its business side
+        Assert.Single(items, i => i["PK"].S == "REGISTRY#TENANTS" && i["SK"].S == seed.TenantId);           // registered once (tenant-onboarding)
+        Assert.Equal(8, items.Count);
 
         var mapping = await _services.GetRequiredService<IPhoneNumberStore>()
             .FindActiveAsync("vapi", seed.PhoneNumbers[0].ProviderNumberId, Ct);

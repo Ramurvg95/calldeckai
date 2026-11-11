@@ -25,7 +25,21 @@ public sealed class PlatformTable(IAmazonDynamoDB client, IOptions<DynamoDbOptio
     /// </summary>
     public const string OptOutPrefix = "OPTOUT#";
 
-    private static readonly string[] AllowedPrefixes = [PhonePrefix, E164Prefix, UserPrefix, CallPrefix, OAuthPrefix, OptOutPrefix];
+    /// <summary>
+    /// A business's access-control items (tenant-onboarding design O1): its members and invitations. Platform items,
+    /// so a membership change is one transaction with the user's side; keys are built from the tenant context only.
+    /// </summary>
+    public const string TenantPrefix = "TENANT#";
+
+    /// <summary>The list of businesses: <c>REGISTRY#TENANTS</c> / <c>{tenantId}</c>.</summary>
+    public const string RegistryPrefix = "REGISTRY#";
+
+    public const string TenantRegistryKey = RegistryPrefix + "TENANTS";
+
+    /// <summary>An invitation's lookup by the hash of its code: <c>INVITE#{sha256}</c> / <c>INVITE</c>.</summary>
+    public const string InvitePrefix = "INVITE#";
+
+    private static readonly string[] AllowedPrefixes = [PhonePrefix, E164Prefix, UserPrefix, CallPrefix, OAuthPrefix, OptOutPrefix, TenantPrefix, RegistryPrefix, InvitePrefix];
 
     protected override string Scope => "the platform items (" + string.Join(", ", AllowedPrefixes) + ")";
 

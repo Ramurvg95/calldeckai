@@ -21,5 +21,7 @@ export default defineConfig({
     // Only the theme file is processed, so the contrast test can read the tokens (dashboard-redesign task 1.1).
     css: { include: [/index\.css/] },
     restoreMocks: true,
+    // Times shown without a business time zone (the admin area) use the browser's; pinned so tests mean the same everywhere.
+    env: { TZ: 'UTC' },
   },
 })

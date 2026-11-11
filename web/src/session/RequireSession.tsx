@@ -8,7 +8,8 @@ export function RequireSession() {
   const location = useLocation()
 
   if (!session) {
-    const state: SignInRedirectState = { from: location.pathname }
+    // With the query string, so a join link's code survives signing in.
+    const state: SignInRedirectState = { from: location.pathname + location.search }
     return <Navigate to="/sign-in" replace state={state} />
   }
 

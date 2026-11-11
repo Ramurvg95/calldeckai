@@ -2,8 +2,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
-import type { BusinessSettings, SettingsView } from '../api/types.ts'
-import { meHandler } from '../test/fixtures.ts'
+import type { BusinessSettings, Me, SettingsView } from '../api/types.ts'
+import { demoBusiness, memberHandlers, sessionHandler } from '../test/fixtures.ts'
 import { renderApp } from '../test/renderApp.tsx'
 import { server } from '../test/server.ts'
 
@@ -47,13 +47,14 @@ interface Saved {
 }
 
 /** Serves GET /api/settings and records each PUT body; `respond` decides the PUT's answer. */
-function settingsApi(initial: SettingsView = view(), respond?: (body: Saved) => Response | Promise<Response>) {
+function settingsApi(initial: SettingsView = view(), respond?: (body: Saved) => Response | Promise<Response>, me: Me = demoBusiness) {
   const puts: Saved[] = []
   let meCalls = 0
   server.use(
+    sessionHandler(me),
     http.get('/api/me', () => {
       meCalls++
-      return HttpResponse.json({ userId: 'demo-owner', tenantId: 'demo', businessName: 'Main Street Home Services', timeZone: 'America/Chicago', notificationsConfigured: true })
+      return HttpResponse.json(me)
     }),
     http.get('/api/settings', () => HttpResponse.json(initial)),
     http.put('/api/settings', async ({ request }) => {
@@ -142,7 +143,7 @@ describe('settings page', () => {
 
   it('says when the business has no settings yet', async () => {
     server.use(
-      meHandler(),
+      ...memberHandlers(),
       http.get('/api/settings', () => HttpResponse.json({ title: 'This business has no settings yet. Contact support to set it up.' }, { status: 404 })),
     )
     renderApp('/settings', signedIn)

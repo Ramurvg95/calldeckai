@@ -26,7 +26,24 @@ business (tenant) the request acts for comes **only** from that user's active me
 | Member of several | Send `X-Tenant-Id: <tenant id>`; it must be one of theirs, otherwise `403` |
 
 A tenant id anywhere else in the request (query string, body) is ignored. Locally, tokens come from
-`dotnet user-jwts` (see [local-development.md](local-development.md)). In Stage 2 they come from Cognito.
+`dotnet user-jwts` (see [local-development.md](local-development.md)). In production they come from the login
+service, still to be chosen (tenant-onboarding).
+
+**Roles.** Each member is an `owner` or `staff` (business-team). Staff get `403` "Only an owner of this business can
+do this." on:
+- `PUT /api/settings`;
+- `POST /api/calendar/connect`, `PUT /api/calendar` and `DELETE /api/calendar`.
+
+Memberships made before roles existed are owners.
+
+### `GET /api/session`
+
+Needs a valid token but **no** membership, so it answers people who have not joined a business yet. It lists the
+signed-in user's businesses, by name, with their role in each. An empty list means "not a member of a business yet".
+
+```json
+{ "userId": "demo-owner", "businesses": [ { "tenantId": "demo-main-street", "name": "Main Street Home Services", "role": "owner" } ] }
+```
 
 Errors are [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457) (`application/problem+json`). Enum
 values are lowercase snake_case strings, for example `"urgent"`, `"safety_escalated"`.
@@ -38,7 +55,7 @@ times in it. `businessName` and `timeZone` are `null` if the business has no pro
 is `false` while the business has no address for alert emails: show a warning.
 
 ```json
-{ "userId": "demo-owner", "tenantId": "demo-main-street", "businessName": "Main Street Home Services", "timeZone": "America/Chicago", "notificationsConfigured": true }
+{ "userId": "demo-owner", "tenantId": "demo-main-street", "businessName": "Main Street Home Services", "timeZone": "America/Chicago", "notificationsConfigured": true, "role": "owner" }
 ```
 
 ### `GET /api/overview`
@@ -230,6 +247,57 @@ blank list entries are dropped. An empty `transferNumber` means none. Changes ap
 
 Each save is logged with the tenant, the member's user id, the new version and the names of the changed fields, never
 their values. Re-running `seed` overwrites settings edited here ([local-development.md](local-development.md)).
+
+### Team: `/api/team` (business-team)
+
+The signed-in member's own business. Every member can read; only owners change.
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/team` | `{ "members": [{ "userId", "email", "role", "joinedAtUtc", "you" }], "invitations": [...] }`. Invitations are listed with `status`: `pending`, `accepted`, `revoked` or `expired`. |
+| `POST /api/team/invitations` | Owners: `{ "email", "role": "staff" \| "owner" }`. Emails a join link. `201 { "invitation", "link" }`: the link is in this response only, once. `400` for a bad address; `409` if that address already has a pending invitation. |
+| `POST /api/team/invitations/{inviteId}/resend` | Owners: a new link; the old one stops working. `409` if accepted or revoked. |
+| `DELETE /api/team/invitations/{inviteId}` | Owners: revoke. `204`; `409` if accepted or revoked. |
+| `DELETE /api/team/members/{userId}` | Owners: remove a member. They get `403` from their next request. `409` for the last owner. |
+
+Admins have the same invitation endpoints for any business under `/api/admin/businesses/{id}/...`
+(`team`, `invitations`, `invitations/{inviteId}/resend`, `invitations/{inviteId}`), where the role defaults to
+`owner`.
+
+### Joining: `/api/invitations`
+
+Needs a valid token but no membership. Rate limited to 10 requests a minute per user, then `429`.
+
+- `GET /api/invitations/preview?code=` → `{ "businessName", "role", "expiresAtUtc" }`.
+- `POST /api/invitations/accept { "code" }` → `{ "tenantId" }`. The user is now a member of that business, with the
+  invited role, or keeps owner if they already were one.
+
+Any code that cannot be used (unknown, used, revoked or expired) gets the same `400`: "This invitation link is not
+valid. It may have been used, revoked or expired. Ask for a new one."
+
+If the token carries a verified `email` that is not the invited address, the answer is `400` "This invitation is for
+another address. Sign in with o***@rapid.example to accept it.", and the invitation stays pending. Tokens without a
+verified email can accept only where `Invitations:AllowUnverifiedEmail` is true (Development; startup refuses it
+elsewhere).
+
+Codes are 256-bit random values. Only their SHA-256 is stored, and neither codes nor addresses are logged.
+
+## Admin API (platform admins only)
+
+`/api/admin/*` needs a valid token **and** a platform admin. Anyone else gets `403` "This needs a platform admin.",
+including the owners of businesses. Admins are granted only by the developer command
+`dotnet run --project src/DispatchAi.Api -- grant-admin <user>`, and removed with `revoke-admin <user>`. Being an
+admin does not make anyone a member of a business: `/api/me` still answers `403` to an admin with no membership.
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/admin/businesses` | Every business, by name: `[{ "tenantId", "name", "createdAtUtc", "owners", "phoneNumber" }]`. `owners: 0` means the owner has not joined yet. |
+| `POST /api/admin/businesses` | `{ "id": "rapid-plumbing", "name": "Rapid Plumbing", "timeZone": "America/Chicago", "trades": ["plumbing"] }`. The settings start at Mon–Fri 08:00–17:00 and the greeting "Thanks for calling {name}. How can I help?". `201`; `400` with `errors` for `id` (3–40 lowercase letters, digits, hyphens), `name`, `timeZone`, `trades`; `409` if the id exists. |
+| `GET`/`PUT /api/admin/businesses/{id}/settings` | The business's settings, exactly as `GET`/`PUT /api/settings`. Members see an admin's save as `updatedBy: "platform"`. `404` for an unknown business. |
+| `PUT /api/admin/businesses/{id}/phone-number` | `{ "e164": "+12175550142", "providerNumberId": "<Vapi phone number id>" }`. Calls to that Vapi number now reach this business. `409` if another business has it. |
+
+Every change is logged as `Admin {adminId} {action} for business {id}`, with the changed field names for settings. It
+never includes values: no addresses, numbers or greetings.
 
 ## Vapi webhook
 
