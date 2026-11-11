@@ -3,6 +3,8 @@
   <ItemGroup>
     <!-- Sanitised real Vapi payloads (task 6.4), copied next to the test binaries for the contract tests. -->
     <None Include="Fixtures\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- At most 6 test classes at once: with more, the 1–2 s timing tests failed under load (2026-11-11). -->
+    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

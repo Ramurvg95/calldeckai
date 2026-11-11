@@ -45,6 +45,12 @@ public sealed record Conversation(
     public CallLatency? Latency { get; init; }
 
     /// <summary>
+    /// The business's type, recorded when the call's assistant is requested (business-types design B4), so each tool
+    /// call can be checked against it without another read. Null for calls from before types existed.
+    /// </summary>
+    public Domain.Profiles.BusinessType? BusinessType { get; init; }
+
+    /// <summary>
     /// The caller's name, from the call's booking or callback request (dashboard-redesign design V4), so the call list
     /// can be searched by it. Personal information: never logged.
     /// </summary>

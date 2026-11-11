@@ -2,7 +2,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DispatchAi.Application.BusinessTypes;
 using DispatchAi.Application.Conversations;
-using DispatchAi.Application.Profiles;
 using DispatchAi.Application.Telephony;
 using DispatchAi.Domain.Profiles;
 using DispatchAi.Infrastructure.Telephony.Vapi;
@@ -69,7 +68,6 @@ public sealed class VapiToolDispatcher(
     IToolResultStore results,
     CallAlertTrigger alerts,
     LiveCallControl control,
-    IBusinessProfileStore profiles,
     BusinessTypePacks packs,
     IOptions<VapiWebhookOptions> options,
     ILogger<VapiToolDispatcher> logger)
@@ -90,7 +88,9 @@ public sealed class VapiToolDispatcher(
     public async Task<IResult> DispatchAsync(VapiToolCalls message, Conversation conversation, CancellationToken cancellationToken)
     {
         control.ControlUrl = message.ControlUrl();
-        var offered = await OfferedAsync(cancellationToken);
+        // business-types design B4: the type recorded on the call when its assistant was built; no read, no wait. A call
+        // without one (from before types) runs its tools as before.
+        var offered = conversation.BusinessType is { } type ? packs.For(type) : null;
         var results = new JsonArray();
         foreach (var call in message.ToolCallList)
         {
@@ -99,9 +99,9 @@ public sealed class VapiToolDispatcher(
             // RunAsync as before. Every production tool belongs to a type (checked by a test), so only test tools are
             // offered by none.
             var name = call.Function.Name;
-            var outcome = offered.Unknown || offered.Pack.Tools.Contains(name) || !packs.OfferedByAny(name)
+            var outcome = offered is null || offered.Tools.Contains(name) || !packs.OfferedByAny(name)
                 ? await RunAsync(call, new ToolCallContext(conversation, message.CallerNumber, call.Id), cancellationToken)
-                : Refuse(name, offered.Pack.Type, conversation);
+                : Refuse(name, offered.Type, conversation);
             timer.Stop();
 
             // One line per tool call (task 10.2: real calls could not be diagnosed, nor latency measured, without it).
@@ -147,27 +147,6 @@ public sealed class VapiToolDispatcher(
         {
             ["results"] = new JsonArray([.. message.ToolCallList.Select(call => (JsonNode)new JsonObject { ["toolCallId"] = call.Id, ["error"] = error })]),
         });
-
-    /// <summary>
-    /// The business's type pack, read once per message and shared by all its tool calls (business-types design B4).
-    /// A business without a profile is home services, as before types existed. If the profile cannot be read, the type
-    /// is unknown and each tool runs as before this check, falling back on its own when storage fails.
-    /// </summary>
-    private async Task<(IBusinessTypePack Pack, bool Unknown)> OfferedAsync(CancellationToken cancellationToken)
-    {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromMilliseconds(options.Value.ToolBudgetMilliseconds));
-        try
-        {
-            var profile = await profiles.GetAsync(timeout.Token);
-            return (packs.For(profile?.BusinessType ?? BusinessType.HomeServices), false);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-        {
-            logger.LogWarning("The business type could not be read ({Error}); tools run without the type check.", exception.GetType().Name);
-            return (packs.For(BusinessType.HomeServices), true);
-        }
-    }
 
     private ToolOutcome Refuse(string name, BusinessType type, Conversation conversation)
     {

@@ -79,11 +79,14 @@ is offered by at least one pack, so a new tool cannot escape the check by being 
 
 This is defence in depth: the assistant never receives the definition, so a refusal means something is wrong.
 
-- **The cost.** `ToolCallContext` holds the conversation, not the profile. So the dispatcher reads the profile's type
-  once per `tool-calls` message, in the same scoped service the tools already use for the profile, and all its tool
-  calls share it.
-- **If the read fails** (storage down), the tools fall back as today. The safety screen's storage-free path stays
-  available to `intake_update`.
+- *Revised after the commit (found 2026-11-11):* the first version read the profile before every `tool-calls`
+  message. With storage hanging, that read came **before the safety screen**, and the "sparks" escalation answered
+  after 1036 ms against its 1000 ms limit.
+  - **Now:** the assistant request records the business's type on the conversation, also when the call is declined.
+    The dispatcher reads it from the conversation it already has, so the check costs no read and no wait.
+  - **Old calls:** a call recorded before types (no type on the conversation) runs its tools as before.
+  - **Real calls:** Vapi always sends the assistant request before any tool call, because that is how the call gets
+    its assistant.
 
 ### B5. API and dashboard
 

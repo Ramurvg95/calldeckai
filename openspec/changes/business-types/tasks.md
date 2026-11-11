@@ -79,4 +79,13 @@ code broken on purpose, then the code restored.
     never committed (checked: 0 repository files contain it). The scratch copies were deleted. **The owner rotates
     the secret.** Follow-up: the Development error page shows request headers, including `X-Vapi-Secret`, while the
     request log redacts them.
+- **Follow-up, after the commit (2026-11-11):**
+  - **The tool type check slowed the safety screen when storage hung**, because it read the profile first. It now
+    reads the type the assistant request records on the conversation (design B4 note).
+  - **Tests:** "A tool outside the type" now sends the assistant request first, as a real call does. A new test,
+    "A call from before types runs its tools as before", covers old calls. Two break proofs (type not recorded, type
+    ignored) failed the refusal test.
+  - **Suite flakiness:** the full suite had been failing different 1–2 s timing tests in each run. The older commits
+    `3530415` and `98a51bc` failed them too, so the code was not the cause. With at most 6 parallel test classes
+    (`tests/DispatchAi.IntegrationTests/xunit.runner.json`), three full runs passed 1367/1367.
 

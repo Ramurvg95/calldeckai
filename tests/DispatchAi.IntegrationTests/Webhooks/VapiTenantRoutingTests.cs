@@ -205,6 +205,8 @@ public sealed class VapiTenantRoutingTests(VapiTenantRoutingTests.Host host) : I
             "Luigi's Pizza", "America/Chicago", [new BusinessHours(DayOfWeek.Monday, new TimeOnly(11, 0), new TimeOnly(22, 0))],
             "", [], "Thanks for calling Luigi's.", "", "", []) { BusinessType = BusinessType.Restaurant }, Ct);
         var callId = NewCallId();
+        // As on a real call: the assistant is requested first (declined for a restaurant), which records the type.
+        await PostAsync(Fixture("tool-call-and-end-call/0001-assistant-request.json", numberId, callId));
         var node = JsonNode.Parse(Fixture("tool-call-and-end-call/0003-tool-calls.json", numberId, callId))!;
         node["message"]!["toolCallList"] = new JsonArray(
             new JsonObject { ["id"] = "tc-book", ["type"] = "function", ["function"] = new JsonObject { ["name"] = "book_appointment", ["arguments"] = new JsonObject { ["slotId"] = "s1", ["name"] = "Pat Caller" } } },
@@ -219,6 +221,21 @@ public sealed class VapiTenantRoutingTests(VapiTenantRoutingTests.Host host) : I
         Assert.Contains(host.Logs.Messages, m => m == $"Tool book_appointment refused on call {callId}: not offered for business type Restaurant.");
         Assert.DoesNotContain(host.Logs.Messages, m => m.Contains("Pat Caller", StringComparison.Ordinal) || m.Contains("my sink leaks", StringComparison.Ordinal));
         Assert.DoesNotContain(host.Logs.Messages, m => m.StartsWith("Tool book_appointment on call " + callId + ": ok", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_call_from_before_types_runs_its_tools_as_before()
+    {
+        var (tenantId, numberId) = await TenantWithNumberAsync();
+        var context = Context(tenantId);
+        await new DynamoBusinessProfileStore(new TenantScopedTable(host.Table.Client, context, Options), new TenantKeys(context), TimeProvider.System).SaveAsync(new BusinessProfile(
+            "Main Street Plumbing", "America/Chicago", [new BusinessHours(DayOfWeek.Monday, new TimeOnly(8, 0), new TimeOnly(17, 0))],
+            "Springfield", ["62701"], "Thanks for calling.", "", "", ["plumbing"]), Ct);
+
+        // No assistant request: the conversation has no type, as for calls made before this change.
+        var response = await PostAsync(WithToolCalls(Fixture("tool-call-and-end-call/0003-tool-calls.json", numberId, NewCallId()), ("tc1", """{ "statement": "my sink leaks" }""")));
+
+        Assert.False(response.GetProperty("results")[0].TryGetProperty("error", out _));
     }
 
     [Fact]

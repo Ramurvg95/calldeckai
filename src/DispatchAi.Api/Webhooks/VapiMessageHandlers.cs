@@ -74,6 +74,7 @@ public sealed class VapiAssistantRequestHandler(
     VapiTenantResolver tenants,
     VapiConversations conversations,
     AssistantService assistants,
+    IConversationStore conversationStore,
     IOptions<VapiWebhookOptions> webhook,
     IOptions<VapiAssistantOptions> assistantOptions,
     VapiKeyTerms keyTerms,
@@ -114,7 +115,7 @@ public sealed class VapiAssistantRequestHandler(
             return Results.Json(new { error = UnknownNumberMessage });
         }
 
-        if (await conversations.GetOrCreateAsync(message, cancellationToken) is null)
+        if (await conversations.GetOrCreateAsync(message, cancellationToken) is not { } conversation)
         {
             logger.LogWarning("Vapi assistant-request without a usable call id; declined.");
             return Results.Json(new { error = UnknownNumberMessage });
@@ -127,7 +128,15 @@ public sealed class VapiAssistantRequestHandler(
             return Results.Json(new { error = NotReadyMessage });
         }
 
-        if (await assistants.BuildAsync(cancellationToken) is not { } planned)
+        var plan = await assistants.BuildAsync(cancellationToken);
+
+        // business-types design B4: the call's tool calls are checked against this, read with the conversation.
+        if (plan.Type is { } type && conversation.BusinessType != type)
+        {
+            await conversationStore.SaveAsync(conversation with { BusinessType = type }, null, cancellationToken);
+        }
+
+        if (plan.Assistant is not { } planned)
         {
             logger.LogWarning("The tenant for call {CallId} has no business profile, or its business type cannot take calls yet; declined.", message.ProviderCallId);
             return Results.Json(new { error = NotReadyMessage });

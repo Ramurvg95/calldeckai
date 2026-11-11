@@ -91,19 +91,23 @@ public sealed class RegisteredBusinessTypes
 /// <summary>An assistant for one call: the prompt and the tools it may use.</summary>
 public sealed record PlannedAssistant(AssistantPrompt Prompt, IReadOnlySet<string> Tools);
 
+/// <param name="Type">Null when the business has no profile.</param>
+/// <param name="Assistant">Null when there is no profile, or the type cannot take calls yet.</param>
+public sealed record AssistantPlan(BusinessType? Type, PlannedAssistant? Assistant);
+
 /// <summary>Builds the current tenant's assistant through its type's pack (business-types design B3).</summary>
 public sealed class AssistantService(BusinessProfileService profiles, BusinessTypePacks packs)
 {
-    /// <summary>Null if the tenant has no profile yet, or its type cannot take calls yet.</summary>
-    public async Task<PlannedAssistant?> BuildAsync(CancellationToken cancellationToken = default)
+    public async Task<AssistantPlan> BuildAsync(CancellationToken cancellationToken = default)
     {
         if (await profiles.GetAsync(cancellationToken) is not { } profile)
         {
-            return null;
+            return new AssistantPlan(null, null);
         }
 
         var pack = packs.For(profile.BusinessType);
-        return await pack.BuildPromptAsync(profile, cancellationToken) is { } prompt ? new PlannedAssistant(prompt, pack.Tools) : null;
+        var prompt = await pack.BuildPromptAsync(profile, cancellationToken);
+        return new AssistantPlan(profile.BusinessType, prompt is null ? null : new PlannedAssistant(prompt, pack.Tools));
     }
 }
 
