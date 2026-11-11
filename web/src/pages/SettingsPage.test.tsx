@@ -426,4 +426,23 @@ describe('settings page', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/calls'))
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   })
+
+  // business-types task 3.2, spec "Restaurant settings".
+  it('shows a restaurant every shared section but not Services', async () => {
+    settingsApi(view({}, { businessType: 'restaurant', enabledTrades: [] }))
+    await openSettings()
+
+    for (const section of ['Business', 'Opening hours', 'Service area', 'What the assistant may say', 'Alerts', 'Transfers']) {
+      expect(screen.getByRole('region', { name: section })).toBeInTheDocument()
+    }
+    expect(screen.queryByRole('region', { name: 'Services' })).not.toBeInTheDocument()
+  })
+
+  it('shows home services the Services section', async () => {
+    settingsApi(view({}, { businessType: 'home_services' }))
+    await openSettings()
+
+    expect(screen.getByRole('region', { name: 'Services' })).toBeInTheDocument()
+  })
 })
+

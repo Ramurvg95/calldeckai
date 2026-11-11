@@ -250,6 +250,40 @@ public sealed class SettingsApiTests(SettingsApiTests.Host host) : IClassFixture
         Assert.Null(profile.TransferNumber);
     }
 
+    // --- business-types task 1.1: "Type cannot be changed" ---
+
+    [Fact]
+    public async Task Type_cannot_be_changed()
+    {
+        var (tenantId, _, token) = await TenantAsync();
+        var (version, settings) = await CurrentAsync(token);
+        Assert.Equal("home_services", settings["businessType"]!.GetValue<string>());
+        settings["businessType"] = "restaurant";
+        settings["enabledTrades"] = new JsonArray();
+
+        var (status, body) = await PutAsync(token, version, settings);
+
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        Assert.Equal(["businessType"], body["errors"]!.AsObject().Select(e => e.Key));
+        var saved = (await Store(tenantId).GetSavedAsync(Ct))!;
+        Assert.Equal((1L, BusinessType.HomeServices), (saved.Version, saved.Profile.BusinessType));
+    }
+
+    [Fact]
+    public async Task A_restaurant_saves_its_settings_without_trades_and_keeps_its_type()
+    {
+        var (tenantId, _, token) = await TenantAsync(Profile("Luigi's Pizza") with { EnabledTrades = [], BusinessType = BusinessType.Restaurant });
+        var (version, settings) = await CurrentAsync(token);
+        settings["greeting"] = "Thanks for calling Luigi's.";
+        settings.AsObject().Remove("businessType"); // a page that does not send it keeps the type
+
+        var (status, body) = await PutAsync(token, version, settings);
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal("restaurant", body["settings"]!["businessType"]!.GetValue<string>());
+        Assert.Equal(BusinessType.Restaurant, (await Store(tenantId).GetSavedAsync(Ct))!.Profile.BusinessType);
+    }
+
     // --- spec: "A save never overwrites a newer change" ---
 
     [Fact]

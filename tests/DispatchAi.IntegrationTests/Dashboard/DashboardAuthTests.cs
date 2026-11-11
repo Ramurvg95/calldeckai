@@ -81,7 +81,7 @@ public sealed class DashboardAuthTests(WebApplicationFactory<Program> factory, D
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(
-            new DashboardApi.MeResponse(user, tenant, null, null, false, Application.Tenancy.MemberRole.Owner),
+            new DashboardApi.MeResponse(user, tenant, null, null, false, Application.Tenancy.MemberRole.Owner, Domain.Profiles.BusinessType.HomeServices),
             await response.Content.ReadFromJsonAsync<DashboardApi.MeResponse>(ApiJson, Ct));
     }
 

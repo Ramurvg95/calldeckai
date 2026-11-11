@@ -2,6 +2,7 @@ import type { Session } from '../session/session.ts'
 import type {
   AdminBusiness,
   BusinessSettings,
+  BusinessType,
   CalendarInfo,
   CalendarStatus,
   CallFilters,
@@ -173,7 +174,7 @@ export function createApiClient(options: ApiClientOptions) {
     // The platform admin area (tenant-onboarding design O3).
     admin: {
       listBusinesses: (opts?: RequestOptions) => request<AdminBusiness[]>('/api/admin/businesses', opts),
-      createBusiness: (business: { id: string; name: string; timeZone: string; trades: string[] }, opts?: RequestOptions) =>
+      createBusiness: (business: { id: string; name: string; timeZone: string; type: BusinessType; trades: string[] }, opts?: RequestOptions) =>
         request<AdminBusiness>('/api/admin/businesses', { ...opts, method: 'POST', body: business }),
       getSettings: (id: string, opts?: RequestOptions) => request<SettingsView>(`${adminBusiness(id)}/settings`, opts),
       saveSettings: (id: string, version: number, settings: BusinessSettings, opts?: RequestOptions) =>

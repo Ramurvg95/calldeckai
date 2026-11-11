@@ -387,6 +387,28 @@ public sealed class AssistantBuilderTests
         Assert.All(tools, t => Assert.Null(Message(t, "request-start")["blocking"])); // Vapi's default: not blocking
     }
 
+    // business-types task 2.1: only the type's tools are sent; Vapi's own endCall always stays.
+    [Fact]
+    public void Only_the_offered_tools_are_sent()
+    {
+        var assistant = VapiAssistantBuilder.Build(Build(Profile(), Effective("plumbing")), new VapiAssistantOptions(), ToolServer, Secret, KeyTerms,
+            new HashSet<string> { VapiAssistantBuilder.TransferToPerson });
+
+        var tools = assistant["assistant"]!["model"]!["tools"]!.AsArray();
+        Assert.Equal(["transfer_to_person"], tools.Where(t => t!["function"] is not null).Select(t => t!["function"]!["name"]!.GetValue<string>()));
+        Assert.Equal("endCall", tools[^1]!["type"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void All_offered_tools_build_the_same_assistant_as_before()
+    {
+        var prompt = Build(Profile(), Effective("plumbing"));
+        string Json(IReadOnlySet<string>? tools) =>
+            VapiAssistantBuilder.Build(prompt, new VapiAssistantOptions(), ToolServer, Secret, KeyTerms, tools).ToJsonString();
+
+        Assert.Equal(Json(null), Json(new HashSet<string>(VapiAssistantBuilder.FunctionTools)));
+    }
+
     [Fact]
     public void Every_slow_tool_says_something_before_the_budget_ends()
     {

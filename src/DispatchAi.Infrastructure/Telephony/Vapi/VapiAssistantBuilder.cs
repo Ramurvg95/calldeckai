@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using DispatchAi.Application.Assistant;
+using DispatchAi.Application.BusinessTypes;
 using DispatchAi.Domain.Safety;
 
 namespace DispatchAi.Infrastructure.Telephony.Vapi;
@@ -226,11 +227,11 @@ public static class VapiVoiceSettings
 /// </summary>
 public static class VapiAssistantBuilder
 {
-    public const string IntakeUpdate = "intake_update";
-    public const string CheckAvailability = "check_availability";
-    public const string BookAppointment = "book_appointment";
-    public const string CaptureLead = "capture_lead";
-    public const string TransferToPerson = "transfer_to_person";
+    public const string IntakeUpdate = AssistantTools.IntakeUpdate;
+    public const string CheckAvailability = AssistantTools.CheckAvailability;
+    public const string BookAppointment = AssistantTools.BookAppointment;
+    public const string CaptureLead = AssistantTools.CaptureLead;
+    public const string TransferToPerson = AssistantTools.TransferToPerson;
 
     /// <summary>The webhook's default per-tool budget (<c>VapiWebhookOptions.ToolBudgetMilliseconds</c>).</summary>
     public const int DefaultToolBudgetMilliseconds = 4000;
@@ -247,13 +248,36 @@ public static class VapiAssistantBuilder
     /// <summary>Said by the assistant only at the end of a call (the prompt tells it so); Vapi then hangs up.</summary>
     public static readonly IReadOnlyList<string> EndCallPhrases = ["goodbye"];
 
+    /// <summary>
+    /// Keeps the function tools the business type offers, and every tool that is not ours (Vapi's own <c>endCall</c>).
+    /// </summary>
+    private static JsonArray Only(IReadOnlySet<string>? offered, JsonArray all)
+    {
+        if (offered is null)
+        {
+            return all;
+        }
+
+        for (var i = all.Count - 1; i >= 0; i--)
+        {
+            if (all[i]?["function"]?["name"]?.GetValue<string>() is { } name && !offered.Contains(name))
+            {
+                all.RemoveAt(i);
+            }
+        }
+
+        return all;
+    }
+
     /// <param name="toolServerUrl">Absolute URL of this backend's webhook, which every tool calls.</param>
     /// <param name="webhookSecret">
     /// Sent in each tool's <c>server.headers</c>: Vapi attaches the org credential only to URLs from saved configuration
     /// (design D4). Vapi echoes it back in later payloads, so raw bodies are never logged or stored (design D2).
     /// </param>
     /// <param name="keyTerms">The validated platform key terms (smoother-call-turns design S2).</param>
-    public static JsonObject Build(AssistantPrompt prompt, VapiAssistantOptions options, string toolServerUrl, string webhookSecret, VapiKeyTerms keyTerms)
+    /// <param name="tools">The tools the business's type offers (business-types design B3); null sends every tool.</param>
+    public static JsonObject Build(
+        AssistantPrompt prompt, VapiAssistantOptions options, string toolServerUrl, string webhookSecret, VapiKeyTerms keyTerms, IReadOnlySet<string>? tools = null)
     {
         ArgumentNullException.ThrowIfNull(prompt);
         ArgumentNullException.ThrowIfNull(options);
@@ -302,7 +326,7 @@ public static class VapiAssistantBuilder
                     ["provider"] = options.ModelProvider,
                     ["model"] = options.Model,
                     ["messages"] = new JsonArray(new JsonObject { ["role"] = "system", ["content"] = prompt.SystemPrompt }),
-                    ["tools"] = new JsonArray(
+                    ["tools"] = Only(tools, new JsonArray(
                         Tool(IntakeUpdate,
                             "Call after every caller turn about the problem. Returns the single next question to ask, or what to do next.",
                             new JsonObject
@@ -342,7 +366,7 @@ public static class VapiAssistantBuilder
                         Tool(TransferToPerson,
                             "Asks to connect the caller to a person at the business. Only when the caller asks for a person; the backend decides whether that is possible now.",
                             new JsonObject { ["reason"] = Text("Optional: why the caller wants a person, in a few words.") }),
-                        new JsonObject { ["type"] = "endCall" }),
+                        new JsonObject { ["type"] = "endCall" })),
                 },
                 ["serverMessages"] = new JsonArray([.. ServerMessages.Select(m => (JsonNode)m)]),
                 ["startSpeakingPlan"] = StartSpeakingPlan(options),

@@ -18,7 +18,11 @@ export interface Me {
   notificationsConfigured: boolean
   /** The member's role in this business (business-team). */
   role: MemberRole
+  /** What kind of business it is (business-types). */
+  businessType: BusinessType
 }
+
+export type BusinessType = 'home_services' | 'restaurant'
 
 export type MemberRole = 'owner' | 'staff'
 
@@ -26,7 +30,7 @@ export type MemberRole = 'owner' | 'staff'
 export interface SessionInfo {
   userId: string
   platformAdmin: boolean
-  businesses: { tenantId: string; name: string; role: MemberRole }[]
+  businesses: { tenantId: string; name: string; role: MemberRole; businessType: BusinessType }[]
 }
 
 export interface ConversationListItem {
@@ -256,6 +260,8 @@ export interface BusinessSettings {
   transferNumber: string | null
   /** Null: transfers follow the opening hours. */
   transferHours: SettingsHours[] | null
+  /** Read-only: fixed when the business is created. Absent on a save keeps it. */
+  businessType?: BusinessType
 }
 
 export interface SettingsLimits {
@@ -325,4 +331,5 @@ export interface AdminBusiness {
   /** 0 until the invited owner joins. */
   owners: number
   phoneNumber: string | null
+  type: BusinessType
 }

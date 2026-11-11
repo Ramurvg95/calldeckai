@@ -4,6 +4,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Amazon.DynamoDBv2.Model;
 using DispatchAi.Api.Webhooks;
+using DispatchAi.Api.Webhooks.Tools;
+using DispatchAi.Application.BusinessTypes;
 using DispatchAi.Domain.Profiles;
 using DispatchAi.Domain.Telephony;
 using DispatchAi.Infrastructure.Conversations;
@@ -158,6 +160,79 @@ public sealed class VapiTenantRoutingTests(VapiTenantRoutingTests.Host host) : I
         Assert.False(assistant.GetProperty("artifactPlan").GetProperty("recordingEnabled").GetBoolean());
     }
 
+    // --- business-types task 2.1: the type's pack builds the assistant ---
+
+    [Fact]
+    public async Task A_home_services_call_gets_exactly_the_five_tools_and_hang_up()
+    {
+        var (tenantId, numberId) = await TenantWithNumberAsync();
+        var context = Context(tenantId);
+        await new DynamoBusinessProfileStore(new TenantScopedTable(host.Table.Client, context, Options), new TenantKeys(context), TimeProvider.System).SaveAsync(new BusinessProfile(
+            "Main Street Plumbing", "America/Chicago", [new BusinessHours(DayOfWeek.Monday, new TimeOnly(8, 0), new TimeOnly(17, 0))],
+            "Springfield", ["62701"], "Thanks for calling.", "", "", ["plumbing"]), Ct);
+
+        var response = await PostAsync(Fixture("tool-call-and-end-call/0001-assistant-request.json", numberId, NewCallId()));
+
+        var tools = response.GetProperty("assistant").GetProperty("model").GetProperty("tools").EnumerateArray().ToList();
+        Assert.Equal(
+            ["intake_update", "check_availability", "book_appointment", "capture_lead", "transfer_to_person"],
+            tools.Where(t => t.TryGetProperty("function", out _)).Select(t => t.GetProperty("function").GetProperty("name").GetString()));
+        Assert.Equal("endCall", tools[^1].GetProperty("type").GetString());
+    }
+
+    [Fact]
+    public async Task A_restaurant_before_ordering_exists_hears_not_available()
+    {
+        var (tenantId, numberId) = await TenantWithNumberAsync();
+        var context = Context(tenantId);
+        await new DynamoBusinessProfileStore(new TenantScopedTable(host.Table.Client, context, Options), new TenantKeys(context), TimeProvider.System).SaveAsync(new BusinessProfile(
+            "Luigi's Pizza", "America/Chicago", [new BusinessHours(DayOfWeek.Monday, new TimeOnly(11, 0), new TimeOnly(22, 0))],
+            "", [], "Thanks for calling Luigi's.", "", "", []) { BusinessType = BusinessType.Restaurant }, Ct);
+
+        var response = await PostAsync(Fixture("tool-call-and-end-call/0001-assistant-request.json", numberId, NewCallId()));
+
+        Assert.Equal(VapiAssistantRequestHandler.NotReadyMessage, response.GetProperty("error").GetString());
+    }
+
+    // --- business-types task 2.2: a tool outside the business's type is refused ---
+
+    [Fact]
+    public async Task A_tool_outside_the_type_does_not_run()
+    {
+        var (tenantId, numberId) = await TenantWithNumberAsync();
+        var context = Context(tenantId);
+        await new DynamoBusinessProfileStore(new TenantScopedTable(host.Table.Client, context, Options), new TenantKeys(context), TimeProvider.System).SaveAsync(new BusinessProfile(
+            "Luigi's Pizza", "America/Chicago", [new BusinessHours(DayOfWeek.Monday, new TimeOnly(11, 0), new TimeOnly(22, 0))],
+            "", [], "Thanks for calling Luigi's.", "", "", []) { BusinessType = BusinessType.Restaurant }, Ct);
+        var callId = NewCallId();
+        var node = JsonNode.Parse(Fixture("tool-call-and-end-call/0003-tool-calls.json", numberId, callId))!;
+        node["message"]!["toolCallList"] = new JsonArray(
+            new JsonObject { ["id"] = "tc-book", ["type"] = "function", ["function"] = new JsonObject { ["name"] = "book_appointment", ["arguments"] = new JsonObject { ["slotId"] = "s1", ["name"] = "Pat Caller" } } },
+            new JsonObject { ["id"] = "tc-intake", ["type"] = "function", ["function"] = new JsonObject { ["name"] = "intake_update", ["arguments"] = new JsonObject { ["statement"] = "my sink leaks" } } });
+
+        var response = await PostAsync(node.ToJsonString());
+
+        var results = response.GetProperty("results").EnumerateArray().ToList();
+        Assert.Equal(
+            [("tc-book", VapiToolDispatcher.NotOfferedError), ("tc-intake", VapiToolDispatcher.NotOfferedError)],
+            results.Select(r => (r.GetProperty("toolCallId").GetString(), r.GetProperty("error").GetString())));
+        Assert.Contains(host.Logs.Messages, m => m == $"Tool book_appointment refused on call {callId}: not offered for business type Restaurant.");
+        Assert.DoesNotContain(host.Logs.Messages, m => m.Contains("Pat Caller", StringComparison.Ordinal) || m.Contains("my sink leaks", StringComparison.Ordinal));
+        Assert.DoesNotContain(host.Logs.Messages, m => m.StartsWith("Tool book_appointment on call " + callId + ": ok", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Every_production_tool_belongs_to_a_business_type()
+    {
+        using var scope = host.Services.CreateScope();
+        var packs = scope.ServiceProvider.GetRequiredService<BusinessTypePacks>();
+
+        var tools = scope.ServiceProvider.GetServices<IVapiTool>().Select(t => t.Name).ToList();
+
+        Assert.NotEmpty(tools);
+        Assert.All(tools, name => Assert.True(packs.OfferedByAny(name), $"Tool {name} is offered by no business type."));
+    }
+
     // --- AP9: one conversation per call, created by whichever message arrives first ---
 
     [Fact]
@@ -305,6 +380,9 @@ public sealed class VapiTenantRoutingTests(VapiTenantRoutingTests.Host host) : I
     {
         private readonly WebApplicationFactory<Program> _root = new();
         private WebApplicationFactory<Program>? _app;
+
+        /// <summary>The app's services (business-types: the registered tools and packs).</summary>
+        public IServiceProvider Services => _app!.Services;
 
         public DynamoDbTableFixture Table { get; } = new();
 

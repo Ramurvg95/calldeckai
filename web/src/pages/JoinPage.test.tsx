@@ -29,7 +29,7 @@ function invitation(accept: () => Response = () => HttpResponse.json({ tenantId:
     }),
     // After joining, the session lists the business.
     http.get('/api/session', () =>
-      HttpResponse.json<SessionInfo>({ userId: 'u', platformAdmin: false, businesses: joined ? [{ tenantId: 'rapid-plumbing', name: 'Rapid Plumbing', role: 'owner' }] : [] }),
+      HttpResponse.json<SessionInfo>({ userId: 'u', platformAdmin: false, businesses: joined ? [{ tenantId: 'rapid-plumbing', name: 'Rapid Plumbing', role: 'owner', businessType: 'home_services' }] : [] }),
     ),
     meHandler({ ...demoBusiness, tenantId: 'rapid-plumbing', businessName: 'Rapid Plumbing' }),
     overviewHandler(),

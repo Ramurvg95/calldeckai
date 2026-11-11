@@ -1,0 +1,154 @@
+using DispatchAi.Application.Assistant;
+using DispatchAi.Application.Profiles;
+using DispatchAi.Application.Workflows;
+using DispatchAi.Domain.Profiles;
+
+namespace DispatchAi.Application.BusinessTypes;
+
+/// <summary>The assistant's tool names, shared by the packs and the Vapi adapter, so a name is spelled once.</summary>
+public static class AssistantTools
+{
+    public const string IntakeUpdate = "intake_update";
+    public const string CheckAvailability = "check_availability";
+    public const string BookAppointment = "book_appointment";
+    public const string CaptureLead = "capture_lead";
+    public const string TransferToPerson = "transfer_to_person";
+}
+
+/// <summary>
+/// What one business type decides (business-types design B3): which tools its assistant may use, and how the
+/// assistant is built for a call. Everything else (tenants, calls, transfers, texts, alerts, settings) is shared.
+/// </summary>
+public interface IBusinessTypePack
+{
+    BusinessType Type { get; }
+
+    /// <summary>The tools this type's assistant gets; a tool call outside it is refused.</summary>
+    IReadOnlySet<string> Tools { get; }
+
+    /// <summary>The assistant for a call to this business, or null while the type cannot take calls yet.</summary>
+    Task<AssistantPrompt?> BuildPromptAsync(BusinessProfile profile, CancellationToken cancellationToken = default);
+}
+
+/// <summary>The packs by type. Every type must have exactly one: checked when created, so a missing pack fails at startup.</summary>
+public sealed class BusinessTypePacks
+{
+    private readonly Dictionary<BusinessType, IBusinessTypePack> _packs;
+
+    public BusinessTypePacks(IEnumerable<IBusinessTypePack> packs)
+    {
+        ArgumentNullException.ThrowIfNull(packs);
+        _packs = [];
+        foreach (var pack in packs)
+        {
+            if (!_packs.TryAdd(pack.Type, pack))
+            {
+                throw new InvalidOperationException($"Business type {pack.Type} has more than one pack.");
+            }
+        }
+
+        var missing = Enum.GetValues<BusinessType>().Where(t => !_packs.ContainsKey(t)).ToList();
+        if (missing.Count > 0)
+        {
+            throw new InvalidOperationException($"No pack for business type(s): {string.Join(", ", missing)}.");
+        }
+    }
+
+    /// <summary>Whether any type offers this tool: such a tool runs only for the types that offer it.</summary>
+    public bool OfferedByAny(string tool) => _packs.Values.Any(p => p.Tools.Contains(tool));
+
+    public IBusinessTypePack For(BusinessType type) =>
+        _packs.TryGetValue(type, out var pack) ? pack : throw new ArgumentOutOfRangeException(nameof(type), type, "Not a business type.");
+}
+
+/// <summary>
+/// The business types that have a registered pack, recorded at registration so startup can check them without building
+/// any pack (packs need storage, which is only reached on the first request).
+/// </summary>
+public sealed class RegisteredBusinessTypes
+{
+    private readonly HashSet<BusinessType> _types = [];
+
+    public void Add(BusinessType type)
+    {
+        if (!_types.Add(type))
+        {
+            throw new InvalidOperationException($"Business type {type} has more than one pack.");
+        }
+    }
+
+    /// <exception cref="InvalidOperationException">A business type has no pack.</exception>
+    public void CheckComplete()
+    {
+        var missing = Enum.GetValues<BusinessType>().Where(t => !_types.Contains(t)).ToList();
+        if (missing.Count > 0)
+        {
+            throw new InvalidOperationException($"No pack for business type(s): {string.Join(", ", missing)}.");
+        }
+    }
+}
+
+/// <summary>An assistant for one call: the prompt and the tools it may use.</summary>
+public sealed record PlannedAssistant(AssistantPrompt Prompt, IReadOnlySet<string> Tools);
+
+/// <summary>Builds the current tenant's assistant through its type's pack (business-types design B3).</summary>
+public sealed class AssistantService(BusinessProfileService profiles, BusinessTypePacks packs)
+{
+    /// <summary>Null if the tenant has no profile yet, or its type cannot take calls yet.</summary>
+    public async Task<PlannedAssistant?> BuildAsync(CancellationToken cancellationToken = default)
+    {
+        if (await profiles.GetAsync(cancellationToken) is not { } profile)
+        {
+            return null;
+        }
+
+        var pack = packs.For(profile.BusinessType);
+        return await pack.BuildPromptAsync(profile, cancellationToken) is { } prompt ? new PlannedAssistant(prompt, pack.Tools) : null;
+    }
+}
+
+/// <summary>Plumbing, HVAC and electrical: today's assistant, built from the enabled trades, with the five tools.</summary>
+public sealed class HomeServicesPack(TradeConfigurationService tradeConfigurations, PromptTemplate template, ProfileLimits limits, TimeProvider clock) : IBusinessTypePack
+{
+    private static readonly IReadOnlySet<string> HomeServicesTools = new HashSet<string>(StringComparer.Ordinal)
+    {
+        AssistantTools.IntakeUpdate,
+        AssistantTools.CheckAvailability,
+        AssistantTools.BookAppointment,
+        AssistantTools.CaptureLead,
+        AssistantTools.TransferToPerson,
+    };
+
+    public BusinessType Type => BusinessType.HomeServices;
+
+    public IReadOnlySet<string> Tools => HomeServicesTools;
+
+    public async Task<AssistantPrompt?> BuildPromptAsync(BusinessProfile profile, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        var offered = new List<Domain.Workflows.TradeDefinition>();
+        foreach (var trade in profile.EnabledTrades)
+        {
+            if (await tradeConfigurations.GetEffectiveDefinitionAsync(trade, cancellationToken: cancellationToken) is { } definition)
+            {
+                offered.Add(definition);
+            }
+        }
+
+        return AssistantPromptBuilder.Build(template, profile, offered, limits, clock.GetUtcNow());
+    }
+}
+
+/// <summary>
+/// Restaurants: they can be created and set up now; calls are answered as "not available" until phone ordering exists
+/// (change phone-ordering replaces this pack's prompt and tools).
+/// </summary>
+public sealed class RestaurantPack : IBusinessTypePack
+{
+    public BusinessType Type => BusinessType.Restaurant;
+
+    public IReadOnlySet<string> Tools { get; } = new HashSet<string>(StringComparer.Ordinal);
+
+    public Task<AssistantPrompt?> BuildPromptAsync(BusinessProfile profile, CancellationToken cancellationToken = default) =>
+        Task.FromResult<AssistantPrompt?>(null);
+}

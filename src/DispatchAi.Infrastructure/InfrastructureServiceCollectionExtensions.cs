@@ -1,6 +1,7 @@
 using Amazon.DynamoDBv2;
 using Amazon.SimpleEmailV2;
 using DispatchAi.Application.Assistant;
+using DispatchAi.Application.BusinessTypes;
 using DispatchAi.Application.Calendar;
 using DispatchAi.Application.Conversations;
 using DispatchAi.Application.Intake;
@@ -81,6 +82,18 @@ public static class InfrastructureServiceCollectionExtensions
             ? prompt
             : Path.Combine(AppContext.BaseDirectory, "workflows", "prompts", "assistant.v1.md");
         services.AddSingleton(PromptTemplate.Parse(File.ReadAllText(promptFile))); // an invalid template stops startup
+        var businessTypes = new RegisteredBusinessTypes();
+        services.AddSingleton(businessTypes);
+        AddPack<HomeServicesPack>(BusinessType.HomeServices);
+        AddPack<RestaurantPack>(BusinessType.Restaurant);
+        services.AddScoped<BusinessTypePacks>();
+
+        void AddPack<TPack>(BusinessType type)
+            where TPack : class, IBusinessTypePack
+        {
+            businessTypes.Add(type);
+            services.AddScoped<IBusinessTypePack, TPack>();
+        }
         services.AddScoped<AssistantService>();
         services.AddOptions<VapiAssistantOptions>().Bind(configuration.GetSection(VapiAssistantOptions.SectionName))
             .PostConfigure(options => VapiVoiceSettings.ApplyBudget(

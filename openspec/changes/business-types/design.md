@@ -72,6 +72,11 @@ public interface IBusinessTypePack
   runs. It is logged as "Tool {Name} refused: not offered for business type {Type}".
 - **Unknown names** are handled as today.
 
+*Found during implementation (task 2.2):* the dispatcher's own tests run test-only tools ("slow_tool" and others) for
+a home-services business. So the rule is: **a tool that some type offers runs only for the types that offer it**, and a
+tool no type offers (test tools only) runs as before. A test checks that every production tool registered in the app
+is offered by at least one pack, so a new tool cannot escape the check by being forgotten.
+
 This is defence in depth: the assistant never receives the definition, so a refusal means something is wrong.
 
 - **The cost.** `ToolCallContext` holds the conversation, not the profile. So the dispatcher reads the profile's type

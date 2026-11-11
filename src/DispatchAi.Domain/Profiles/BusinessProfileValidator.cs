@@ -25,7 +25,23 @@ public static partial class BusinessProfileValidator
 
         ValidateHours(errors, "hours", profile.Hours ?? []);
         ValidatePostalCodes(errors, profile.ServicedPostalCodes ?? [], limits);
-        ValidateTrades(errors, profile.EnabledTrades ?? [], knownTrades);
+        switch (profile.BusinessType)
+        {
+            case BusinessType.HomeServices:
+                ValidateTrades(errors, profile.EnabledTrades ?? [], knownTrades);
+                break;
+            case BusinessType.Restaurant:
+                if ((profile.EnabledTrades ?? []).Count > 0)
+                {
+                    errors.Add(new("enabledTrades", "Restaurants have no trades."));
+                }
+
+                break;
+            default:
+                errors.Add(new("businessType", $"'{profile.BusinessType}' is not a business type."));
+                break;
+        }
+
         ValidateNotificationEmails(errors, profile.NotificationEmails ?? []);
         if (profile.TransferNumber is { } transfer && !E164Pattern().IsMatch(transfer))
         {

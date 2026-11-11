@@ -1,6 +1,7 @@
 using System.Globalization;
 using Amazon.DynamoDBv2.Model;
 using DispatchAi.Application.Tenancy;
+using DispatchAi.Domain.Profiles;
 using DispatchAi.Infrastructure.Persistence;
 
 namespace DispatchAi.Infrastructure.Tenancy;
@@ -21,11 +22,13 @@ public sealed class DynamoTenantRegistry(PlatformTable table, TimeProvider time)
     private const string CreatedAtAttribute = "CreatedAtUtc";
     private const string CreatedByAttribute = "CreatedBy";
     private const string PhoneAttribute = "PhoneNumber";
+    private const string TypeAttribute = "BusinessType";
 
-    public async Task CreateAsync(string tenantId, string name, string createdBy, CancellationToken cancellationToken = default)
+    public async Task CreateAsync(string tenantId, string name, BusinessType type, string createdBy, CancellationToken cancellationToken = default)
     {
         Check(tenantId);
         var item = Key(tenantId);
+        item[TypeAttribute] = new() { S = TypeName(type) };
         item[TenantIdAttribute] = new() { S = tenantId };
         item[NameAttribute] = new() { S = name };
         item[CreatedAtAttribute] = new() { S = Now() };
@@ -42,15 +45,18 @@ public sealed class DynamoTenantRegistry(PlatformTable table, TimeProvider time)
         }
     }
 
-    public async Task UpsertAsync(string tenantId, string name, CancellationToken cancellationToken = default)
+    public async Task UpsertAsync(string tenantId, string name, BusinessType type, CancellationToken cancellationToken = default)
     {
         Check(tenantId);
         await table.UpdateItemAsync(new UpdateItemRequest
         {
             Key = Key(tenantId),
-            UpdateExpression = "SET #tenant = :tenant, #name = :name, #created = if_not_exists(#created, :now)",
-            ExpressionAttributeNames = new() { ["#tenant"] = TenantIdAttribute, ["#name"] = NameAttribute, ["#created"] = CreatedAtAttribute },
-            ExpressionAttributeValues = new() { [":tenant"] = new() { S = tenantId }, [":name"] = new() { S = name }, [":now"] = new() { S = Now() } },
+            UpdateExpression = "SET #tenant = :tenant, #name = :name, #type = :type, #created = if_not_exists(#created, :now)",
+            ExpressionAttributeNames = new() { ["#tenant"] = TenantIdAttribute, ["#name"] = NameAttribute, ["#type"] = TypeAttribute, ["#created"] = CreatedAtAttribute },
+            ExpressionAttributeValues = new()
+            {
+                [":tenant"] = new() { S = tenantId }, [":name"] = new() { S = name }, [":type"] = new() { S = TypeName(type) }, [":now"] = new() { S = Now() },
+            },
         }, cancellationToken);
     }
 
@@ -106,7 +112,10 @@ public sealed class DynamoTenantRegistry(PlatformTable table, TimeProvider time)
         item.TryGetValue(CreatedAtAttribute, out var at) ? DateTimeOffset.Parse(at.S, CultureInfo.InvariantCulture) : null,
         item.TryGetValue(CreatedByAttribute, out var by) ? by.S : null,
         item.TryGetValue(DynamoMembershipStore.OwnerCountAttribute, out var owners) ? int.Parse(owners.N, CultureInfo.InvariantCulture) : 0,
-        item.TryGetValue(PhoneAttribute, out var phone) ? phone.S : null);
+        item.TryGetValue(PhoneAttribute, out var phone) ? phone.S : null,
+        item.TryGetValue(TypeAttribute, out var type) && type.S == TypeName(BusinessType.Restaurant) ? BusinessType.Restaurant : BusinessType.HomeServices);
+
+    private static string TypeName(BusinessType type) => type == BusinessType.Restaurant ? "restaurant" : "home_services";
 
     private static void Check(string tenantId)
     {

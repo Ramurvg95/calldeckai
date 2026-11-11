@@ -20,7 +20,8 @@ public sealed record BusinessSettings(
     IReadOnlyList<string>? EnabledTrades,
     IReadOnlyList<string>? NotificationEmails,
     string? TransferNumber,
-    IReadOnlyList<SettingsHours>? TransferHours);
+    IReadOnlyList<SettingsHours>? TransferHours,
+    BusinessType? BusinessType = null);
 
 public sealed record SettingsHours(DayOfWeek Day, string Opens, string Closes);
 
@@ -86,7 +87,7 @@ public sealed partial class BusinessSettingsService(
         }
 
         // A malformed time is reported alone: the profile cannot be built to validate the rest.
-        var (profile, timeErrors) = ToProfile(settings);
+        var (profile, timeErrors) = ToProfile(settings, current.Profile.BusinessType);
         var errors = timeErrors.Count > 0 ? timeErrors : BusinessProfileValidator.Validate(profile, trades.KnownTrades, limits);
         if (errors.Count > 0)
         {
@@ -124,15 +125,24 @@ public sealed partial class BusinessSettingsService(
 
     private static BusinessSettings ToSettings(BusinessProfile p) => new(
         p.BusinessName, p.TimeZone, Hours(p.Hours), p.ServiceAreaDescription, p.ServicedPostalCodes, p.Greeting, p.ApprovedGuidance,
-        p.AdditionalInstructions, p.EnabledTrades, p.NotificationEmails, p.TransferNumber, p.TransferHours is null ? null : Hours(p.TransferHours));
+        p.AdditionalInstructions, p.EnabledTrades, p.NotificationEmails, p.TransferNumber, p.TransferHours is null ? null : Hours(p.TransferHours),
+        p.BusinessType);
 
     private static List<SettingsHours> Hours(IReadOnlyList<BusinessHours> hours) =>
         [.. hours.Select(h => new SettingsHours(h.Day, h.Opens.ToString(TimeFormat, CultureInfo.InvariantCulture), h.Closes.ToString(TimeFormat, CultureInfo.InvariantCulture)))];
 
-    /// <summary>Trims text and drops blank list entries; a time that is not <c>HH:mm</c> is an error on its interval.</summary>
-    private static (BusinessProfile Profile, List<ValidationError> Errors) ToProfile(BusinessSettings s)
+    /// <summary>
+    /// Trims text and drops blank list entries; a time that is not <c>HH:mm</c> is an error on its interval. The type is
+    /// the stored one: it is fixed after creation (business-types design B1), so naming another is an error.
+    /// </summary>
+    private static (BusinessProfile Profile, List<ValidationError> Errors) ToProfile(BusinessSettings s, BusinessType type)
     {
         var errors = new List<ValidationError>();
+        if (s.BusinessType is { } requested && requested != type)
+        {
+            errors.Add(new("businessType", "The business type cannot be changed. Create a new business for another type."));
+        }
+
         var transfer = s.TransferNumber?.Trim();
         var profile = new BusinessProfile(
             (s.BusinessName ?? "").Trim(),
@@ -148,6 +158,7 @@ public sealed partial class BusinessSettingsService(
             NotificationEmails = List(s.NotificationEmails),
             TransferNumber = string.IsNullOrEmpty(transfer) ? null : transfer,
             TransferHours = s.TransferHours is null ? null : Intervals(s.TransferHours, "transferHours", errors),
+            BusinessType = type,
         };
         return (profile, errors);
     }

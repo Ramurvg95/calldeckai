@@ -49,7 +49,7 @@ describe('sign-in and sessions', () => {
     server.use(
       http.get('/api/session', ({ request }) =>
         request.headers.get('Authorization') === 'Bearer good-token'
-          ? HttpResponse.json(session([{ tenantId: 'demo-main-street', name: 'Main Street', role: 'owner' }]))
+          ? HttpResponse.json(session([{ tenantId: 'demo-main-street', name: 'Main Street', role: 'owner', businessType: 'home_services' }]))
           : new HttpResponse(null, { status: 401 }),
       ),
       meHandler(),
@@ -105,7 +105,7 @@ describe('sign-in and sessions', () => {
     const seen: (string | null)[] = []
     server.use(
       http.get('/api/session', () =>
-        HttpResponse.json(session([{ tenantId: 'tenant-a', name: 'A Plumbing', role: 'owner' }, { tenantId: 'tenant-b', name: 'B Heating', role: 'staff' }])),
+        HttpResponse.json(session([{ tenantId: 'tenant-a', name: 'A Plumbing', role: 'owner', businessType: 'home_services' }, { tenantId: 'tenant-b', name: 'B Heating', role: 'staff', businessType: 'home_services' }])),
       ),
       http.get('/api/me', ({ request }) => {
         seen.push(request.headers.get('X-Tenant-Id'))

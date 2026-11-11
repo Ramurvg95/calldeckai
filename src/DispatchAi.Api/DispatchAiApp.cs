@@ -5,6 +5,7 @@ using DispatchAi.Api.Admin;
 using DispatchAi.Api.Dashboard;
 using DispatchAi.Api.Webhooks;
 using DispatchAi.Api.Webhooks.Tools;
+using DispatchAi.Application.BusinessTypes;
 using DispatchAi.Application.Tenancy;
 using DispatchAi.Infrastructure;
 using DispatchAi.Infrastructure.Telephony.Vapi;
@@ -93,6 +94,10 @@ public static class DispatchAiApp
         var app = builder.Build();
 
         CheckInvitationOptions(app.Environment, app.Services.GetRequiredService<InvitationOptions>());
+
+        // business-types design B3: every business type has a pack, or the app does not start. Checked from the
+        // registrations, so startup still reaches no storage.
+        app.Services.GetRequiredService<RegisteredBusinessTypes>().CheckComplete();
 
         app.UseHttpLogging();
 

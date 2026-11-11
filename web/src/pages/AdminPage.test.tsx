@@ -8,8 +8,8 @@ import { server } from '../test/server.ts'
 
 const signedIn = { token: 'admin-token' }
 
-const rapid: AdminBusiness = { tenantId: 'rapid-plumbing', name: 'Rapid Plumbing', createdAtUtc: '2026-11-11T04:08:57Z', owners: 0, phoneNumber: null }
-const demo: AdminBusiness = { tenantId: 'demo-main-street', name: 'Main Street Home Services', createdAtUtc: null, owners: 1, phoneNumber: '+14016846065' }
+const rapid: AdminBusiness = { tenantId: 'rapid-plumbing', name: 'Rapid Plumbing', createdAtUtc: '2026-11-11T04:08:57Z', owners: 0, phoneNumber: null, type: 'home_services' }
+const demo: AdminBusiness = { tenantId: 'demo-main-street', name: 'Main Street Home Services', createdAtUtc: null, owners: 1, phoneNumber: '+14016846065', type: 'home_services' }
 
 const settingsView: SettingsView = {
   version: 1,
@@ -42,7 +42,7 @@ function adminApi() {
     http.get('/api/session', () => HttpResponse.json<SessionInfo>({ userId: 'platform-owner', platformAdmin: true, businesses: [] })),
     http.get('/api/admin/businesses', () => HttpResponse.json(businesses)),
     http.post('/api/admin/businesses', async ({ request }) => {
-      const body = (await request.json()) as { id: string; name: string; timeZone: string; trades: string[] }
+      const body = (await request.json()) as { id: string; name: string; timeZone: string; type?: AdminBusiness['type']; trades: string[] }
       calls.push(`create ${body.id} ${body.name} ${body.timeZone} ${body.trades.join('+')}`)
       if (body.id === 'taken') {
         return HttpResponse.json({ title: "A business with the id 'taken' already exists." }, { status: 409 })
@@ -50,7 +50,7 @@ function adminApi() {
       if (body.id.includes(' ')) {
         return HttpResponse.json({ title: 'Some values are not valid.', errors: { id: ['Use 3–40 lowercase letters, digits and hyphens, for example rapid-plumbing.'] } }, { status: 400 })
       }
-      const created = { tenantId: body.id, name: body.name, createdAtUtc: '2026-11-11T05:00:00Z', owners: 0, phoneNumber: null }
+      const created: AdminBusiness = { tenantId: body.id, name: body.name, createdAtUtc: '2026-11-11T05:00:00Z', owners: 0, phoneNumber: null, type: body.type ?? 'home_services' }
       businesses = [...businesses, created]
       return HttpResponse.json(created, { status: 201 })
     }),
@@ -98,8 +98,8 @@ describe('admin area', () => {
     const table = await screen.findByRole('table')
     const rows = within(table).getAllByRole('row').slice(1)
     expect(rows.map((r) => within(r).getAllByRole('cell').map((c) => c.textContent))).toEqual([
-      ['Main Street Home Servicesdemo-main-street', 'Joined', '+14016846065', '—'],
-      ['Rapid Plumbingrapid-plumbing', 'Not joined yet', 'None', 'Nov 11, 2026, 4:08 AM'],
+      ['Main Street Home Servicesdemo-main-street', 'Home services', 'Joined', '+14016846065', '—'],
+      ['Rapid Plumbingrapid-plumbing', 'Home services', 'Not joined yet', 'None', 'Nov 11, 2026, 4:08 AM'],
     ])
   })
 
@@ -187,5 +187,20 @@ describe('admin area', () => {
     renderApp('/admin', signedIn)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('This page needs a platform admin.')
+  })
+
+  // business-types task 3.2: creating a restaurant.
+  it('creates a restaurant, which has no services to choose', async () => {
+    const calls = adminApi()
+    renderApp('/admin', signedIn)
+
+    await userEvent.type(await screen.findByLabelText('Business name'), "Luigi's Pizza")
+    await userEvent.type(screen.getByLabelText('Business id'), 'luigis-pizza')
+    expect(screen.getByRole('group', { name: 'Services' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('radio', { name: 'Restaurant (phone orders)' }))
+    expect(screen.queryByRole('group', { name: 'Services' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Create business' }))
+
+    await waitFor(() => expect(calls).toEqual(["create luigis-pizza Luigi's Pizza America/Chicago "]))
   })
 })

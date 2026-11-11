@@ -7,7 +7,7 @@ namespace DispatchAi.Domain.Profiles;
 /// <param name="Hours">Opening intervals; a day with none is closed. Overnight intervals are not supported.</param>
 /// <param name="ApprovedGuidance">Non-emergency tips the business has approved; never safety instructions (design D10).</param>
 /// <param name="AdditionalInstructions">Tenant preferences for the assistant, quoted in the prompt and length-limited.</param>
-/// <param name="EnabledTrades">At least one trade with a platform workflow definition.</param>
+/// <param name="EnabledTrades">Home services: at least one trade with a platform workflow definition. Restaurants: none.</param>
 public sealed record BusinessProfile(
     string BusinessName,
     string TimeZone,
@@ -33,6 +33,22 @@ public sealed record BusinessProfile(
 
     /// <summary>When transfers are made, in the business's local time. Null: its opening <see cref="Hours"/>.</summary>
     public IReadOnlyList<BusinessHours>? TransferHours { get; init; }
+
+    /// <summary>
+    /// What kind of business this is (business-types design B1). Fixed when the business is created. A profile stored
+    /// before types existed has none, and reads as <see cref="BusinessType.HomeServices"/>.
+    /// </summary>
+    public BusinessType BusinessType { get; init; } = BusinessType.HomeServices;
+}
+
+/// <summary>A kind of business: it decides the assistant, its tools and the settings that apply (business-types).</summary>
+public enum BusinessType
+{
+    /// <summary>Plumbing, HVAC and electrical: trades, intake, booking and callbacks.</summary>
+    HomeServices,
+
+    /// <summary>Phone orders from a menu.</summary>
+    Restaurant,
 }
 
 /// <summary>One opening interval in the business's local time. <see cref="Closes"/> must be after <see cref="Opens"/>.</summary>

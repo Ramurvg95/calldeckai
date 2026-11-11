@@ -1,5 +1,6 @@
 using DispatchAi.Application.Conversations;
 using DispatchAi.Domain.Conversations;
+using DispatchAi.Domain.Profiles;
 using DispatchAi.Domain.Workflows;
 using DispatchAi.Application.Profiles;
 using DispatchAi.Application.Tenancy;
@@ -34,7 +35,8 @@ public static class DashboardApi
                 profile?.BusinessName,
                 profile?.TimeZone,
                 profile?.NotificationEmails.Count > 0,
-                member.Role));
+                member.Role,
+                profile?.BusinessType ?? BusinessType.HomeServices));
         })
             .WithName("GetMe")
             .WithSummary("The signed-in user and the business the request acts for.")
@@ -173,5 +175,5 @@ public static class DashboardApi
     /// <param name="TimeZone">IANA time zone of the business, for example America/Chicago; null without a profile.</param>
     /// <param name="NotificationsConfigured">False while the business has no address for urgent and safety alerts.</param>
     /// <param name="Role">The member's role in this business (business-team spec).</param>
-    public sealed record MeResponse(string UserId, string TenantId, string? BusinessName, string? TimeZone, bool NotificationsConfigured, MemberRole Role);
+    public sealed record MeResponse(string UserId, string TenantId, string? BusinessName, string? TimeZone, bool NotificationsConfigured, MemberRole Role, BusinessType BusinessType);
 }

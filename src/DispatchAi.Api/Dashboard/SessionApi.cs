@@ -1,8 +1,9 @@
 using DispatchAi.Application.Tenancy;
+using DispatchAi.Domain.Profiles;
 
 namespace DispatchAi.Api.Dashboard;
 
-public sealed record SessionBusiness(string TenantId, string Name, MemberRole Role);
+public sealed record SessionBusiness(string TenantId, string Name, MemberRole Role, BusinessType BusinessType);
 
 /// <param name="PlatformAdmin">Whether the user may use the admin area (tenant-onboarding design O2).</param>
 public sealed record SessionResponse(string UserId, bool PlatformAdmin, IReadOnlyList<SessionBusiness> Businesses);
@@ -39,7 +40,7 @@ public static class SessionApi
             foreach (var membership in active)
             {
                 var record = await registry.GetAsync(membership.TenantId, cancellationToken);
-                businesses.Add(new SessionBusiness(membership.TenantId, record?.Name ?? membership.TenantId, membership.EffectiveRole));
+                businesses.Add(new SessionBusiness(membership.TenantId, record?.Name ?? membership.TenantId, membership.EffectiveRole, record?.BusinessType ?? BusinessType.HomeServices));
             }
 
             return Results.Ok(new SessionResponse(subject, await admins.IsAdminAsync(subject, cancellationToken), [.. businesses.OrderBy(b => b.Name, StringComparer.OrdinalIgnoreCase)]));

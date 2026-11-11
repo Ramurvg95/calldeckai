@@ -9,9 +9,10 @@ using DispatchAi.Domain.Validation;
 
 namespace DispatchAi.Api.Admin;
 
-public sealed record AdminBusiness(string TenantId, string Name, DateTimeOffset? CreatedAtUtc, int Owners, string? PhoneNumber);
+public sealed record AdminBusiness(string TenantId, string Name, DateTimeOffset? CreatedAtUtc, int Owners, string? PhoneNumber, BusinessType Type);
 
-public sealed record CreateBusinessRequest(string? Id, string? Name, string? TimeZone, IReadOnlyList<string>? Trades);
+/// <param name="Type">Home services when absent. Fixed once created (business-types).</param>
+public sealed record CreateBusinessRequest(string? Id, string? Name, string? TimeZone, IReadOnlyList<string>? Trades, BusinessType? Type = null);
 
 public sealed record AssignPhoneNumberRequest(string? E164, string? ProviderNumberId);
 
@@ -45,7 +46,7 @@ public static partial class AdminApi
 
         admin.MapPost("/businesses", CreateAsync)
             .WithName("AdminCreateBusiness")
-            .WithSummary("Creates a business with default settings: Mon–Fri 08:00–17:00 and a greeting with its name.")
+            .WithSummary("Creates a business of a type (home services by default) with default settings: Mon–Fri 08:00–17:00 and a greeting with its name.")
             .Produces<AdminBusiness>(StatusCodes.Status201Created)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status409Conflict);
@@ -227,7 +228,10 @@ public static partial class AdminApi
             $"Thanks for calling {name}. How can I help?",
             "",
             "",
-            [.. (request.Trades ?? []).Select(t => t.Trim())]);
+            [.. (request.Trades ?? []).Select(t => t.Trim())])
+        {
+            BusinessType = request.Type ?? BusinessType.HomeServices,
+        };
 
         // The request's names: "name" and "trades" are the profile's businessName and enabledTrades.
         errors.AddRange(BusinessProfileValidator.Validate(profile, trades.KnownTrades, limits)
@@ -245,7 +249,7 @@ public static partial class AdminApi
 
         try
         {
-            await registry.CreateAsync(id, name, AdminId(http), cancellationToken);
+            await registry.CreateAsync(id, name, profile.BusinessType, AdminId(http), cancellationToken);
         }
         catch (TenantExistsException)
         {
@@ -254,7 +258,7 @@ public static partial class AdminApi
 
         tenant.Set(id);
         await profiles.SaveAsync(profile, cancellationToken);
-        AdminAudit.Log(audit, AdminId(http), "business created", id, "");
+        AdminAudit.Log(audit, AdminId(http), "business created", id, $"type {(profile.BusinessType == BusinessType.Restaurant ? "restaurant" : "home_services")}");
         return Results.Created($"{Prefix}/businesses/{id}", Business((await registry.GetAsync(id, cancellationToken))!));
     }
 
@@ -270,7 +274,7 @@ public static partial class AdminApi
         return null;
     }
 
-    private static AdminBusiness Business(TenantRecord r) => new(r.TenantId, r.Name ?? r.TenantId, r.CreatedAtUtc, r.OwnerCount, r.PhoneNumber);
+    private static AdminBusiness Business(TenantRecord r) => new(r.TenantId, r.Name ?? r.TenantId, r.CreatedAtUtc, r.OwnerCount, r.PhoneNumber, r.BusinessType);
 
     private static string AdminId(HttpContext http) => http.User.FindFirst(TenantMembershipFilter.SubjectClaim)!.Value;
 

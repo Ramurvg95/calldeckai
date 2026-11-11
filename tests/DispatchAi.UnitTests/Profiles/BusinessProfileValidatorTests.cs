@@ -246,4 +246,38 @@ public sealed class BusinessProfileValidatorTests
     [Fact]
     public void Empty_transfer_hours_are_valid_and_mean_never() =>
         Assert.Empty(Validate(ValidProfile() with { TransferHours = [] }));
+
+    // --- business-types task 1.1: trades belong to home services ---
+
+    [Fact]
+    public void A_profile_is_home_services_unless_it_says_otherwise() =>
+        Assert.Equal(BusinessType.HomeServices, ValidProfile().BusinessType);
+
+    [Fact]
+    public void Restaurant_created_without_trades()
+    {
+        var restaurant = ValidProfile() with { BusinessName = "Luigi's Pizza", EnabledTrades = [], BusinessType = BusinessType.Restaurant };
+
+        Assert.Empty(Validate(restaurant));
+    }
+
+    [Fact]
+    public void A_restaurant_with_a_trade_is_refused()
+    {
+        var error = Assert.Single(Validate(ValidProfile() with { BusinessType = BusinessType.Restaurant }));
+
+        Assert.Equal(("enabledTrades", "Restaurants have no trades."), (error.Field, error.Message));
+    }
+
+    [Fact]
+    public void Home_services_still_need_a_trade()
+    {
+        var error = Assert.Single(Validate(ValidProfile() with { EnabledTrades = [] }));
+
+        Assert.Equal("enabledTrades", error.Field);
+    }
+
+    [Fact]
+    public void An_unknown_type_is_refused() =>
+        Assert.Contains(Validate(ValidProfile() with { BusinessType = (BusinessType)99 }), e => e.Field == "businessType");
 }

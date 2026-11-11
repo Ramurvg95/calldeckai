@@ -178,7 +178,7 @@ public sealed class RolesApiTests(RolesApiTests.Host host) : IClassFixture<Roles
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Equal(user, session!["userId"]!.GetValue<string>());
         Assert.Equal(
-            $$"""[{"tenantId":"{{tenantB}}","name":"Bright Electric","role":"owner"},{"tenantId":"{{tenantA}}","name":"Rapid Plumbing","role":"staff"}]""",
+            $$"""[{"tenantId":"{{tenantB}}","name":"Bright Electric","role":"owner","businessType":"home_services"},{"tenantId":"{{tenantA}}","name":"Rapid Plumbing","role":"staff","businessType":"home_services"}]""",
             session["businesses"]!.ToJsonString());
     }
 

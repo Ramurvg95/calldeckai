@@ -8,6 +8,7 @@ export const demoBusiness: Me = {
   timeZone: 'America/Chicago',
   notificationsConfigured: true,
   role: 'owner',
+  businessType: 'home_services',
 }
 
 const zero: OverviewFigures = { calls: 0, booked: 0, callbacks: 0, safety: 0, abandoned: 0, afterHours: 0, averageReplyMs: null }
@@ -34,7 +35,7 @@ export const meHandler = (me: Me = demoBusiness) => http.get('/api/me', () => Ht
 /** /api/session for a member of exactly that one business (tenant-onboarding), with or without the admin area. */
 export const sessionHandler = (me: Me = demoBusiness, platformAdmin = false) =>
   http.get('/api/session', () =>
-    HttpResponse.json<SessionInfo>({ userId: me.userId, platformAdmin, businesses: [{ tenantId: me.tenantId, name: me.businessName ?? me.tenantId, role: me.role }] }),
+    HttpResponse.json<SessionInfo>({ userId: me.userId, platformAdmin, businesses: [{ tenantId: me.tenantId, name: me.businessName ?? me.tenantId, role: me.role, businessType: me.businessType }] }),
   )
 
 /** What the signed-in shell loads first: the session, then the business. */

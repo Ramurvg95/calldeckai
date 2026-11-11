@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ApiError, UnauthorizedError } from '../api/client.ts'
 import { useApi } from '../api/context.ts'
-import type { AdminBusiness } from '../api/types.ts'
+import type { AdminBusiness, BusinessType } from '../api/types.ts'
 import { Button } from '../components/Button.tsx'
 import { Card } from '../components/Card.tsx'
 import { Skeleton } from '../components/Skeleton.tsx'
@@ -11,6 +11,13 @@ import { formatLocalDateTime, tradeLabel } from '../format.ts'
 import { timeZoneOptions } from '../settings/form.ts'
 
 const trades = ['plumbing', 'hvac', 'electrical']
+
+const types: [BusinessType, string][] = [
+  ['home_services', 'Home services (plumbing, HVAC, electrical)'],
+  ['restaurant', 'Restaurant (phone orders)'],
+]
+
+const typeLabel = (type: BusinessType) => (type === 'restaurant' ? 'Restaurant' : 'Home services')
 
 /** The platform admin area (tenant-onboarding design O6): every business, and creating one. */
 export function AdminPage() {
@@ -64,6 +71,7 @@ export function AdminPage() {
               <thead className="border-b border-slate-100 text-xs text-slate-500">
                 <tr>
                   <th scope="col" className="px-5 py-2.5 font-medium">Business</th>
+                  <th scope="col" className="px-5 py-2.5 font-medium">Type</th>
                   <th scope="col" className="px-5 py-2.5 font-medium">Owner</th>
                   <th scope="col" className="px-5 py-2.5 font-medium">Phone number</th>
                   <th scope="col" className="px-5 py-2.5 font-medium">Created</th>
@@ -78,6 +86,7 @@ export function AdminPage() {
                       </Link>
                       <span className="block text-xs text-slate-500">{b.tenantId}</span>
                     </td>
+                    <td className="px-5 py-3 text-slate-700">{typeLabel(b.type)}</td>
                     <td className="px-5 py-3">
                       {b.owners > 0 ? <StatusPill tone="success" label="Joined" /> : <StatusPill tone="urgent" label="Not joined yet" />}
                     </td>
@@ -98,7 +107,13 @@ function CreateBusiness() {
   const api = useApi()
   const navigate = useNavigate()
   const ids = { id: useId(), name: useId(), timeZone: useId() }
-  const [form, setForm] = useState({ id: '', name: '', timeZone: 'America/Chicago', trades: ['plumbing'] })
+  const [form, setForm] = useState<{ id: string; name: string; timeZone: string; type: BusinessType; trades: string[] }>({
+    id: '',
+    name: '',
+    timeZone: 'America/Chicago',
+    type: 'home_services',
+    trades: ['plumbing'],
+  })
   const [errors, setErrors] = useState<Record<string, string[]>>({})
   const [failure, setFailure] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -110,7 +125,8 @@ function CreateBusiness() {
     setErrors({})
     setFailure(null)
     try {
-      const created = await api.admin.createBusiness({ ...form, id: form.id.trim(), name: form.name.trim() })
+      // Restaurants have no trades (business-types).
+      const created = await api.admin.createBusiness({ ...form, id: form.id.trim(), name: form.name.trim(), trades: form.type === 'restaurant' ? [] : form.trades })
       void navigate(`/admin/businesses/${encodeURIComponent(created.tenantId)}`)
     } catch (error: unknown) {
       if (error instanceof UnauthorizedError) {
@@ -177,23 +193,37 @@ function CreateBusiness() {
           </select>
           {fieldError('timeZone', ids.timeZone)}
         </div>
-        <fieldset>
-          <legend className="block text-sm font-medium text-slate-800">Services</legend>
-          <div className="mt-2 flex flex-wrap gap-3">
-            {trades.map((trade) => (
-              <label key={trade} className="flex items-center gap-2 text-sm text-slate-800">
-                <input
-                  type="checkbox"
-                  checked={form.trades.includes(trade)}
-                  onChange={(e) => setForm({ ...form, trades: e.target.checked ? [...form.trades, trade] : form.trades.filter((t) => t !== trade) })}
-                  className="h-4 w-4 rounded border-slate-300 text-brand-600"
-                />
-                {tradeLabel(trade)}
+        <fieldset className="sm:col-span-2">
+          <legend className="block text-sm font-medium text-slate-800">Type of business</legend>
+          <div className="mt-2 flex flex-wrap gap-4">
+            {types.map(([type, label]) => (
+              <label key={type} className="flex items-center gap-2 text-sm text-slate-800">
+                <input type="radio" name="businessType" checked={form.type === type} onChange={() => setForm({ ...form, type })} className="h-4 w-4 border-slate-300 text-brand-600" />
+                {label}
               </label>
             ))}
           </div>
-          {errors.trades && <p className="mt-1 text-sm text-safety-fg">{errors.trades.join(' ')}</p>}
+          <p className="mt-1 text-xs text-slate-500">It cannot be changed later.</p>
         </fieldset>
+        {form.type === 'home_services' && (
+          <fieldset>
+            <legend className="block text-sm font-medium text-slate-800">Services</legend>
+            <div className="mt-2 flex flex-wrap gap-3">
+              {trades.map((trade) => (
+                <label key={trade} className="flex items-center gap-2 text-sm text-slate-800">
+                  <input
+                    type="checkbox"
+                    checked={form.trades.includes(trade)}
+                    onChange={(e) => setForm({ ...form, trades: e.target.checked ? [...form.trades, trade] : form.trades.filter((t) => t !== trade) })}
+                    className="h-4 w-4 rounded border-slate-300 text-brand-600"
+                  />
+                  {tradeLabel(trade)}
+                </label>
+              ))}
+            </div>
+            {errors.trades && <p className="mt-1 text-sm text-safety-fg">{errors.trades.join(' ')}</p>}
+          </fieldset>
+        )}
         <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
           <Button type="submit" variant="primary" disabled={busy}>
             {busy ? 'Creating…' : 'Create business'}

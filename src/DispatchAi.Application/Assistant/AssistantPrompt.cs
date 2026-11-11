@@ -205,28 +205,3 @@ public static partial class AssistantPromptBuilder
     [GeneratedRegex(@"\s+")]
     private static partial Regex Whitespace();
 }
-
-/// <summary>Builds the current tenant's assistant prompt from its stored profile and enabled trades.</summary>
-public sealed class AssistantService(
-    BusinessProfileService profiles, TradeConfigurationService tradeConfigurations, PromptTemplate template, ProfileLimits limits, TimeProvider clock)
-{
-    /// <summary>Null if the tenant has no profile yet.</summary>
-    public async Task<AssistantPrompt?> BuildAsync(CancellationToken cancellationToken = default)
-    {
-        if (await profiles.GetAsync(cancellationToken) is not { } profile)
-        {
-            return null;
-        }
-
-        var offered = new List<TradeDefinition>();
-        foreach (var trade in profile.EnabledTrades)
-        {
-            if (await tradeConfigurations.GetEffectiveDefinitionAsync(trade, cancellationToken: cancellationToken) is { } definition)
-            {
-                offered.Add(definition);
-            }
-        }
-
-        return AssistantPromptBuilder.Build(template, profile, offered, limits, clock.GetUtcNow());
-    }
-}

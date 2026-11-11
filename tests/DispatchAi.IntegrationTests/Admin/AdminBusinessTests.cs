@@ -194,6 +194,61 @@ public sealed class AdminBusinessTests(AdminBusinessTests.Host host) : IClassFix
 
         await SendAsync(HttpMethod.Post, "/api/admin/businesses", token, Create(id));
 
-        Assert.Contains(host.Logs.Messages, m => m == $"Admin {admin} business created for business {id}");
+        Assert.Contains(host.Logs.Messages, m => m == $"Admin {admin} business created for business {id}: type home_services");
+    }
+
+    // --- business-types task 3.1: restaurants through the API ---
+
+    private static JsonObject Restaurant(string id, params string[] trades) =>
+        new() { ["id"] = id, ["name"] = "Luigi's Pizza", ["timeZone"] = "America/Chicago", ["type"] = "restaurant", ["trades"] = new JsonArray([.. trades.Select(t => (JsonNode)t)]) };
+
+    [Fact]
+    public async Task Restaurant_created_and_shown_with_its_type_everywhere()
+    {
+        var (admin, token) = await AdminAsync();
+        var id = NewBusinessId();
+
+        var (status, created) = await SendAsync(HttpMethod.Post, "/api/admin/businesses", token, Restaurant(id));
+        var owner = DashboardTestHost.NewId("user");
+        await _host.Memberships(id).AddMemberAsync(owner, MemberRole.Owner, null, Ct);
+        var (_, settings) = await SendAsync(HttpMethod.Get, $"/api/admin/businesses/{id}/settings", token);
+        var (_, me) = await SendAsync(HttpMethod.Get, "/api/me", DashboardTestHost.Token(owner));
+        var (_, session) = await SendAsync(HttpMethod.Get, "/api/session", DashboardTestHost.Token(owner));
+
+        Assert.Equal(HttpStatusCode.Created, status);
+        Assert.Equal("restaurant", created!["type"]!.GetValue<string>());
+        Assert.Equal(("restaurant", 0), (settings!["settings"]!["businessType"]!.GetValue<string>(), settings["settings"]!["enabledTrades"]!.AsArray().Count));
+        Assert.Equal("restaurant", me!["businessType"]!.GetValue<string>());
+        Assert.Equal("restaurant", session!["businesses"]![0]!["businessType"]!.GetValue<string>());
+        Assert.Contains(host.Logs.Messages, m => m == $"Admin {admin} business created for business {id}: type restaurant");
+        var (_, list) = await SendAsync(HttpMethod.Get, "/api/admin/businesses", token);
+        Assert.Equal("restaurant", list!.AsArray().Single(b => b!["tenantId"]!.GetValue<string>() == id)!["type"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Trades_are_for_home_services_only()
+    {
+        var (_, token) = await AdminAsync();
+
+        var (restaurantWithTrade, problem) = await SendAsync(HttpMethod.Post, "/api/admin/businesses", token, Restaurant(NewBusinessId(), "plumbing"));
+        var homeWithoutTrade = Create(NewBusinessId());
+        homeWithoutTrade["trades"] = new JsonArray();
+        var (homeStatus, homeProblem) = await SendAsync(HttpMethod.Post, "/api/admin/businesses", token, homeWithoutTrade);
+
+        Assert.Equal(HttpStatusCode.BadRequest, restaurantWithTrade);
+        Assert.Equal("Restaurants have no trades.", problem!["errors"]!["trades"]![0]!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.BadRequest, homeStatus);
+        Assert.Equal("At least one trade must be enabled.", homeProblem!["errors"]!["trades"]![0]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_business_created_without_a_type_is_home_services()
+    {
+        var (_, token) = await AdminAsync();
+
+        var (_, created) = await SendAsync(HttpMethod.Post, "/api/admin/businesses", token, Create(NewBusinessId()));
+
+        Assert.Equal("home_services", created!["type"]!.GetValue<string>());
     }
 }
+

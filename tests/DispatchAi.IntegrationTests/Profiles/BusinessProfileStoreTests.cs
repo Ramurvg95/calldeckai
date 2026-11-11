@@ -68,6 +68,7 @@ public sealed class BusinessProfileStoreTests(DynamoDbTableFixture fixture) : IC
         var store = StoreFor(tenant);
 
         Assert.Equal(0, (await store.GetSavedAsync(Ct))!.Version);
+        Assert.Equal(BusinessType.HomeServices, (await store.GetAsync(Ct))!.BusinessType); // business-types: no type stored
         await store.ReplaceAsync(Profile("New"), 0, "user-1", Ct);
 
         Assert.Equal(1, (await store.GetSavedAsync(Ct))!.Version);
@@ -179,6 +180,16 @@ public sealed class BusinessProfileStoreTests(DynamoDbTableFixture fixture) : IC
         Assert.Equal(profile.NotificationEmails, loaded.NotificationEmails);
         Assert.Equal(profile.TransferNumber, loaded.TransferNumber);
         Assert.Equal(profile.TransferHours, loaded.TransferHours);
+    }
+
+    [Fact]
+    public async Task A_restaurant_keeps_its_type()
+    {
+        var store = StoreFor(NewTenant());
+
+        await store.SaveAsync(Profile("Luigi's Pizza") with { EnabledTrades = [], BusinessType = BusinessType.Restaurant }, Ct);
+
+        Assert.Equal(BusinessType.Restaurant, (await store.GetAsync(Ct))!.BusinessType);
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using DispatchAi.Api.Webhooks.Tools;
 using DispatchAi.Application.Assistant;
+using DispatchAi.Application.BusinessTypes;
 using DispatchAi.Application.Common;
 using DispatchAi.Application.Conversations;
 using DispatchAi.Application.Telephony;
@@ -126,14 +127,14 @@ public sealed class VapiAssistantRequestHandler(
             return Results.Json(new { error = NotReadyMessage });
         }
 
-        if (await assistants.BuildAsync(cancellationToken) is not { } prompt)
+        if (await assistants.BuildAsync(cancellationToken) is not { } planned)
         {
-            logger.LogWarning("The tenant for call {CallId} has no business profile; declined.", message.ProviderCallId);
+            logger.LogWarning("The tenant for call {CallId} has no business profile, or its business type cannot take calls yet; declined.", message.ProviderCallId);
             return Results.Json(new { error = NotReadyMessage });
         }
 
         var toolServerUrl = settings.PublicBaseUrl.TrimEnd('/') + VapiWebhookEndpoint.Path;
-        return Results.Json(VapiAssistantBuilder.Build(prompt, assistantOptions.Value, toolServerUrl, settings.WebhookSecret, keyTerms));
+        return Results.Json(VapiAssistantBuilder.Build(planned.Prompt, assistantOptions.Value, toolServerUrl, settings.WebhookSecret, keyTerms, planned.Tools));
     }
 }
 

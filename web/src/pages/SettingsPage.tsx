@@ -408,28 +408,31 @@ function SettingsEditor({
           </div>
         </Card>
 
-        <Card title="Services">
-          <fieldset>
-            <legend className="text-sm text-slate-600">The trades your assistant takes calls for.</legend>
-            <div className="mt-3 flex flex-wrap gap-3">
-              {view.availableTrades.map((trade, i) => (
-                <label key={trade} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-800 has-checked:border-brand-600 has-checked:bg-brand-50">
-                  <input
-                    id={i === 0 ? fieldId('enabledTrades') : undefined}
-                    type="checkbox"
-                    checked={draft.enabledTrades.includes(trade)}
-                    onChange={(e) =>
-                      edit({ enabledTrades: e.target.checked ? [...draft.enabledTrades, trade] : draft.enabledTrades.filter((t) => t !== trade) })
-                    }
-                    className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600"
-                  />
-                  {tradeLabel(trade)}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <FieldErrors id={`${fieldId('enabledTrades')}-errors`} messages={fieldErrors.enabledTrades} />
-        </Card>
+        {/* Trades are for home services only (business-types). */}
+        {view.settings.businessType !== 'restaurant' && (
+          <Card title="Services">
+            <fieldset>
+              <legend className="text-sm text-slate-600">The trades your assistant takes calls for.</legend>
+              <div className="mt-3 flex flex-wrap gap-3">
+                {view.availableTrades.map((trade, i) => (
+                  <label key={trade} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-800 has-checked:border-brand-600 has-checked:bg-brand-50">
+                    <input
+                      id={i === 0 ? fieldId('enabledTrades') : undefined}
+                      type="checkbox"
+                      checked={draft.enabledTrades.includes(trade)}
+                      onChange={(e) =>
+                        edit({ enabledTrades: e.target.checked ? [...draft.enabledTrades, trade] : draft.enabledTrades.filter((t) => t !== trade) })
+                      }
+                      className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600"
+                    />
+                    {tradeLabel(trade)}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <FieldErrors id={`${fieldId('enabledTrades')}-errors`} messages={fieldErrors.enabledTrades} />
+          </Card>
+        )}
 
         <Card title="What the assistant may say">
           <div className="space-y-5">

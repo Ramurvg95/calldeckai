@@ -42,7 +42,7 @@ Needs a valid token but **no** membership, so it answers people who have not joi
 signed-in user's businesses, by name, with their role in each. An empty list means "not a member of a business yet".
 
 ```json
-{ "userId": "demo-owner", "businesses": [ { "tenantId": "demo-main-street", "name": "Main Street Home Services", "role": "owner" } ] }
+{ "userId": "demo-owner", "platformAdmin": false, "businesses": [ { "tenantId": "demo-main-street", "name": "Main Street Home Services", "role": "owner", "businessType": "home_services" } ] }
 ```
 
 Errors are [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457) (`application/problem+json`). Enum
@@ -55,7 +55,7 @@ times in it. `businessName` and `timeZone` are `null` if the business has no pro
 is `false` while the business has no address for alert emails: show a warning.
 
 ```json
-{ "userId": "demo-owner", "tenantId": "demo-main-street", "businessName": "Main Street Home Services", "timeZone": "America/Chicago", "notificationsConfigured": true, "role": "owner" }
+{ "userId": "demo-owner", "tenantId": "demo-main-street", "businessName": "Main Street Home Services", "timeZone": "America/Chicago", "notificationsConfigured": true, "role": "owner", "businessType": "home_services" }
 ```
 
 ### `GET /api/overview`
@@ -228,6 +228,8 @@ settings yet (it was never seeded).
 
 - `updatedBy` is `self` (you saved last), `other` (another member did) or `null` (written by the `seed` command).
   Other members' user ids are never returned.
+- `settings.businessType` is `home_services` or `restaurant` (business-types). It cannot be changed: a save naming
+  another type is `400` on `businessType`. Restaurants have no `enabledTrades`.
 - `greetingAsSpoken` is what the assistant says first: the greeting, with the AI disclosure in front when it does not
   say it is an AI. It is built by the same code as the call.
 - `hours` and `transferHours` are intervals in the business's time zone, `HH:mm`. A day with no interval is closed.
@@ -291,8 +293,8 @@ admin does not make anyone a member of a business: `/api/me` still answers `403`
 
 | Endpoint | Does |
 |---|---|
-| `GET /api/admin/businesses` | Every business, by name: `[{ "tenantId", "name", "createdAtUtc", "owners", "phoneNumber" }]`. `owners: 0` means the owner has not joined yet. |
-| `POST /api/admin/businesses` | `{ "id": "rapid-plumbing", "name": "Rapid Plumbing", "timeZone": "America/Chicago", "trades": ["plumbing"] }`. The settings start at Mon–Fri 08:00–17:00 and the greeting "Thanks for calling {name}. How can I help?". `201`; `400` with `errors` for `id` (3–40 lowercase letters, digits, hyphens), `name`, `timeZone`, `trades`; `409` if the id exists. |
+| `GET /api/admin/businesses` | Every business, by name: `[{ "tenantId", "name", "createdAtUtc", "owners", "phoneNumber", "type" }]`. `owners: 0` means the owner has not joined yet. |
+| `POST /api/admin/businesses` | `{ "id": "rapid-plumbing", "name": "Rapid Plumbing", "timeZone": "America/Chicago", "type": "home_services", "trades": ["plumbing"] }`. `type` is `home_services` (the default) or `restaurant`, and is fixed once created. Restaurants have no trades (`400` on `trades`). The settings start at Mon–Fri 08:00–17:00 and the greeting "Thanks for calling {name}. How can I help?". `201`; `400` with `errors` for `id` (3–40 lowercase letters, digits, hyphens), `name`, `timeZone`, `trades`; `409` if the id exists. |
 | `GET`/`PUT /api/admin/businesses/{id}/settings` | The business's settings, exactly as `GET`/`PUT /api/settings`. Members see an admin's save as `updatedBy: "platform"`. `404` for an unknown business. |
 | `PUT /api/admin/businesses/{id}/phone-number` | `{ "e164": "+12175550142", "providerNumberId": "<Vapi phone number id>" }`. Calls to that Vapi number now reach this business. `409` if another business has it. |
 

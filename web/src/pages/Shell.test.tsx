@@ -10,8 +10,8 @@ import { server } from '../test/server.ts'
 const signedIn = { token: 'good-token' }
 
 const businesses: SessionInfo['businesses'] = [
-  { tenantId: 'rapid-plumbing', name: 'Rapid Plumbing', role: 'owner' },
-  { tenantId: 'bright-electric', name: 'Bright Electric', role: 'staff' },
+  { tenantId: 'rapid-plumbing', name: 'Rapid Plumbing', role: 'owner', businessType: 'home_services' },
+  { tenantId: 'bright-electric', name: 'Bright Electric', role: 'staff', businessType: 'home_services' },
 ]
 
 /** A member of both businesses: /api/me answers for whichever X-Tenant-Id is sent, and records it. */
