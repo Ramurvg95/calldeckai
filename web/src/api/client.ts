@@ -1,5 +1,5 @@
 import type { Session } from '../session/session.ts'
-import type { CalendarInfo, CalendarStatus, ConversationDetail, ConversationListPage, Me } from './types.ts'
+import type { CalendarInfo, CalendarStatus, CallFilters, ConversationDetail, ConversationListPage, Me, Overview } from './types.ts'
 
 /** An API response that was not a success. `status` is the HTTP status code. */
 export class ApiError extends Error {
@@ -84,8 +84,18 @@ export function createApiClient(options: ApiClientOptions) {
   return {
     getMe: (opts?: RequestOptions) => request<Me>('/api/me', opts),
 
-    listConversations: (page: { limit?: number; cursor?: string | null } = {}, opts?: RequestOptions) => {
+    listConversations: (page: { limit?: number; cursor?: string | null; filters?: CallFilters } = {}, opts?: RequestOptions) => {
       const query = new URLSearchParams()
+      const filters = page.filters ?? {}
+      for (const key of ['q', 'outcome', 'urgency', 'from', 'to'] as const) {
+        const value = filters[key]
+        if (value) {
+          query.set(key, value)
+        }
+      }
+      if (filters.safety) {
+        query.set('safety', 'true')
+      }
       if (page.limit !== undefined) {
         query.set('limit', String(page.limit))
       }
@@ -95,6 +105,8 @@ export function createApiClient(options: ApiClientOptions) {
       const suffix = query.size > 0 ? `?${query}` : ''
       return request<ConversationListPage>(`/api/conversations${suffix}`, opts)
     },
+
+    getOverview: (opts?: RequestOptions) => request<Overview>('/api/overview', opts),
 
     getConversation: (id: string, opts?: RequestOptions) =>
       request<ConversationDetail>(`/api/conversations/${encodeURIComponent(id)}`, opts),

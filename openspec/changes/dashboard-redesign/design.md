@@ -103,7 +103,9 @@ computes everything in memory:
 
   A call is listed once, with its first reason. Listing alert problems reads the call's notification records only
   for calls that have a safety, urgent or transfer kind (at most a few per week).
-- **`businessNumber`:** the tenant's Vapi number, for the empty state.
+- **`businessNumber`:** the tenant's Vapi number, for the empty state. *Found during implementation (task 4.1):*
+  phone numbers are platform mappings only, so the tenant's data does not hold them. The field is `null` for now, and
+  the empty state uses a generic message, as the spec's "if known" allows.
 
 ### V4. Search and filters
 

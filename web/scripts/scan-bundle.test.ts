@@ -88,4 +88,19 @@ describe('bundle secret scan', () => {
   it('has nothing to check when the project has no User Secrets', () => {
     expect(userSecretValues('/does/not/exist.csproj', { HOME: '/nowhere' })).toEqual([])
   })
+
+  // dashboard-redesign task 5.2, spec "No third-party assets".
+  it.each([
+    ['a web font', '@font-face{src:url(https://fonts.gstatic.com/s/inter.woff2)}', 'external font'],
+    ['a CDN script', 'import("https://cdn.jsdelivr.net/npm/x")', 'external CDN'],
+    ['another origin script tag', '<script src="https://example.com/a.js"></script>', 'external script or stylesheet'],
+    ['a CSS import', '@import url("https://example.com/a.css");', 'external CSS import'],
+  ])('finds %s', (_, content, kind) => {
+    expect(scanDirectory(bundle({ 'assets/app.css': content }), [])).toEqual([{ file: 'assets/app.css', kind }])
+  })
+
+  it('allows the dashboard\'s own assets and plain links in text', () => {
+    const html = '<script type="module" src="/assets/index.js"></script><link rel="stylesheet" href="/assets/index.css">'
+    expect(scanDirectory(bundle({ 'index.html': html, 'assets/app.js': 'const docs="see https://example.com in the text"' }), [])).toEqual([])
+  })
 })

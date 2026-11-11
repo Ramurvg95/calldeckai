@@ -84,11 +84,34 @@ public sealed class DynamoConversationStore(TenantScopedTable table, PlatformTab
         return stored;
     }
 
-    public async Task<ConversationPage> ListAsync(int limit, string? cursor, CancellationToken cancellationToken = default)
+    public Task<ConversationPage> ListAsync(int limit, string? cursor, CancellationToken cancellationToken = default) =>
+        ListAsync(limit, cursor, null, null, cancellationToken);
+
+    public async Task<ConversationPage> ListAsync(
+        int limit, string? cursor, DateTimeOffset? fromUtc, DateTimeOffset? toUtc, CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
         var startKey = DecodeCursor(cursor);
         var items = new List<Conversation>();
+        var values = new Dictionary<string, AttributeValue> { [":pk"] = new() { S = keys.ConversationList } };
+        var condition = "GSI1PK = :pk";
+        if (fromUtc is { } from && toUtc is { } to)
+        {
+            // The sort key is "{start}#{id}": "{to}" sorts before every key of a call starting at "to" (end excluded).
+            condition += " AND GSI1SK BETWEEN :from AND :to";
+            values[":from"] = new() { S = SortTime(from) };
+            values[":to"] = new() { S = SortTime(to) };
+        }
+        else if (fromUtc is { } onlyFrom)
+        {
+            condition += " AND GSI1SK >= :from";
+            values[":from"] = new() { S = SortTime(onlyFrom) };
+        }
+        else if (toUtc is { } onlyTo)
+        {
+            condition += " AND GSI1SK < :to";
+            values[":to"] = new() { S = SortTime(onlyTo) };
+        }
 
         // A query returns at most 1 MB, so keep reading until the page is full or the list ends.
         do
@@ -96,8 +119,8 @@ public sealed class DynamoConversationStore(TenantScopedTable table, PlatformTab
             var page = await table.QueryAsync(new QueryRequest
             {
                 IndexName = DispatchTable.Gsi1Name,
-                KeyConditionExpression = "GSI1PK = :pk",
-                ExpressionAttributeValues = new() { [":pk"] = new() { S = keys.ConversationList } },
+                KeyConditionExpression = condition,
+                ExpressionAttributeValues = values,
                 ScanIndexForward = false, // newest first
                 Limit = limit - items.Count,
                 // Never the transcript: it can be hundreds of kilobytes per item.
@@ -113,6 +136,22 @@ public sealed class DynamoConversationStore(TenantScopedTable table, PlatformTab
 
         return new ConversationPage(items, startKey is null ? null : EncodeCursor(startKey));
     }
+
+    public string CursorAfter(Conversation conversation)
+    {
+        ArgumentNullException.ThrowIfNull(conversation);
+        return EncodeCursor(new()
+        {
+            [DispatchTable.PartitionKey] = new() { S = keys.Tenant },
+            [DispatchTable.SortKey] = new() { S = ConversationPrefix + conversation.Id },
+            [DispatchTable.Gsi1PartitionKey] = new() { S = keys.ConversationList },
+            [DispatchTable.Gsi1SortKey] = new() { S = ListSortKey(conversation) },
+        });
+    }
+
+    private static string SortTime(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+
+    private static string ListSortKey(Conversation conversation) => SortTime(conversation.StartedAtUtc) + "#" + conversation.Id;
 
     private static string EncodeCursor(Dictionary<string, AttributeValue> key) =>
         Base64UrlEncode(JsonSerializer.SerializeToUtf8Bytes(key.ToDictionary(k => k.Key, k => k.Value.S)));
@@ -215,7 +254,7 @@ public sealed class DynamoConversationStore(TenantScopedTable table, PlatformTab
         item[DispatchTable.Gsi1PartitionKey] = new() { S = keys.ConversationList };
         item[DispatchTable.Gsi1SortKey] = new()
         {
-            S = conversation.StartedAtUtc.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture) + "#" + conversation.Id,
+            S = ListSortKey(conversation),
         };
 
         if (transcript is not null)

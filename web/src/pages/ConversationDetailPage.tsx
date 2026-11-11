@@ -13,17 +13,13 @@ import type {
   TranscriptTurn,
 } from '../api/types.ts'
 import { useBusiness } from '../business/context.ts'
-import { SafetyBadge } from '../components/SafetyBadge.tsx'
-import {
-  formatDuration,
-  formatLocalDateTime,
-  formatOffset,
-  outcomeLabel,
-  safetyLevel,
-  tradeLabel,
-  urgencyLabel,
-  words,
-} from '../format.ts'
+import { Button } from '../components/Button.tsx'
+import { Card } from '../components/Card.tsx'
+import { EmptyState } from '../components/EmptyState.tsx'
+import { Icon } from '../components/Icon.tsx'
+import { Skeleton } from '../components/Skeleton.tsx'
+import { OutcomePill, SafetyPill, StatusPill, UrgencyPill } from '../components/StatusPill.tsx'
+import { formatDuration, formatLocalDateTime, formatOffset, safetyLevel, tradeLabel, urgencyLabel, words } from '../format.ts'
 
 type DetailState = { status: 'loading' } | { status: 'not-found' } | { status: 'error' } | { status: 'ready'; call: ConversationDetail }
 
@@ -51,33 +47,30 @@ export function ConversationDetailPage() {
 
   return (
     <section className="space-y-6">
-      <Link to="/" className="text-sm text-slate-600 underline">
-        ← All calls
+      <Link to="/calls" className="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-slate-900">
+        <Icon name="chevronLeft" className="h-4 w-4" />
+        All calls
       </Link>
 
-      {state.status === 'loading' && (
-        <p role="status" className="text-slate-600">
-          Loading call…
-        </p>
-      )}
+      {state.status === 'loading' && <Skeleton label="Loading call…" lines={6} />}
 
       {state.status === 'not-found' && (
-        <p className="rounded border border-slate-200 bg-white p-6 text-slate-700">This call was not found.</p>
+        <div className="rounded-xl border border-slate-200 bg-white">
+          <EmptyState icon="search" title="This call was not found." />
+        </div>
       )}
 
       {state.status === 'error' && (
-        <div role="alert" className="space-y-3 rounded border border-red-200 bg-red-50 p-4">
-          <p className="text-red-800">This call could not be loaded.</p>
-          <button
-            type="button"
+        <div role="alert" className="space-y-3 rounded-xl border border-safety-border bg-safety-bg p-5">
+          <p className="text-safety-fg">This call could not be loaded.</p>
+          <Button
             onClick={() => {
               setState({ status: 'loading' })
               setAttempt((n) => n + 1)
             }}
-            className="rounded border border-slate-300 bg-white px-3 py-1"
           >
             Try again
-          </button>
+          </Button>
         </div>
       )}
 
@@ -86,45 +79,75 @@ export function ConversationDetailPage() {
   )
 }
 
+/** Header, then two columns: what was said (main) and what came of it (side) (dashboard-redesign design V5). */
 function CallDetail({ call, timeZone }: { call: ConversationDetail; timeZone: string | null }) {
   const level = safetyLevel(call)
+  const emails = call.notifications.filter((n) => !isText(n))
+  const texts = call.notifications.filter(isText)
 
   return (
     <>
-      <header className="space-y-2">
-        <h2 className="text-xl font-semibold">Call on {formatLocalDateTime(call.startedAtUtc, timeZone)}</h2>
-        <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-slate-700">
-          <Field label="Caller" value={call.callerNumber ?? 'Unknown'} />
-          <Field label="Duration" value={formatDuration(call.durationSeconds)} />
-          <Field label="Outcome" value={outcomeLabel(call.outcome)} />
+      <header className="rounded-xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">Call on {formatLocalDateTime(call.startedAtUtc, timeZone)}</h1>
+            {call.summary?.categoryLabel && (
+              <p className="mt-1 text-slate-600">
+                {call.summary.categoryLabel} · {tradeLabel(call.summary.trade)}
+              </p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <SafetyPill level={level} />
+            <UrgencyPill urgency={call.summary?.urgency ?? null} />
+          </div>
+        </div>
+        <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4 text-sm sm:grid-cols-3">
+          <HeaderField label="Caller" value={call.callerNumber ?? 'Unknown'} />
+          <HeaderField label="Duration" value={formatDuration(call.durationSeconds)} />
+          <div>
+            <dt className="text-xs font-medium tracking-wide text-slate-500 uppercase">Outcome:</dt>
+            <dd className="mt-1">
+              <OutcomePill outcome={call.outcome} />
+            </dd>
+          </div>
         </dl>
-        <SafetyBadge level={level} />
-        {call.latency && <CallTiming latency={call.latency} />}
       </header>
 
       {level === 'escalated' && (
-        <p className="rounded border border-red-300 bg-red-50 p-3 text-red-900">
-          This call was escalated for safety
-          {call.summary?.escalatedRuleId ? ` (${words(call.summary.escalatedRuleId)})` : ''}. The caller was given the safety
-          instructions and the call ended. Follow up with the caller.
+        <p className="flex items-start gap-3 rounded-xl border border-safety-border bg-safety-bg p-4 text-safety-fg">
+          <Icon name="alert" className="mt-0.5 h-5 w-5" />
+          <span>
+            This call was escalated for safety
+            {call.summary?.escalatedRuleId ? ` (${words(call.summary.escalatedRuleId)})` : ''}. The caller was given the safety
+            instructions and the call ended. Follow up with the caller.
+          </span>
         </p>
       )}
       {level === 'review' && (
-        <p className="rounded border border-amber-300 bg-amber-50 p-3 text-amber-950">
-          Flagged for safety review: a possible danger was mentioned in the call but not escalated during it. Please review
-          the transcript and follow up.
+        <p className="flex items-start gap-3 rounded-xl border border-urgent-border bg-urgent-bg p-4 text-urgent-fg">
+          <Icon name="alert" className="mt-0.5 h-5 w-5" />
+          <span>
+            Flagged for safety review: a possible danger was mentioned in the call but not escalated during it. Please review
+            the transcript and follow up.
+          </span>
         </p>
       )}
 
-      {call.transfer && <Transfer transfer={call.transfer} timeZone={timeZone} />}
-      {call.notifications.some((n) => !isText(n)) && (
-        <Notifications notifications={call.notifications.filter((n) => !isText(n))} timeZone={timeZone} />
-      )}
-      {call.notifications.some(isText) && <CallerTexts texts={call.notifications.filter(isText)} timeZone={timeZone} />}
-      {call.summary && <Summary summary={call.summary} />}
-      {call.appointment && <Appointment appointment={call.appointment} />}
-      {call.lead && <Lead lead={call.lead} />}
-      <Transcript turns={call.transcript} truncated={call.transcriptTruncated} />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="space-y-6 lg:col-span-2">
+          {call.summary && <Summary summary={call.summary} />}
+          <Transcript turns={call.transcript} truncated={call.transcriptTruncated} />
+        </div>
+        <div className="space-y-6">
+          {call.appointment && <Appointment appointment={call.appointment} />}
+          {call.lead && <Lead lead={call.lead} />}
+          {call.transfer && <Transfer transfer={call.transfer} timeZone={timeZone} />}
+          {emails.length > 0 && <Notifications notifications={emails} timeZone={timeZone} />}
+          {texts.length > 0 && <CallerTexts texts={texts} timeZone={timeZone} />}
+          {call.latency && <CallTiming latency={call.latency} />}
+        </div>
+      </div>
     </>
   )
 }
@@ -149,21 +172,28 @@ const textReasons: Record<string, string> = {
   no_sender: 'text sending is not set up',
 }
 
+/** One line of the alerts and texts cards: a tick when sent, a warning when it needs attention. */
+function DeliveryLine({ ok, children }: { ok: boolean; children: string }) {
+  return (
+    <li className={`flex items-start gap-2 ${ok ? 'text-slate-700' : 'text-safety-fg'}`}>
+      <Icon name={ok ? 'check' : 'alert'} className={`mt-0.5 h-4 w-4 ${ok ? 'text-success-fg' : ''}`} />
+      <span>{children}</span>
+    </li>
+  )
+}
+
 /** Confirmation texts to the caller (caller-confirmations spec): sent, not wanted, or failed. */
 function CallerTexts({ texts, timeZone }: { texts: ConversationNotification[]; timeZone: string | null }) {
   return (
-    <section aria-labelledby="texts-heading" className="rounded border border-slate-200 bg-white p-4">
-      <h3 id="texts-heading" className="mb-2 font-semibold">
-        Texts to the caller
-      </h3>
-      <ul className="space-y-1 text-sm">
+    <Card title="Texts to the caller">
+      <ul className="space-y-2 text-sm">
         {texts.map((n) => (
-          <li key={n.kind} className={n.status === 'failed' ? 'text-red-800' : 'text-slate-800'}>
-            {alertNames[n.kind]}: {textStatus(n, timeZone)}
-          </li>
+          <DeliveryLine key={n.kind} ok={n.status !== 'failed'}>
+            {`${alertNames[n.kind]}: ${textStatus(n, timeZone)}`}
+          </DeliveryLine>
         ))}
       </ul>
-    </section>
+    </Card>
   )
 }
 
@@ -193,30 +223,27 @@ function Transfer({ transfer, timeZone }: { transfer: CallTransfer; timeZone: st
   }[transfer.status]
 
   return (
-    <section aria-labelledby="transfer-heading" className="rounded border border-slate-200 bg-white p-4">
-      <h3 id="transfer-heading" className="mb-2 font-semibold">
-        Asked for a person
-      </h3>
-      <p className={followUp ? 'text-sm text-red-800' : 'text-sm text-slate-800'}>{text}</p>
-    </section>
+    <Card title="Asked for a person">
+      <p className={`flex items-start gap-2 text-sm ${followUp ? 'text-safety-fg' : 'text-slate-700'}`}>
+        <Icon name="transfer" className="mt-0.5 h-4 w-4" />
+        <span>{text}</span>
+      </p>
+    </Card>
   )
 }
 
 /** The email alerts sent to the business for this call, or why they were not (design N5). */
 function Notifications({ notifications, timeZone }: { notifications: ConversationNotification[]; timeZone: string | null }) {
   return (
-    <section aria-labelledby="notifications-heading" className="rounded border border-slate-200 bg-white p-4">
-      <h3 id="notifications-heading" className="mb-2 font-semibold">
-        Email alerts
-      </h3>
-      <ul className="space-y-1 text-sm">
+    <Card title="Email alerts">
+      <ul className="space-y-2 text-sm">
         {notifications.map((n) => (
-          <li key={n.kind} className={n.status === 'sent' ? 'text-slate-800' : 'text-red-800'}>
-            {alertNames[n.kind]}: {notificationText(n, timeZone)}
-          </li>
+          <DeliveryLine key={n.kind} ok={n.status === 'sent'}>
+            {`${alertNames[n.kind]}: ${notificationText(n, timeZone)}`}
+          </DeliveryLine>
         ))}
       </ul>
-    </section>
+    </Card>
   )
 }
 
@@ -239,26 +266,25 @@ function notificationText(n: ConversationNotification, timeZone: string | null):
 function CallTiming({ latency }: { latency: CallLatency }) {
   const seconds = (ms: number | null) => (ms === null ? 'unknown' : `${(ms / 1000).toFixed(1)} s`)
   return (
-    <p className="text-sm text-slate-600">
-      Call timing: average reply {seconds(latency.turnAverageMs)}, slowest {seconds(latency.turnMaxMs)} over {latency.turns}{' '}
-      {latency.turns === 1 ? 'reply' : 'replies'} (speech recognition {seconds(latency.transcriberAverageMs)}, end of speech{' '}
-      {seconds(latency.endpointingAverageMs)}, AI model {seconds(latency.modelAverageMs)}, voice {seconds(latency.voiceAverageMs)})
-    </p>
+    <Card>
+      <p className="flex items-start gap-2 text-sm text-slate-600">
+        <Icon name="clock" className="mt-0.5 h-4 w-4 text-slate-400" />
+        <span>
+          Call timing: average reply {seconds(latency.turnAverageMs)}, slowest {seconds(latency.turnMaxMs)} over {latency.turns}{' '}
+          {latency.turns === 1 ? 'reply' : 'replies'} (speech recognition {seconds(latency.transcriberAverageMs)}, end of speech{' '}
+          {seconds(latency.endpointingAverageMs)}, AI model {seconds(latency.modelAverageMs)}, voice {seconds(latency.voiceAverageMs)})
+        </span>
+      </p>
+    </Card>
   )
 }
 
 function Summary({ summary }: { summary: ServiceSummary }) {
   return (
-    <section aria-labelledby="summary-heading" className="rounded border border-slate-200 bg-white p-4">
-      <div className="mb-2 flex flex-wrap items-center gap-2">
-        <h3 id="summary-heading" className="font-semibold">
-          Intake summary
-        </h3>
-        <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">Customer-reported</span>
-      </div>
-      <p className="mb-3 text-sm text-slate-600">What the caller said. Not a diagnosis.</p>
-      <p className="mb-3">{summary.technicianSummary}</p>
-      <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+    <Card title="Intake summary" actions={<StatusPill tone="neutral" label="Customer-reported" />}>
+      <p className="mb-3 text-sm text-slate-500">What the caller said. Not a diagnosis.</p>
+      <p className="mb-5 text-slate-800">{summary.technicianSummary}</p>
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
         <Field label="Trade" value={tradeLabel(summary.trade)} />
         <Field label="Problem" value={summary.categoryLabel ?? '—'} />
         <Field label="Urgency" value={urgencyLabel(summary.urgency)} />
@@ -271,77 +297,88 @@ function Summary({ summary }: { summary: ServiceSummary }) {
         ))}
       </dl>
       {summary.unansweredOptional.length > 0 && (
-        <p className="mt-3 text-sm text-slate-600">Not answered: {summary.unansweredOptional.map(words).join(', ')}</p>
+        <p className="mt-4 text-sm text-slate-500">Not answered: {summary.unansweredOptional.map(words).join(', ')}</p>
       )}
-    </section>
+    </Card>
   )
 }
 
 function Appointment({ appointment }: { appointment: LinkedAppointment }) {
   return (
-    <section aria-labelledby="appointment-heading" className="rounded border border-slate-200 bg-white p-4">
-      <h3 id="appointment-heading" className="mb-2 font-semibold">
-        Appointment booked
-      </h3>
-      <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+    <Card title="Appointment booked" actions={<StatusPill tone="success" icon="calendar" label={capitalise(appointment.status)} />}>
+      <dl className="space-y-2 text-sm">
         <Field label="When" value={appointment.spoken} />
         <Field label="Status" value={capitalise(appointment.status)} />
         <Field label="Name" value={appointment.customerName} />
         <Field label="Phone" value={appointment.customerPhone} />
         <Field label="Address" value={appointment.serviceAddress} />
       </dl>
-    </section>
+    </Card>
   )
 }
 
 function Lead({ lead }: { lead: LinkedLead }) {
   return (
-    <section aria-labelledby="lead-heading" className="rounded border border-slate-200 bg-white p-4">
-      <h3 id="lead-heading" className="mb-2 font-semibold">
-        Callback requested
-      </h3>
-      <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+    <Card title="Callback requested">
+      <dl className="space-y-2 text-sm">
         <Field label="Name" value={lead.name ?? 'Not given'} />
         <Field label="Phone" value={lead.phone ?? 'Not given'} />
         <Field label="Urgency" value={urgencyLabel(lead.urgency)} />
         <Field label="Address" value={lead.serviceAddress ?? 'Not given'} />
         {lead.description && <Field label="Notes" value={lead.description} />}
       </dl>
-    </section>
+    </Card>
   )
 }
 
+/** The conversation as messages: the caller on the left, the assistant on the right. */
 function Transcript({ turns, truncated }: { turns: TranscriptTurn[]; truncated: boolean }) {
   return (
-    <section aria-labelledby="transcript-heading" className="rounded border border-slate-200 bg-white p-4">
-      <h3 id="transcript-heading" className="mb-2 font-semibold">
-        Transcript
-      </h3>
-      {truncated && (
-        <p className="mb-3 text-sm text-slate-600">This call was very long: only its most recent part was stored.</p>
-      )}
+    <Card title="Transcript">
+      {truncated && <p className="mb-4 text-sm text-slate-500">This call was very long: only its most recent part was stored.</p>}
       {turns.length === 0 ? (
-        <p className="text-sm text-slate-600">No transcript was stored for this call.</p>
+        <p className="text-sm text-slate-500">No transcript was stored for this call.</p>
       ) : (
-        <ol className="space-y-2">
-          {turns.map((turn, index) => (
-            <li key={index} className={turn.speaker === 'caller' ? 'pl-0' : 'pl-6'}>
-              <span className="mr-2 text-xs text-slate-500">{formatOffset(turn.offsetSeconds)}</span>
-              <span className="mr-1 font-medium">{turn.speaker === 'caller' ? 'Caller' : 'Assistant'}:</span>
-              <span className="whitespace-pre-wrap">{turn.text}</span>
-            </li>
-          ))}
+        <ol className="space-y-4">
+          {turns.map((turn, index) => {
+            const caller = turn.speaker === 'caller'
+            return (
+              <li key={index} data-speaker={turn.speaker} className={`flex flex-col ${caller ? 'items-start' : 'items-end'}`}>
+                <p className="mb-1 flex gap-2 text-xs text-slate-500">
+                  <span className="tabular-nums">{formatOffset(turn.offsetSeconds)}</span>
+                  <span className="font-medium text-slate-600">{caller ? 'Caller' : 'Assistant'}</span>
+                  <span className="sr-only">:</span>
+                </p>
+                <p
+                  className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-wrap ${
+                    caller ? 'rounded-tl-sm bg-slate-100 text-slate-900' : 'rounded-tr-sm bg-brand-50 text-brand-900'
+                  }`}
+                >
+                  {turn.text}
+                </p>
+              </li>
+            )
+          })}
         </ol>
       )}
-    </section>
+    </Card>
+  )
+}
+
+function HeaderField({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-xs font-medium tracking-wide text-slate-500 uppercase">{label}:</dt>
+      <dd className="mt-1 font-medium text-slate-900">{value}</dd>
+    </div>
   )
 }
 
 function Field({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex gap-1">
-      <dt className="text-slate-500">{label}:</dt>
-      <dd>{value}</dd>
+    <div className="flex gap-2">
+      <dt className="shrink-0 text-slate-500">{label}:</dt>
+      <dd className="text-slate-900">{value}</dd>
     </div>
   )
 }

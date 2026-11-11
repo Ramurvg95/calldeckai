@@ -209,7 +209,12 @@ public sealed class BookAppointmentTool(
         switch (result)
         {
             case BookingConfirmed confirmed:
-                await facts.LinkAsync(conversationId, c => c with { AppointmentId = confirmed.Appointment.Id, BookingTextConsent = booking.TextConfirmation }, cancellationToken);
+                await facts.LinkAsync(conversationId, c => c with
+                {
+                    AppointmentId = confirmed.Appointment.Id,
+                    BookingTextConsent = booking.TextConfirmation,
+                    CallerName = confirmed.Appointment.CustomerName,
+                }, cancellationToken);
                 await alerts.NotifyAsync(conversationId, context.CallerNumber, cancellationToken); // an urgent booking, the caller's text
                 return ToolOutcome.Ok(new JsonObject
                 {
@@ -283,7 +288,12 @@ public sealed class CaptureLeadTool(CallFactsReader facts, LeadCaptureService le
         {
             case LeadCaptured captured:
                 // A yes given earlier in the call stands when a later piece of the request does not repeat it.
-                await facts.LinkAsync(conversationId, c => c with { LeadId = captured.Lead.Id, CallbackTextConsent = c.CallbackTextConsent || request.TextConfirmation }, cancellationToken);
+                await facts.LinkAsync(conversationId, c => c with
+                {
+                    LeadId = captured.Lead.Id,
+                    CallbackTextConsent = c.CallbackTextConsent || request.TextConfirmation,
+                    CallerName = captured.Lead.Name ?? c.CallerName,
+                }, cancellationToken);
                 await alerts.NotifyAsync(conversationId, context.CallerNumber, cancellationToken); // an urgent callback request, the caller's text
                 return ToolOutcome.Ok(new JsonObject
                 {

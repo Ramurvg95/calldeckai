@@ -1,4 +1,6 @@
 using DispatchAi.Application.Conversations;
+using DispatchAi.Domain.Conversations;
+using DispatchAi.Domain.Workflows;
 using DispatchAi.Application.Profiles;
 using DispatchAi.Application.Tenancy;
 
@@ -38,7 +40,9 @@ public static class DashboardApi
             .Produces<MeResponse>();
 
         // Conversations of the current tenant, newest first (conversation-history spec).
-        api.MapGet("/conversations", async (ConversationQueries queries, int? limit, string? cursor, CancellationToken cancellationToken) =>
+        api.MapGet("/conversations", async (
+            ConversationQueries queries, int? limit, string? cursor, string? q, string? outcome, string? urgency, bool? safety, string? from, string? to,
+            CancellationToken cancellationToken) =>
         {
             var pageSize = limit ?? ConversationQueries.DefaultPageSize;
             if (pageSize is < 1 or > ConversationQueries.MaxPageSize)
@@ -47,9 +51,15 @@ public static class DashboardApi
                     title: $"limit must be between 1 and {ConversationQueries.MaxPageSize}.");
             }
 
+            var (filter, error) = ParseFilter(q, outcome, urgency, safety, from, to);
+            if (filter is null)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: error);
+            }
+
             try
             {
-                return Results.Ok(await queries.ListAsync(pageSize, cursor, cancellationToken));
+                return Results.Ok(await queries.SearchAsync(filter, pageSize, cursor, cancellationToken));
             }
             catch (ArgumentException)
             {
@@ -58,9 +68,18 @@ public static class DashboardApi
         })
             .WithName("ListConversations")
             .WithSummary("The business's conversations, newest first, one page at a time.")
-            .WithDescription("limit: 1–100 (default 25). cursor: the nextCursor of the previous page; omit it for the first page.")
+            .WithDescription("limit: 1–100 (default 25). cursor: the nextCursor of the previous page; omit it for the first page. "
+                + "Optional search and filters (call-search spec): q (caller name, problem, or number digits), outcome, urgency, "
+                + "safety=true, from and to (local dates, yyyy-MM-dd, both included).")
             .Produces<ConversationListPage>()
             .ProducesProblem(StatusCodes.Status400BadRequest);
+
+        // Today and the last 7 days at a glance (business-overview spec, dashboard-redesign design V3).
+        api.MapGet("/overview", async (ConversationQueries queries, CancellationToken cancellationToken) =>
+            Results.Ok(await queries.OverviewAsync(cancellationToken)))
+            .WithName("GetOverview")
+            .WithSummary("Today's and the last 7 days' figures, calls per day, calls needing follow-up and the latest calls.")
+            .Produces<Overview>();
 
         // One conversation of the current tenant. Another tenant's id is indistinguishable from an unknown one.
         api.MapGet("/conversations/{id}", async (ConversationQueries queries, string id, CancellationToken cancellationToken) =>
@@ -81,6 +100,72 @@ public static class DashboardApi
             .Produces(StatusCodes.Status404NotFound);
 
         return api;
+    }
+
+    /// <summary>The list's search and filters (call-search spec); an invalid value gives the error naming the parameter.</summary>
+    private static (ConversationFilter? Filter, string? Error) ParseFilter(string? q, string? outcome, string? urgency, bool? safety, string? from, string? to)
+    {
+        if (!TryEnum<ConversationOutcome>(outcome, out var parsedOutcome))
+        {
+            return (null, "outcome must be one of: " + Names<ConversationOutcome>() + ".");
+        }
+
+        if (!TryEnum<UrgencyLevel>(urgency, out var parsedUrgency))
+        {
+            return (null, "urgency must be one of: " + Names<UrgencyLevel>() + ".");
+        }
+
+        if (!TryDate(from, out var fromDate) || !TryDate(to, out var toDate))
+        {
+            return (null, "from and to must be dates in the form yyyy-MM-dd.");
+        }
+
+        if (fromDate > toDate)
+        {
+            return (null, "from must not be after to.");
+        }
+
+        var query = q?.Trim();
+        return (new ConversationFilter(
+            query is { Length: > 0 } ? query[..Math.Min(query.Length, 100)] : null, parsedOutcome, parsedUrgency, safety == true, fromDate, toDate), null);
+    }
+
+    /// <summary>Snake case, as the API writes enums ("lead_captured"); absent is valid and means no filter.</summary>
+    private static bool TryEnum<T>(string? text, out T? value)
+        where T : struct, Enum
+    {
+        value = null;
+        if (string.IsNullOrEmpty(text))
+        {
+            return true;
+        }
+
+        foreach (var candidate in Enum.GetValues<T>())
+        {
+            if (System.Text.Json.JsonNamingPolicy.SnakeCaseLower.ConvertName(candidate.ToString()) == text)
+            {
+                value = candidate;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string Names<T>()
+        where T : struct, Enum => string.Join(", ", Enum.GetValues<T>().Select(v => System.Text.Json.JsonNamingPolicy.SnakeCaseLower.ConvertName(v.ToString())));
+
+    private static bool TryDate(string? text, out DateOnly? date)
+    {
+        date = null;
+        if (string.IsNullOrEmpty(text))
+        {
+            return true;
+        }
+
+        var ok = DateOnly.TryParseExact(text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var value);
+        date = ok ? value : null;
+        return ok;
     }
 
     /// <param name="BusinessName">Null if the business has no profile yet.</param>

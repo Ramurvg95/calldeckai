@@ -4,6 +4,7 @@ import { CalendarPage } from './pages/CalendarPage.tsx'
 import { ConversationDetailPage } from './pages/ConversationDetailPage.tsx'
 import { ConversationsPage } from './pages/ConversationsPage.tsx'
 import { Layout } from './pages/Layout.tsx'
+import { OverviewPage } from './pages/OverviewPage.tsx'
 import { SignInPage } from './pages/SignInPage.tsx'
 import { RequireSession } from './session/RequireSession.tsx'
 
@@ -19,7 +20,8 @@ export const routes: RouteObject[] = [
           {
             element: <Layout />,
             children: [
-              { index: true, element: <ConversationsPage /> },
+              { index: true, element: <OverviewPage /> },
+              { path: 'calls', element: <ConversationsPage /> },
               { path: 'conversations/:id', element: <ConversationDetailPage /> },
               { path: 'calendar', element: <CalendarPage /> },
             ],

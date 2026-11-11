@@ -1,1 +1,49 @@
 @import 'tailwindcss';
+
+/*
+ * The dashboard's design tokens (dashboard-redesign design V1). Status colours are defined here once, as hex, so the
+ * contrast test (components/tokens.test.ts) checks exactly what the pills use. Every text/background pair is at least
+ * 4.5:1.
+ */
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-200: #c7d2fe;
+  --color-brand-600: #4f46e5;
+  --color-brand-700: #4338ca;
+  --color-brand-900: #312e81;
+
+  --color-safety-fg: #b91c1c;
+  --color-safety-bg: #fef2f2;
+  --color-safety-border: #fecaca;
+
+  --color-urgent-fg: #92400e;
+  --color-urgent-bg: #fffbeb;
+  --color-urgent-border: #fde68a;
+
+  --color-success-fg: #047857;
+  --color-success-bg: #ecfdf5;
+  --color-success-border: #a7f3d0;
+
+  --color-neutral-fg: #334155;
+  --color-neutral-bg: #f1f5f9;
+  --color-neutral-border: #e2e8f0;
+
+  --color-info-fg: #4338ca;
+  --color-info-bg: #eef2ff;
+  --color-info-border: #c7d2fe;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* A visible focus ring on everything that can take keyboard focus (spec "Keyboard only"). */
+  :focus-visible {
+    outline: 2px solid var(--color-brand-600);
+    outline-offset: 2px;
+  }
+}

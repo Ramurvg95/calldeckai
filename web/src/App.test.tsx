@@ -3,16 +3,15 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 import { loadSession } from './session/session.ts'
-import { meHandler } from './test/fixtures.ts'
+import { meHandler, overview, overviewHandler } from './test/fixtures.ts'
 import { renderApp } from './test/renderApp.tsx'
 import { server } from './test/server.ts'
 
-const emptyPage = { items: [], nextCursor: null }
 
 describe('sign-in and sessions', () => {
   // dashboard-web spec: "Expired session"
   it('redirects to sign-in when the API responds with 401', async () => {
-    server.use(meHandler(), http.get('/api/conversations', () => new HttpResponse(null, { status: 401 })))
+    server.use(meHandler(), http.get('/api/overview', () => new HttpResponse(null, { status: 401 })))
 
     const { router } = renderApp('/', { token: 'expired-token' })
 
@@ -39,26 +38,26 @@ describe('sign-in and sessions', () => {
     renderApp('/')
 
     expect(await screen.findByRole('heading', { name: 'Sign in to Dispatch AI' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Calls' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Overview' })).not.toBeInTheDocument()
     expect(requests).not.toHaveBeenCalled()
     server.events.removeAllListeners()
   })
 
-  it('signs in with a valid development token and opens the calls page', async () => {
+  it('signs in with a valid development token and opens the overview', async () => {
     server.use(
       http.get('/api/me', ({ request }) =>
         request.headers.get('Authorization') === 'Bearer good-token'
           ? HttpResponse.json({ userId: 'demo-owner', tenantId: 'demo-main-street', businessName: null, timeZone: null })
           : new HttpResponse(null, { status: 401 }),
       ),
-      http.get('/api/conversations', () => HttpResponse.json(emptyPage)),
+      overviewHandler(),
     )
     const { router } = renderApp('/sign-in')
 
     await userEvent.type(screen.getByLabelText('Development token'), 'good-token')
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 
-    expect(await screen.findByRole('heading', { name: 'Calls' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/')
     expect(loadSession()).toEqual({ token: 'good-token' })
   })
@@ -105,9 +104,9 @@ describe('sign-in and sessions', () => {
         seen.push(request.headers.get('X-Tenant-Id'))
         return HttpResponse.json({ userId: 'u', tenantId: 'tenant-b', businessName: null, timeZone: null })
       }),
-      http.get('/api/conversations', ({ request }) => {
+      http.get('/api/overview', ({ request }) => {
         seen.push(request.headers.get('X-Tenant-Id'))
-        return HttpResponse.json(emptyPage)
+        return HttpResponse.json(overview())
       }),
     )
     renderApp('/sign-in')
@@ -115,15 +114,15 @@ describe('sign-in and sessions', () => {
     await userEvent.type(screen.getByLabelText('Development token'), 'good-token')
     await userEvent.type(screen.getByLabelText(/Business id/), 'tenant-b')
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-    await screen.findByRole('heading', { name: 'Calls' })
+    await screen.findByRole('heading', { name: 'Overview' })
 
     // The heading renders before the page's request completes, so wait for the request itself.
-    // Sign-in's check, the layout's /api/me, then the list.
+    // Sign-in's check, the layout's /api/me, then the overview.
     await waitFor(() => expect(seen).toEqual(['tenant-b', 'tenant-b', 'tenant-b']))
   })
 
   it('signs out', async () => {
-    server.use(meHandler(), http.get('/api/conversations', () => HttpResponse.json(emptyPage)))
+    server.use(meHandler(), overviewHandler())
     const { router } = renderApp('/', { token: 'good-token' })
 
     await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }))

@@ -32,6 +32,17 @@ export const secretPatterns: { kind: string; pattern: RegExp }[] = [
   { kind: 'Google API key', pattern: /\bAIza[0-9A-Za-z_-]{35}\b/ },
 ]
 
+/**
+ * Assets loaded from third-party servers (dashboard-redesign spec "No third-party assets"): web fonts, CDNs, and any
+ * script or stylesheet pulled from another origin. Reported like secrets, so the build fails.
+ */
+export const externalAssetPatterns: { kind: string; pattern: RegExp }[] = [
+  { kind: 'external font', pattern: /fonts\.(?:googleapis|gstatic)\.com/ },
+  { kind: 'external CDN', pattern: /\b(?:cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com|cdn\.tailwindcss\.com)/ },
+  { kind: 'external script or stylesheet', pattern: /<(?:script|link)\b[^>]*\b(?:src|href)=["']?(?:https?:)?\/\//i },
+  { kind: 'external CSS import', pattern: /@import\s+(?:url\()?["']?(?:https?:)?\/\//i },
+]
+
 /** Configured values shorter than this would match by accident, so they are not scanned for. */
 export const minimumValueLength = 8
 
@@ -42,7 +53,7 @@ export function scanDirectory(directory: string, configuredValues: readonly stri
   for (const path of files(directory)) {
     const content = readFileSync(path, 'utf8')
     const file = relative(directory, path)
-    for (const { kind, pattern } of secretPatterns) {
+    for (const { kind, pattern } of [...secretPatterns, ...externalAssetPatterns]) {
       if (pattern.test(content)) {
         findings.push({ file, kind })
       }

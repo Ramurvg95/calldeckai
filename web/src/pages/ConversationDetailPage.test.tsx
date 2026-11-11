@@ -27,7 +27,7 @@ describe('conversation detail', () => {
       http.get('/api/conversations', () => HttpResponse.json({ items: [call({ id: 'conv-1' })], nextCursor: null })),
       detailReturns(detail()),
     )
-    renderApp('/', signedIn)
+    renderApp('/calls', signedIn)
 
     await userEvent.click(await screen.findByRole('link', { name: 'Nov 30, 2026, 9:00 AM' }))
 
@@ -121,7 +121,7 @@ describe('conversation detail', () => {
     renderApp('/conversations/conv-1', signedIn)
 
     // The badge (its icon is decorative) and the outcome both say it, as the spec asks for outcome and flags.
-    expect((await screen.findByText('⚠')).parentElement).toHaveTextContent('Safety escalation')
+    expect((await screen.findAllByText('Safety escalation'))[0]).toBeVisible()
     expect(screen.getByText('Outcome:').nextSibling).toHaveTextContent('Safety escalation')
     expect(screen.getByText(/escalated for safety \(water electrical contact\)/)).toBeVisible()
   })
@@ -130,7 +130,7 @@ describe('conversation detail', () => {
     server.use(meHandler(), detailReturns(detail({ outcome: 'info_only', safetyFlags: ['safety_review'], appointment: null })))
     renderApp('/conversations/conv-1', signedIn)
 
-    expect((await screen.findByText('⚠')).parentElement).toHaveTextContent('Safety review')
+    expect(await screen.findByText('Safety review')).toBeVisible()
     expect(screen.getByText(/Flagged for safety review/)).toBeVisible()
   })
 
@@ -157,7 +157,7 @@ describe('conversation detail', () => {
 
     expect(await screen.findByText('This call was not found.')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Transcript' })).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '← All calls' })).toHaveAttribute('href', '/')
+    expect(screen.getByRole('link', { name: 'All calls' })).toHaveAttribute('href', '/calls') // the list moved (dashboard-redesign V2)
   })
 
   it('shows loading, then an error with a retry that loads the call', async () => {
@@ -379,5 +379,32 @@ describe('conversation detail', () => {
 
     await screen.findByRole('region', { name: 'Transcript' })
     expect(screen.queryByText(/Call timing:/)).not.toBeInTheDocument()
+  })
+
+  // --- dashboard-redesign task 3.1: the detail layout (design V5) ---
+
+  it('shows the transcript as messages, the caller and the assistant told apart', async () => {
+    server.use(meHandler(), detailReturns(detail()))
+    renderApp('/conversations/conv-1', signedIn)
+
+    const turns = within(await screen.findByRole('region', { name: 'Transcript' })).getAllByRole('listitem')
+
+    expect(turns.map((t) => t.dataset.speaker)).toEqual(['assistant', 'caller', 'assistant'])
+    expect(within(turns[1]!).getByText('Caller')).toBeVisible()
+    expect(within(turns[1]!).getByText('Water is coming through my ceiling.')).toBeVisible()
+  })
+
+  it('shows the outcome, urgency and safety as pills in the header', async () => {
+    server.use(
+      meHandler(),
+      detailReturns(detail({ outcome: 'safety_escalated', safetyFlags: ['life_safety'], appointment: null })),
+    )
+    renderApp('/conversations/conv-1', signedIn)
+
+    const header = within((await screen.findByRole('heading', { name: /Call on/ })).closest('header')!)
+
+    expect(header.getAllByText('Safety escalation').length).toBeGreaterThanOrEqual(1)
+    expect(header.getByText('Urgent')).toBeVisible()
+    expect(header.getByText('Active water leak · Plumbing')).toBeVisible()
   })
 })

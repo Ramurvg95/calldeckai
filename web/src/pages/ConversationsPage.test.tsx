@@ -29,7 +29,7 @@ describe('conversation list', () => {
       ),
     )
 
-    renderApp('/', signedIn)
+    renderApp('/calls', signedIn)
 
     const shown = await rows()
     expect(shown).toHaveLength(3)
@@ -41,19 +41,23 @@ describe('conversation list', () => {
   })
 
   it('shows every column, with times in the business time zone', async () => {
-    server.use(meHandler(), listReturns(call({ trade: 'hvac', urgency: 'soon', outcome: 'lead_captured', durationSeconds: 184 })))
+    server.use(
+      meHandler(),
+      listReturns(call({ trade: 'hvac', urgency: 'soon', outcome: 'lead_captured', durationSeconds: 184, callerName: 'Ram Patel', problem: 'Not heating' })),
+    )
 
-    renderApp('/', signedIn)
+    renderApp('/calls', signedIn)
 
+    // dashboard-redesign task 2.3: When, Caller (name and masked number), Problem (and trade), Urgency, Outcome, Duration.
     const [row] = await rows()
     const cells = within(row!).getAllByRole('cell').map((cell) => cell.textContent)
-    expect(cells).toEqual(['Nov 30, 2026, 9:00 AM', '***0123', '3m 04s', 'HVAC', 'Soon', 'Lead captured'])
+    expect(cells).toEqual(['Nov 30, 2026, 9:00 AM', 'Ram Patel***0123', 'Not heatingHVAC', 'Soon', 'Callback requested', '3m 04s'])
   })
 
   it('uses a different business time zone when the business has one', async () => {
     server.use(meHandler({ userId: 'u', tenantId: 't', businessName: 'West', timeZone: 'America/Los_Angeles', notificationsConfigured: true }), listReturns(call()))
 
-    renderApp('/', signedIn)
+    renderApp('/calls', signedIn)
 
     const [row] = await rows()
     expect(within(row!).getByRole('link')).toHaveTextContent('Nov 30, 2026, 7:00 AM')
@@ -62,7 +66,7 @@ describe('conversation list', () => {
   it('links each row to its detail page', async () => {
     server.use(meHandler(), listReturns(call({ id: 'conv-42' })))
 
-    renderApp('/', signedIn)
+    renderApp('/calls', signedIn)
 
     const [row] = await rows()
     expect(within(row!).getByRole('link')).toHaveAttribute('href', '/conversations/conv-42')
@@ -71,10 +75,10 @@ describe('conversation list', () => {
   it('shows calls still in progress', async () => {
     server.use(meHandler(), listReturns(call({ outcome: null, durationSeconds: null, trade: null, urgency: null })))
 
-    renderApp('/', signedIn)
+    renderApp('/calls', signedIn)
 
     const [row] = await rows()
-    expect(within(row!).getAllByRole('cell').slice(2).map((c) => c.textContent)).toEqual(['—', '—', '—', 'In progress'])
+    expect(within(row!).getAllByRole('cell').slice(2).map((c) => c.textContent)).toEqual(['——', '—', 'In progress', '—'])
   })
 
   // dashboard-web spec: "Safety flag is highlighted"
@@ -87,7 +91,7 @@ describe('conversation list', () => {
       ),
     )
 
-    renderApp('/', signedIn)
+    renderApp('/calls', signedIn)
 
     const [safe, danger] = await rows()
     expect(within(danger!).getByText('Safety escalation')).toBeVisible()
@@ -97,7 +101,7 @@ describe('conversation list', () => {
   it('marks a call flagged for safety review after it ended', async () => {
     server.use(meHandler(), listReturns(call({ outcome: 'info_only', safetyFlags: ['safety_review'] })))
 
-    renderApp('/', signedIn)
+    renderApp('/calls', signedIn)
 
     const [row] = await rows()
     expect(within(row!).getByText('Safety review')).toBeVisible()
@@ -107,17 +111,17 @@ describe('conversation list', () => {
   it('keeps the warning icon out of what screen readers announce', async () => {
     server.use(meHandler(), listReturns(call({ outcome: 'safety_escalated', safetyFlags: ['life_safety'] })))
 
-    renderApp('/', signedIn)
+    renderApp('/calls', signedIn)
 
     const [row] = await rows()
-    expect(within(row!).getByText('⚠')).toHaveAttribute('aria-hidden', 'true')
+    expect(within(row!).getByText('Safety escalation').querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
   })
 
   // dashboard-web spec: "No conversations"
   it('shows an empty-state message instead of a table', async () => {
     server.use(meHandler(), listReturns())
 
-    renderApp('/', signedIn)
+    renderApp('/calls', signedIn)
 
     expect(await screen.findByText(/No calls yet/)).toBeInTheDocument()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
@@ -134,7 +138,7 @@ describe('conversation list', () => {
       }),
     )
 
-    renderApp('/', signedIn)
+    renderApp('/calls', signedIn)
 
     expect(await screen.findByText('Loading calls…')).toBeInTheDocument()
     release()
@@ -152,7 +156,7 @@ describe('conversation list', () => {
       ),
     )
 
-    renderApp('/', signedIn)
+    renderApp('/calls', signedIn)
 
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Your calls could not be loaded.')
@@ -172,7 +176,7 @@ describe('conversation list', () => {
       ),
     )
 
-    renderApp('/', signedIn)
+    renderApp('/calls', signedIn)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Load more' }))
 
@@ -183,9 +187,9 @@ describe('conversation list', () => {
   it('shows the business name in the header', async () => {
     server.use(meHandler(), listReturns())
 
-    renderApp('/', signedIn)
+    renderApp('/calls', signedIn)
 
-    expect(await screen.findByText('· Main Street Home Services')).toBeInTheDocument()
+    expect(await screen.findByText('Main Street Home Services')).toBeInTheDocument()
   })
 
   it('offers a retry when the business cannot be loaded', async () => {
@@ -197,10 +201,79 @@ describe('conversation list', () => {
       listReturns(),
     )
 
-    renderApp('/', signedIn)
+    renderApp('/calls', signedIn)
 
     await userEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Try again' }))
 
     expect(await screen.findByText(/No calls yet/)).toBeInTheDocument()
+  })
+
+  // --- dashboard-redesign task 2.3: search and filters (call-search spec) ---
+
+  /** Answers the list and records each request's query string. */
+  function recordingList(seen: string[], items: ReturnType<typeof call>[] = [call()], extra: Record<string, unknown> = {}) {
+    return http.get('/api/conversations', ({ request }) => {
+      seen.push(new URL(request.url).search)
+      return HttpResponse.json({ items, nextCursor: null, ...extra })
+    })
+  }
+
+  it('keeps filters in the address, so a reload shows the same filtered list', async () => {
+    const seen: string[] = []
+    server.use(meHandler(), recordingList(seen))
+
+    renderApp('/calls?safety=true&outcome=booked&q=ram', signedIn)
+
+    await rows()
+    expect(seen[0]).toBe('?q=ram&outcome=booked&safety=true')
+    expect(screen.getByRole('checkbox', { name: 'Safety only' })).toBeChecked()
+    expect(screen.getByRole('combobox', { name: 'Outcome' })).toHaveValue('booked')
+    expect(screen.getByRole('searchbox', { name: 'Search calls' })).toHaveValue('ram')
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument()
+  })
+
+  it('searches when the search is submitted, and filters when a filter changes', async () => {
+    const seen: string[] = []
+    server.use(meHandler(), recordingList(seen))
+    renderApp('/calls', signedIn)
+    await rows()
+
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search calls' }), '6295{Enter}')
+    await waitFor(() => expect(seen.at(-1)).toBe('?q=6295'))
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Urgency' }), 'urgent')
+    await waitFor(() => expect(seen.at(-1)).toBe('?q=6295&urgency=urgent'))
+  })
+
+  it('clears every filter with one action', async () => {
+    const seen: string[] = []
+    server.use(meHandler(), recordingList(seen))
+    renderApp('/calls?q=ram&safety=true', signedIn)
+    await rows()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+
+    await waitFor(() => expect(seen.at(-1)).toBe(''))
+    expect(screen.getByRole('searchbox', { name: 'Search calls' })).toHaveValue('')
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument()
+  })
+
+  it('says when no call matches the filters', async () => {
+    server.use(meHandler(), listReturns())
+
+    renderApp('/calls?q=nobody', signedIn)
+
+    expect(await screen.findByText('No calls match these filters.')).toBeInTheDocument()
+    expect(screen.queryByText(/No calls yet/)).not.toBeInTheDocument()
+  })
+
+  // call-search spec "Older calls not searched"
+  it('says when the search stopped at the limit and offers to search older calls', async () => {
+    server.use(meHandler(), http.get('/api/conversations', () => HttpResponse.json({ items: [], nextCursor: 'c1', scanLimitReached: true })))
+
+    renderApp('/calls?q=ram', signedIn)
+
+    expect(await screen.findByText('Only your most recent calls were searched so far.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Search older calls' })).toBeInTheDocument()
   })
 })

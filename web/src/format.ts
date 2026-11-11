@@ -23,7 +23,7 @@ export function formatDuration(seconds: number | null): string {
 const outcomes: Record<Outcome, string> = {
   safety_escalated: 'Safety escalation',
   booked: 'Booked',
-  lead_captured: 'Lead captured',
+  lead_captured: 'Callback requested',
   info_only: 'Info only',
   abandoned: 'Abandoned',
 }

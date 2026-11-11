@@ -114,8 +114,22 @@ npm test            # Vitest + Testing Library, in jsdom
 `npm run build` fails if the bundle contains a secret (`scripts/scan-bundle.ts`): any value from the API project's User
 Secrets (for example the Vapi webhook secret and the `user-jwts` signing key), any newline-separated value in the
 `SECRET_SCAN_VALUES` environment variable (for CI), or a well-known key format (AWS, private keys, JWTs, Stripe,
-GitHub, Slack, Google). It names the file and the kind of secret, never the value. Run it alone with
-`npm run scan:secrets`.
+GitHub, Slack, Google). It also fails if the bundle loads anything from a third-party server: web fonts, CDNs, or
+scripts and stylesheets from another origin. It names the file and the kind of finding, never the value. Run it alone
+with `npm run scan:secrets`.
+
+**Pages.**
+
+| Path | Page |
+|---|---|
+| `/` | Overview: the week's figures, calls per day, the calls that need follow-up, the latest calls |
+| `/calls` | All calls, with search (name, phone digits, problem) and filters; filters stay in the address, so a filtered view can be bookmarked |
+| `/conversations/{id}` | One call: summary, transcript, booking or callback, alerts, texts, transfer and timing (alert emails link here) |
+| `/calendar` | The connected calendar |
+
+**Look and feel.** The design tokens (brand, status and surface colours) are in `src/index.css`, and the shared pieces
+(cards, status pills, buttons, empty states, icons, the calls-per-day chart) are in `src/components/`. Status colours
+are checked for contrast by `src/components/tokens.test.ts`. There is no UI library, icon package or web font.
 
 The build and test tools use native binaries (esbuild, Rollup). With Smart App Control on, Windows blocks them, so run
 these in WSL; if the repository is on `/mnt/c`, use the WSL copy described in "Building from WSL" above.

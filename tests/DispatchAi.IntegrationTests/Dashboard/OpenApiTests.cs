@@ -35,7 +35,7 @@ public sealed class OpenApiTests(WebApplicationFactory<Program> factory, DynamoD
     {
         var list = (await DocumentAsync()).GetProperty("paths").GetProperty("/api/conversations").GetProperty("get");
 
-        Assert.Equal(["cursor", "limit"], list.GetProperty("parameters").EnumerateArray().Select(p => p.GetProperty("name").GetString()).Order());
+        Assert.Equal(["cursor", "from", "limit", "outcome", "q", "safety", "to", "urgency"], list.GetProperty("parameters").EnumerateArray().Select(p => p.GetProperty("name").GetString()).Order());
         var responses = list.GetProperty("responses");
         Assert.All(["200", "400", "401", "403"], status => Assert.True(responses.TryGetProperty(status, out _), status));
     }

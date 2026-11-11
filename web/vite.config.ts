@@ -18,7 +18,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
-    css: false,
+    // Only the theme file is processed, so the contrast test can read the tokens (dashboard-redesign task 1.1).
+    css: { include: [/index\.css/] },
     restoreMocks: true,
   },
 })

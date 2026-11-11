@@ -61,6 +61,7 @@ public sealed class CallToolFlowTests(CallToolFlowTests.Host host) : IClassFixtu
         Assert.True(booked.GetProperty("confirmPhone").GetBoolean()); // the caller ID was used
         var conversation = await ConversationAsync(call);
         Assert.NotNull(conversation.AppointmentId);
+        Assert.Equal("Pat Tester", conversation.CallerName); // dashboard-redesign task 2.1
 
         // The slot is gone for the next caller.
         var next = await ToolAsync(await CompletedLeakIntakeAsync(), "check_availability", "{}");
@@ -280,6 +281,7 @@ public sealed class CallToolFlowTests(CallToolFlowTests.Host host) : IClassFixtu
         Assert.Equal(1, await CountAsync("LEAD#", conversation.Id));
         var lead = (await LeadStore().GetAsync(conversation.LeadId!, Ct))!;
         Assert.Equal(("Ram", "+14023586295", false), (lead.Name, lead.Phone, lead.PhoneFromCallerId));
+        Assert.Equal("Ram", conversation.CallerName); // dashboard-redesign task 2.1: searchable by name
     }
 
     [Fact]
@@ -292,6 +294,7 @@ public sealed class CallToolFlowTests(CallToolFlowTests.Host host) : IClassFixtu
 
         var lead = (await LeadStore().GetAsync((await ConversationAsync(call)).LeadId!, Ct))!;
         Assert.Equal(("Ram Patel", "+14023586295"), (lead.Name, lead.Phone));
+        Assert.Equal("Ram Patel", (await ConversationAsync(call)).CallerName); // updated by the second piece
     }
 
     [Fact]

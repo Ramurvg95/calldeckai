@@ -29,12 +29,65 @@ export interface ConversationListItem {
   /** Null until the call's end-of-call report has been stored. */
   outcome: Outcome | null
   safetyFlags: SafetyFlag[]
+  /** From the call's booking or callback request; null without one. */
+  callerName: string | null
+  /** The intake category in words, for example "Active water leak". */
+  problem: string | null
+}
+
+/** One period's headline figures (business-overview spec). */
+export interface OverviewFigures {
+  calls: number
+  booked: number
+  callbacks: number
+  safety: number
+  abandoned: number
+  afterHours: number
+  /** Null when no call in the period has measured timing. */
+  averageReplyMs: number | null
+}
+
+export type FollowUpReason = 'safety_escalated' | 'transfer_not_answered' | 'alert_not_sent' | 'callback_requested'
+
+export interface FollowUpCall {
+  id: string
+  startedAtUtc: string
+  reason: FollowUpReason
+  callerName: string | null
+  /** Masked, for example "***6295". */
+  callerNumber: string
+  problem: string | null
+}
+
+/** GET /api/overview: today and the last 7 days, in the business's time zone. */
+export interface Overview {
+  timeZone: string | null
+  today: OverviewFigures
+  week: OverviewFigures
+  /** Always 7 days, oldest first; dates are local, yyyy-MM-dd. */
+  perDay: { date: string; calls: number }[]
+  followUp: FollowUpCall[]
+  recent: ConversationListItem[]
+  businessNumber: string | null
+}
+
+/** Search and filters for the call list (call-search spec). */
+export interface CallFilters {
+  q?: string
+  outcome?: Outcome
+  urgency?: Urgency
+  safety?: boolean
+  /** Local dates, yyyy-MM-dd, both included. */
+  from?: string
+  to?: string
 }
 
 export interface ConversationListPage {
   items: ConversationListItem[]
   /** Opaque; pass it back as `cursor` for the next page. Null on the last page. */
   nextCursor: string | null
+  /** A search stopped at the scan limit: older calls were not searched yet (nextCursor continues). */
+  scanLimitReached?: boolean
 }
 
 export interface TranscriptTurn {

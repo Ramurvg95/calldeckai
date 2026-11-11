@@ -130,7 +130,7 @@ describe('calendar page', () => {
   it('is reachable from the header', async () => {
     server.use(meHandler(), http.get('/api/conversations', () => HttpResponse.json({ items: [], nextCursor: null })), calendarReturns(notConnected))
 
-    renderApp('/', signedIn)
+    renderApp('/calls', signedIn)
     await userEvent.click(await screen.findByRole('link', { name: 'Calendar' }))
 
     expect(await screen.findByRole('heading', { name: 'Calendar' })).toBeInTheDocument()

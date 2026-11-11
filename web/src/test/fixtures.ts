@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import type { ConversationDetail, ConversationListItem, Me } from '../api/types.ts'
+import type { ConversationDetail, ConversationListItem, Me, Overview, OverviewFigures } from '../api/types.ts'
 
 export const demoBusiness: Me = {
   userId: 'demo-owner',
@@ -8,6 +8,24 @@ export const demoBusiness: Me = {
   timeZone: 'America/Chicago',
   notificationsConfigured: true,
 }
+
+const zero: OverviewFigures = { calls: 0, booked: 0, callbacks: 0, safety: 0, abandoned: 0, afterHours: 0, averageReplyMs: null }
+
+/** /api/overview: a quiet week unless overridden. */
+export function overview(overrides: Partial<Overview> = {}): Overview {
+  return {
+    timeZone: 'America/Chicago',
+    today: zero,
+    week: zero,
+    perDay: ['2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30'].map((date) => ({ date, calls: 0 })),
+    followUp: [],
+    recent: [],
+    businessNumber: null,
+    ...overrides,
+  }
+}
+
+export const overviewHandler = (body: Overview = overview()) => http.get('/api/overview', () => HttpResponse.json(body))
 
 /** /api/me for a signed-in member of the demo business. */
 export const meHandler = (me: Me = demoBusiness) => http.get('/api/me', () => HttpResponse.json(me))
@@ -22,6 +40,8 @@ export function call(overrides: Partial<ConversationListItem> = {}): Conversatio
     urgency: 'urgent',
     outcome: 'booked',
     safetyFlags: [],
+    callerName: null,
+    problem: null,
     ...overrides,
   }
 }

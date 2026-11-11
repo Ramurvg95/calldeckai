@@ -3,6 +3,10 @@ import { useSearchParams } from 'react-router'
 import { UnauthorizedError } from '../api/client.ts'
 import { useApi } from '../api/context.ts'
 import type { CalendarInfo, CalendarStatus } from '../api/types.ts'
+import { Button } from '../components/Button.tsx'
+import { Card } from '../components/Card.tsx'
+import { Icon } from '../components/Icon.tsx'
+import { Skeleton } from '../components/Skeleton.tsx'
 
 type PageState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; calendar: CalendarStatus }
 
@@ -88,110 +92,130 @@ export function CalendarPage() {
     }, 'The calendar could not be disconnected.')
 
   return (
-    <section className="space-y-4">
-      <h2 className="text-xl font-semibold">Calendar</h2>
+    <section className="space-y-6">
+      <header>
+        <h1 className="text-2xl font-semibold tracking-tight">Calendar</h1>
+        <p className="mt-1 text-sm text-slate-600">Connect the calendar your team works from, so callers are only offered free times.</p>
+      </header>
 
       {result && (
-        <p role="status" className={result.tone === 'ok' ? 'rounded border border-green-300 bg-green-50 p-3 text-green-900' : 'rounded border border-amber-300 bg-amber-50 p-3 text-amber-900'}>
+        <p
+          role="status"
+          className={`flex items-start gap-2 rounded-xl border p-4 text-sm ${result.tone === 'ok' ? 'border-success-border bg-success-bg text-success-fg' : 'border-urgent-border bg-urgent-bg text-urgent-fg'}`}
+        >
+          <Icon name={result.tone === 'ok' ? 'check' : 'alert'} className="mt-0.5 h-4 w-4" />
           {result.text}
         </p>
       )}
 
       {problem && (
-        <p role="alert" className="text-red-800">
+        <p role="alert" className="rounded-xl border border-safety-border bg-safety-bg p-4 text-sm text-safety-fg">
           {problem}
         </p>
       )}
 
-      {state.status === 'loading' && (
-        <p role="status" className="text-slate-600">
-          Loading calendar…
-        </p>
-      )}
+      {state.status === 'loading' && <Skeleton label="Loading calendar…" />}
 
       {state.status === 'error' && (
-        <div role="alert" className="space-y-3 rounded border border-red-200 bg-red-50 p-4">
-          <p className="text-red-800">The calendar settings could not be loaded.</p>
-          <button
-            type="button"
+        <div role="alert" className="space-y-3 rounded-xl border border-safety-border bg-safety-bg p-5">
+          <p className="text-safety-fg">The calendar settings could not be loaded.</p>
+          <Button
             onClick={() => {
               setState({ status: 'loading' })
               setAttempt((n) => n + 1)
             }}
-            className="rounded border border-slate-300 bg-white px-3 py-1"
           >
             Try again
-          </button>
+          </Button>
         </div>
       )}
 
       {state.status === 'ready' && !state.calendar.connected && (
-        <div className="space-y-3 rounded border border-slate-200 bg-white p-4">
-          <p>
-            No calendar is connected. Calls are booked into the assistant&apos;s own schedule, which does not know about
-            appointments you add elsewhere.
-          </p>
-          <button type="button" disabled={busy} onClick={() => void connect()} className="rounded bg-slate-900 px-4 py-2 text-white disabled:opacity-50">
-            Connect Google Calendar
-          </button>
-        </div>
+        <Card>
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+              <Icon name="calendar" className="h-6 w-6" />
+            </span>
+            <p className="flex-1 text-slate-700">
+              No calendar is connected. Calls are booked into the assistant&apos;s own schedule, which does not know about
+              appointments you add elsewhere.
+            </p>
+            <Button variant="primary" disabled={busy} onClick={() => void connect()}>
+              Connect Google Calendar
+            </Button>
+          </div>
+        </Card>
       )}
 
       {state.status === 'ready' && state.calendar.connected && state.calendar.status === 'reconnect_needed' && (
-        <div role="alert" className="space-y-3 rounded border-l-4 border-red-600 bg-red-50 p-4">
-          <p className="font-medium text-red-900">Reconnect needed</p>
-          <p className="text-red-900">
+        <div role="alert" className="space-y-3 rounded-xl border border-safety-border bg-safety-bg p-5 shadow-[inset_3px_0_0_var(--color-safety-fg)]">
+          <p className="font-semibold text-safety-fg">Reconnect needed</p>
+          <p className="text-safety-fg">
             Google no longer accepts the saved access to {state.calendar.calendarName ?? 'your calendar'}. Until you reconnect,
             callers are offered a callback instead of a booking.
           </p>
-          <button type="button" disabled={busy} onClick={() => void connect()} className="rounded bg-slate-900 px-4 py-2 text-white disabled:opacity-50">
+          <Button variant="primary" disabled={busy} onClick={() => void connect()}>
             Reconnect Google Calendar
-          </button>
+          </Button>
         </div>
       )}
 
       {state.status === 'ready' && connected && (
-        <div className="space-y-4 rounded border border-slate-200 bg-white p-4">
-          <p>
-            Connected to <strong>{state.calendar.calendarName ?? state.calendar.calendarId}</strong>. Callers are offered only
-            times that are free in it, and every booking is added to it.
-          </p>
-
-          {calendars && calendars.length > 1 && (
-            <label className="block">
-              <span className="block text-sm font-medium">Calendar used for bookings</span>
-              <select
-                value={state.calendar.calendarId ?? ''}
-                disabled={busy}
-                onChange={(e) => void choose(e.target.value)}
-                className="mt-1 rounded border border-slate-300 p-2"
-              >
-                {calendars.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                    {c.primary ? ' (main)' : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-
-          {!confirmingDisconnect ? (
-            <button type="button" disabled={busy} onClick={() => setConfirmingDisconnect(true)} className="rounded border border-slate-300 px-3 py-1">
-              Disconnect
-            </button>
-          ) : (
-            <div className="flex items-center gap-3">
-              <span>Disconnect the calendar? New bookings will no longer be added to it.</span>
-              <button type="button" disabled={busy} onClick={() => void disconnect()} className="rounded bg-red-700 px-3 py-1 text-white">
-                Yes, disconnect
-              </button>
-              <button type="button" disabled={busy} onClick={() => setConfirmingDisconnect(false)} className="rounded border border-slate-300 px-3 py-1">
-                Cancel
-              </button>
+        <Card>
+          <div className="space-y-5">
+            <div className="flex items-start gap-4">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-success-bg text-success-fg">
+                <Icon name="check" className="h-6 w-6" />
+              </span>
+              <p className="text-slate-700">
+                Connected to <strong className="text-slate-900">{state.calendar.calendarName ?? state.calendar.calendarId}</strong>.
+                Callers are offered only times that are free in it, and every booking is added to it.
+              </p>
             </div>
-          )}
-        </div>
+
+            {calendars && calendars.length > 1 && (
+              <label className="block">
+                <span className="block text-sm font-medium text-slate-700">Calendar used for bookings</span>
+                <select
+                  value={state.calendar.calendarId ?? ''}
+                  disabled={busy}
+                  onChange={(e) => void choose(e.target.value)}
+                  className="mt-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm"
+                >
+                  {calendars.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                      {c.primary ? ' (main)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            <div className="border-t border-slate-100 pt-4">
+              {!confirmingDisconnect ? (
+                <Button disabled={busy} onClick={() => setConfirmingDisconnect(true)}>
+                  Disconnect
+                </Button>
+              ) : (
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-sm text-slate-700">Disconnect the calendar? New bookings will no longer be added to it.</span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void disconnect()}
+                    className="rounded-lg bg-safety-fg px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:opacity-90"
+                  >
+                    Yes, disconnect
+                  </button>
+                  <Button variant="ghost" disabled={busy} onClick={() => setConfirmingDisconnect(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              )}
+            </div>
+          </div>
+        </Card>
       )}
     </section>
   )

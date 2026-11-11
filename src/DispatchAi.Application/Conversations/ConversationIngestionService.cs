@@ -43,6 +43,12 @@ public sealed record Conversation(
 
     /// <summary>Turn timing from the end-of-call report (smoother-call-turns design S6); null without metrics.</summary>
     public CallLatency? Latency { get; init; }
+
+    /// <summary>
+    /// The caller's name, from the call's booking or callback request (dashboard-redesign design V4), so the call list
+    /// can be searched by it. Personal information: never logged.
+    /// </summary>
+    public string? CallerName { get; init; }
 }
 
 public enum TransferStatus
@@ -110,6 +116,15 @@ public interface IConversationStore
     /// </summary>
     /// <exception cref="ArgumentException">The cursor is malformed or was not issued for this tenant's list.</exception>
     Task<ConversationPage> ListAsync(int limit, string? cursor, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// As <see cref="ListAsync(int, string?, CancellationToken)"/>, limited to calls that started in
+    /// [<paramref name="fromUtc"/>, <paramref name="toUtc"/>) when given: a key range on the list, so only those calls are read.
+    /// </summary>
+    Task<ConversationPage> ListAsync(int limit, string? cursor, DateTimeOffset? fromUtc, DateTimeOffset? toUtc, CancellationToken cancellationToken = default);
+
+    /// <summary>The cursor that continues the list right after <paramref name="conversation"/> (for a page filtered in memory).</summary>
+    string CursorAfter(Conversation conversation);
 }
 
 /// <param name="NextCursor">Null on the last page.</param>

@@ -105,8 +105,14 @@ OpenSpec CLI and Node come from nvm (`source ~/.bashrc`). Set `OPENSPEC_TELEMETR
   caller's sentence are recorded (`StatedAnswers`: adjacent words, plurals, negation, repeated so one answer can
   unlock the next question); next steps (with the text question) in `complete` and `check_availability` results; an
   unconfigured calendar provider is unavailable and logged, never marked "reconnect needed". Gate 2026-11-10: 1209 .NET
-  tests, lint, 83 Vitest tests, web build pass. Open: task 4.2 (repeat run 2's calls 0-2). **Next:** dashboard
-  redesign with an overview page (owner, 2026-11-10: "clean & professional").
+  tests, lint, 83 Vitest tests, web build pass. Open: task 4.2 (repeat run 2's calls 0-2).
+- **Change `dashboard-redesign` (2026-11-10): 13/13 tasks.** Design tokens in `web/src/index.css` (contrast-tested),
+  shared components in `web/src/components/`, an app shell (sidebar / phone menu), overview at `/` (`GET /api/overview`:
+  week and today figures, calls per day, follow-up, latest calls), the call list at `/calls` with search and filters
+  in the address (`q`, `outcome`, `urgency`, `safety`, `from`, `to`; capped scan), a two-column call detail, and
+  restyled sign-in and calendar. No UI library, icon package or web font; the bundle scan also rejects third-party
+  assets. Gate 2026-11-10: 1228 .NET tests, lint, 129 Vitest tests, web build pass. Owner reviewed 2026-11-10: looks
+  good for now; refinements later. Do not run `npx` for unpinned tools (Prettier was fetched by mistake once).
 - **How calls work:** all four D9 tools are live (`src/DispatchAi.Api/Webhooks/Tools/`), run by `VapiToolDispatcher`
   (one result per call, result XOR error, HTTP 200, 4 s budget, then the tool's `Fallback`); `ChangesState` tools run
   once per `toolCallId` (`IToolResultStore`). Routing (tenant, conversation) has the same budget; if storage is down,

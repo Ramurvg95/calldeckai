@@ -164,6 +164,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IntakeSessionService>();
         services.AddScoped<IConversationStore, DynamoConversationStore>();
         services.AddScoped<ConversationIngestionService>();
+        services.AddSingleton(configuration.GetSection("Dashboard").Get<DashboardSettings>() ?? new DashboardSettings());
         services.AddScoped<ConversationQueries>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<TenantSeeder>();

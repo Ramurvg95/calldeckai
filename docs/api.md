@@ -41,6 +41,33 @@ is `false` while the business has no address for alert emails: show a warning.
 { "userId": "demo-owner", "tenantId": "demo-main-street", "businessName": "Main Street Home Services", "timeZone": "America/Chicago", "notificationsConfigured": true }
 ```
 
+### `GET /api/overview`
+
+Today and the last 7 days, in the business's time zone (today included): the overview page.
+
+```json
+{
+  "timeZone": "America/Chicago",
+  "today": { "calls": 1, "booked": 1, "callbacks": 0, "safety": 0, "abandoned": 0, "afterHours": 0, "averageReplyMs": 2000 },
+  "week":  { "calls": 7, "booked": 3, "callbacks": 2, "safety": 1, "abandoned": 1, "afterHours": 2, "averageReplyMs": 2500 },
+  "perDay": [ { "date": "2026-11-04", "calls": 1 }, { "date": "2026-11-05", "calls": 1 }, … ],
+  "followUp": [ { "id": "…", "startedAtUtc": "…", "reason": "callback_requested", "callerName": "Ram", "callerNumber": "***6295", "problem": "Active water leak" } ],
+  "recent": [ …the 5 newest calls, as in the list… ],
+  "businessNumber": null
+}
+```
+
+- `afterHours`: calls that started outside the business's opening hours.
+- `averageReplyMs`: the mean of the calls' average reply times, over calls with measured timing. It is `null` without
+  any.
+- `perDay`: always 7 entries, oldest first, including days without calls.
+- `followUp`: at most 10, newest first, each call once with its first reason:
+  1. `safety_escalated`;
+  2. `transfer_not_answered`;
+  3. `alert_not_sent` (an alert email failed, or there is no address);
+  4. `callback_requested`.
+- `businessNumber` is `null` until the tenant's own data holds its phone number (it is a platform mapping today).
+
 ### `GET /api/conversations`
 
 The business's calls, newest first.
@@ -49,6 +76,15 @@ The business's calls, newest first.
 |---|---|---|
 | `limit` | 25 | Page size, 1–100. Anything else is `400`. |
 | `cursor` | none | The `nextCursor` of the previous page. Omit it for the first page. |
+| `q` | none | Search: the caller's name, the problem or the trade (any part, any case). Its digits, if any, must appear in the caller's number: `6295` finds `+14023586295`. |
+| `outcome` | none | One of the outcomes below. |
+| `urgency` | none | `urgent`, `soon` or `routine`. |
+| `safety` | `false` | `true`: only calls escalated for safety or flagged for review. |
+| `from`, `to` | none | Local dates in the business's time zone, `yyyy-MM-dd`, both included. |
+
+Invalid values give `400` with a `title` naming the parameter. With any search or filter, the API reads the business's
+calls newest first and keeps the matches, reading at most `Dashboard:SearchScanLimit` calls (default 1,000) per
+request. When it stops there, `scanLimitReached` is `true` and `nextCursor` continues the search with older calls.
 
 ```json
 {
@@ -61,14 +97,18 @@ The business's calls, newest first.
       "trade": "plumbing",
       "urgency": "urgent",
       "outcome": "booked",
-      "safetyFlags": []
+      "safetyFlags": [],
+      "callerName": "Pat Tester",
+      "problem": "Active water leak"
     }
   ],
-  "nextCursor": "eyJHU0kx…"
+  "nextCursor": "eyJHU0kx…",
+  "scanLimitReached": false
 }
 ```
 
-- `callerNumber` is masked to its last 4 digits in the list; the full number is in the detail.
+- `callerNumber` is masked to its last 4 digits in the list; the full number is in the detail. `callerName` comes from
+  the call's booking or callback request (`null` without one); `problem` is the intake category in words.
 - `nextCursor` is `null` on the last page. Treat it as opaque: it is only valid for the same business's list, and a
   cursor from anywhere else is rejected with `400`.
 - `outcome` is one of `safety_escalated`, `booked`, `lead_captured`, `info_only`, `abandoned`, or `null` while the
