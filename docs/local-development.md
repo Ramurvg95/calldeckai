@@ -127,6 +127,7 @@ with `npm run scan:secrets`.
 | `/conversations/{id}` | One call: summary, transcript, booking or callback, alerts, texts, transfer and timing (alert emails link here) |
 | `/calendar` | The connected calendar |
 | `/settings` | The business's settings: name, greeting (with what callers hear), time zone, opening hours, service area, services, what the assistant may say, alert addresses, transfers |
+| `/menu` | Restaurants only: the live menu with today's sold-out switches (every member), and for owners the draft editor, CSV upload, publish and versions ([restaurant-menu.md](restaurant-menu.md)) |
 | `/team` | Owners only in the sidebar: the business's members and invitations; invite, re-send, revoke, remove |
 | `/join?code=…` | Accepting an invitation ([onboarding.md](onboarding.md)) |
 | `/admin` | Platform admins only: every business, creating one, and each business's settings, phone number and team |

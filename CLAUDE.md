@@ -142,6 +142,15 @@ OpenSpec CLI and Node come from nvm (`source ~/.bashrc`). Set `OPENSPEC_TELEMETR
     `/api/me`, `/api/session` and the admin list.
   - **Gate:** 1337 .NET tests and 199 Vitest tests pass.
   - **Rotate `Vapi:WebhookSecret`:** it was shown in session output on 2026-11-11; see the change's record.
+- **Change `restaurant-menu` (2026-11-11): 7/8 tasks (open: 4.2, the owner reviews a real or sample menu).**
+  - **Model:** `Domain/Menus` (`Menu`, `MenuValidator`, ids such as `it_` plus 10 base32 characters).
+  - **Store:** `DynamoMenuStore`: gzip JSON (300 KB limit); a draft, versions `MENU#V#`, the live pointer; publish
+    is one transaction and a draft publishes once; 20 versions kept; sold-out marks per local day.
+  - **Service and import:** `MenuService` and `MenuCsvImporter` (problems by line).
+  - **API:** `/api/menu`, and the same under `/api/admin/businesses/{id}/menu`.
+  - **Page:** `/menu` (`web/src/menu/MenuPanel.tsx`), shared with the admin tab.
+  - **Docs:** `docs/restaurant-menu.md`.
+  - **Not yet:** the assistant does not read the menu yet; that is `phone-ordering`.
 - **How calls work:** all four D9 tools are live (`src/DispatchAi.Api/Webhooks/Tools/`), run by `VapiToolDispatcher`
   (one result per call, result XOR error, HTTP 200, 4 s budget, then the tool's `Fallback`); `ChangesState` tools run
   once per `toolCallId` (`IToolResultStore`). Routing (tenant, conversation) has the same budget; if storage is down,
