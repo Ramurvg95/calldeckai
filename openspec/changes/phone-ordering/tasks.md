@@ -47,9 +47,12 @@ test is shown to fail with the code broken on purpose, then the code restored.
 
 ## 6. M6: Documentation and verification
 
-- [ ] 6.1 Write `docs/phone-ordering.md` (how a call goes, the rules, the settings, the email and the text), update
+- [x] 6.1 Write `docs/phone-ordering.md` (how a call goes, the rules, the settings, the email and the text), update
   `docs/api.md`, measure the prompt size for the example menu and a 150-item menu, and run the full quality gate.
   Verify: all pass, and the results are recorded.
+  - Recorded 2026-11-12: 1511 .NET tests (0 warnings), lint, 231 Vitest tests, the web build and its secret scan, and
+    `openspec validate` pass. Prompt sizes are in `docs/phone-ordering.md` (example menu 6,105 characters; 150 items
+    10,114 for the menu, about 15,200 in all).
 - [ ] 6.2 **Owner:** with the tunnel, give Hyderabadi House a phone number, publish its menu, and make two real order
   calls (one simple, one with a missing size and a change). Record what happened, the turn timing and any mistakes.
   Verify: the owner's results are recorded.

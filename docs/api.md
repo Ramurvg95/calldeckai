@@ -74,6 +74,8 @@ Today and the last 7 days, in the business's time zone (today included): the ove
 }
 ```
 
+- `booked` counts handled calls: booked appointments and, for a restaurant, placed orders (the page names it "Orders
+  placed" for a restaurant).
 - `afterHours`: calls that started outside the business's opening hours.
 - `averageReplyMs`: the mean of the calls' average reply times, over calls with measured timing. It is `null` without
   any.
@@ -81,7 +83,7 @@ Today and the last 7 days, in the business's time zone (today included): the ove
 - `followUp`: at most 10, newest first, each call once with its first reason:
   1. `safety_escalated`;
   2. `transfer_not_answered`;
-  3. `alert_not_sent` (an alert email failed, or there is no address);
+  3. `alert_not_sent` (an alert email failed, or there is no address; a placed order's kitchen email included);
   4. `callback_requested`.
 - `businessNumber` is `null` until the tenant's own data holds its phone number (it is a platform mapping today).
 
@@ -128,7 +130,7 @@ request. When it stops there, `scanLimitReached` is `true` and `nextCursor` cont
   the call's booking or callback request (`null` without one); `problem` is the intake category in words.
 - `nextCursor` is `null` on the last page. Treat it as opaque: it is only valid for the same business's list, and a
   cursor from anywhere else is rejected with `400`.
-- `outcome` is one of `safety_escalated`, `booked`, `lead_captured`, `info_only`, `abandoned`, or `null` while the
+- `outcome` is one of `safety_escalated`, `booked`, `order_placed`, `lead_captured`, `info_only`, `abandoned`, or `null` while the
   call's end-of-call report has not arrived. It is derived from what the backend recorded, never from a model summary.
 - `safetyFlags` may contain `life_safety` (escalated during the call) and `safety_review` (a danger indicator was found
   in the transcript after the call, but the call was not escalated).
@@ -178,6 +180,7 @@ One call in full. `404` if the business has no such call, including when another
     { "kind": "urgent_booking", "status": "sent", "sentAtUtc": "2026-11-30T15:02:10Z", "recipients": 1, "reason": null }
   ],
   "transfer": null,
+  "order": null,
   "latency": { "turns": 2, "turnAverageMs": 1418, "turnMaxMs": 1892, "transcriberAverageMs": 334, "endpointingAverageMs": 101, "modelAverageMs": null, "voiceAverageMs": null }
 }
 ```
@@ -185,12 +188,27 @@ One call in full. `404` if the business has no such call, including when another
 - `summary` is **customer-reported**: what the caller said, never a diagnosis. Show it labelled that way.
 - `transcriptTruncated: true` means the call was too long to store whole; the oldest turns were dropped.
 - `appointment` times are in the business's time zone; `lead` is the callback request if one was taken.
-- `notifications` are the call's alert emails to the business ([notifications.md](notifications.md)): `kind` is
-  `safety`, `urgent_booking`, `urgent_callback` or `transfer_requested`; `status` is `sending`, `sent`, `failed` or `skipped`. `reason`
+- `notifications` are the call's alert emails to the business ([notifications.md](notifications.md)) and texts to the
+  caller ([caller-confirmations.md](caller-confirmations.md)). Email kinds: `safety`, `urgent_booking`,
+  `urgent_callback`, `transfer_requested` and `order_placed`. Text kinds: `booking_confirmation`,
+  `callback_confirmation` and `order_confirmation`. `status` is `sending`, `sent`, `failed` or `skipped`. `reason`
   explains one not sent: `no_address`, `no_sender`, or a delivery failure (`unavailable`, `throttled`, `rejected`,
   `timeout`).
 - `latency` is the call's turn timing from the voice platform ([manual-e2e-test.md](manual-e2e-test.md)), or `null`
   when the report had none. A `null` component was not measured: it is unknown, not 0 ms.
+- `order` is a restaurant call's placed order ([phone-ordering.md](phone-ordering.md)), or `null`:
+
+  ```json
+  {
+    "id": "8c1e…", "number": "C-101", "status": "placed", "pickupLocal": "2026-11-10T18:20:00-06:00",
+    "lines": [ { "itemName": "Mango lassi", "quantity": 1, "choices": [], "note": "peanut allergy", "allergy": true, "lineTotalCents": 450 } ],
+    "subtotalCents": 5650, "taxCents": 466, "totalCents": 6116, "taxRateBasisPoints": 825,
+    "customerName": "Priya", "customerPhone": "+12175550142"
+  }
+  ```
+
+  Money is in whole cents, the tax rate in basis points (825 is 8.25%). `allergy` is true when the note names an
+  allergy, by the same rule as the kitchen email.
 - `transfer` is the caller's request to speak to a person ([live-transfer.md](live-transfer.md)), or `null`:
   `{ "status": "transferring", "atUtc": "…", "reason": null }`. `status` is `transferring` (the call was handed to the
   transfer number; whether someone answered is not always known), `not_answered`, `failed` or `refused`; `reason` is
@@ -230,6 +248,10 @@ settings yet (it was never seeded).
   Other members' user ids are never returned.
 - `settings.businessType` is `home_services` or `restaurant` (business-types). It cannot be changed: a save naming
   another type is `400` on `businessType`. Restaurants have no `enabledTrades`.
+- `settings.ordering` is a restaurant's phone-order settings ([phone-ordering.md](phone-ordering.md)), or `null` before
+  they are first saved (the defaults then apply): `{ "acceptingOrders": true, "taxRateBasisPoints": 825,
+  "prepMinutes": 20, "lastOrderMinutesBeforeClose": 15, "maxItems": 30, "maxTotalCents": 30000 }`. Home services
+  cannot have it (`400` on `ordering`).
 - `greetingAsSpoken` is what the assistant says first: the greeting, with the AI disclosure in front when it does not
   say it is an AI. It is built by the same code as the call.
 - `hours` and `transferHours` are intervals in the business's time zone, `HH:mm`. A day with no interval is closed.
@@ -238,11 +260,12 @@ settings yet (it was never seeded).
 ### `PUT /api/settings`
 
 Saves all settings at once: `{ "version": 4, "settings": { …the settings object above… } }`. Text is trimmed and
-blank list entries are dropped. An empty `transferNumber` means none. Changes apply from the next call.
+blank list entries are dropped. An empty `transferNumber` means none. Leaving `ordering` out keeps the stored ordering
+settings (so an older page cannot reset the tax rate). Changes apply from the next call.
 
 - `200`: saved; the body is the `GET` shape at the new version.
 - `400`: nothing saved. `errors` maps each field to its messages, with the field names of the profile validation
-  (`hours[2]` is the third opening interval):
+  (`hours[2]` is the third opening interval; `ordering.taxRateBasisPoints` and the like for ordering):
   `{ "title": "Some settings are not valid. Nothing was saved.", "errors": { "transferNumber": ["'555-0199' is not an E.164 phone number such as +12175550199."] } }`
 - `409`: someone saved since `version`; nothing saved. `current` holds the `GET` shape of the saved settings.
 - `404`: the business has no settings yet.

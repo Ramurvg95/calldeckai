@@ -153,6 +153,20 @@ OpenSpec CLI and Node come from nvm (`source ~/.bashrc`). Set `OPENSPEC_TELEMETR
   - **Page:** `/menu` (`web/src/menu/MenuPanel.tsx`), shared with the admin tab.
   - **Docs:** `docs/restaurant-menu.md`.
   - **Not yet:** the assistant does not read the menu yet; that is `phone-ordering`.
+- **Change `phone-ordering` (2026-11-12): 10/11 tasks (open: 6.2, the owner makes two real order calls).**
+  - **Ordering:** `OrderingService` (`Application/Ordering`): an order session per call (`ORDERSESSION#`), matched by
+    `MenuMatcher`, priced in cents by `OrderPricing`; `place_order` needs the read-back (`ReviewedHash`) and the
+    caller's yes. One order per call: a claimed session is always finished with the same order id, saved once.
+  - **Orders:** `ORDER#` items, daily numbers (`ORDERSEQ#`, C-101), GSI1 `T#{t}#ORDERS`; outcome `OrderPlaced`.
+  - **Tools:** `search_menu`, `add_item`, `change_item`, `remove_item`, `review_order`, `place_order` (`OrderTools.cs`).
+  - **Alerts:** `OrderPlaced` email (allergy lines first) and `OrderConfirmation` text, through `CallNotifier`.
+  - **Assistant:** `restaurant-assistant.v1.md` and `restaurant-no-orders.v1.md` (`RestaurantPromptBuilder`, menu
+    capped at 12,000 characters).
+  - **Dashboard:** "Phone orders" settings card, "Order placed" pill and filter, the call page's Order card.
+  - **Docs:** `docs/phone-ordering.md`.
+  - **Gate 2026-11-12:** 1511 .NET tests (0 warnings), lint, 231 Vitest tests, the web build with its secret scan,
+    and `openspec validate phone-ordering` pass. Prompt: 6,105 characters for the example menu; a 150-item menu lists
+    at 10,114 (descriptions dropped), about 15,200 in all.
 - **How calls work:** all four D9 tools are live (`src/DispatchAi.Api/Webhooks/Tools/`), run by `VapiToolDispatcher`
   (one result per call, result XOR error, HTTP 200, 4 s budget, then the tool's `Fallback`); `ChangesState` tools run
   once per `toolCallId` (`IToolResultStore`). Routing (tenant, conversation) has the same budget; if storage is down,
