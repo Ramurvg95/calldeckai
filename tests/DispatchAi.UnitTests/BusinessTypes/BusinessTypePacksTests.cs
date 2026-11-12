@@ -59,7 +59,7 @@ public sealed class BusinessTypePacksTests
     {
         var pack = new RestaurantPack();
 
-        Assert.Equal(["add_item", "change_item", "remove_item", "review_order", "search_menu", "transfer_to_person"], pack.Tools.Order());
+        Assert.Equal(["add_item", "change_item", "place_order", "remove_item", "review_order", "search_menu", "transfer_to_person"], pack.Tools.Order());
         Assert.Null(await pack.BuildPromptAsync(null!, TestContext.Current.CancellationToken));
     }
 }

@@ -17,6 +17,9 @@ public enum ConversationOutcome
     LeadCaptured,
     InfoOnly,
     Abandoned,
+
+    /// <summary>A restaurant call placed an order (phone-ordering).</summary>
+    OrderPlaced,
 }
 
 public static class OutcomeRules
@@ -25,8 +28,9 @@ public static class OutcomeRules
     /// The first rule that applies: safety escalation, then booking, then lead, then "the caller spoke", else
     /// abandoned. Never taken from anything the model summarised.
     /// </summary>
-    public static ConversationOutcome Derive(bool escalated, bool appointmentCreated, bool leadCreated, bool callerSpoke) =>
+    public static ConversationOutcome Derive(bool escalated, bool appointmentCreated, bool leadCreated, bool callerSpoke, bool orderPlaced = false) =>
         escalated ? ConversationOutcome.SafetyEscalated
+        : orderPlaced ? ConversationOutcome.OrderPlaced
         : appointmentCreated ? ConversationOutcome.Booked
         : leadCreated ? ConversationOutcome.LeadCaptured
         : callerSpoke ? ConversationOutcome.InfoOnly

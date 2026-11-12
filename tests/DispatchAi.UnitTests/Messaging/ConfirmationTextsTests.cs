@@ -87,4 +87,34 @@ public sealed class ConfirmationTextsTests
     [InlineData("+14016846065", "+1 401 684 6065")]
     [InlineData("+442071838750", "+442071838750")]
     public void Business_numbers_read_naturally(string e164, string readable) => Assert.Equal(readable, ConfirmationTexts.Readable(e164));
+
+    // phone-ordering task 3.2 (design P6)
+
+    private static readonly DateTimeOffset PickupSixForty = new(2026, 11, 10, 18, 40, 0, TimeSpan.FromHours(-6));
+
+    [Fact]
+    public void Order_confirmation_names_the_number_total_pickup_time_and_payment()
+    {
+        var text = ConfirmationTexts.Order("Hyderabadi House", "K-104", 4222, PickupSixForty, "+14016846065");
+
+        Assert.Equal(
+            "Hyderabadi House: order K-104 confirmed, $42.22, ready about 6:40 PM. Pay at pickup. Questions? Call +1 401 684 6065. Reply STOP to opt out.",
+            text);
+        Assert.True(ConfirmationTexts.IsGsm7(text));
+        Assert.Equal(1, ConfirmationTexts.Segments(text));
+    }
+
+    [Fact]
+    public void Order_confirmation_stays_gsm7_and_in_two_segments_and_never_loses_the_order_facts()
+    {
+        var fancy = "Café “Saffron” — Biryani & Kebab House 🍛 " + new string('x', 250);
+
+        var text = ConfirmationTexts.Order(fancy, "K-104", 123_456, PickupSixForty, "+14016846065");
+
+        Assert.True(ConfirmationTexts.IsGsm7(text));
+        Assert.True(ConfirmationTexts.Segments(text) <= ConfirmationTexts.MaxSegments, text);
+        Assert.Contains(": order K-104 confirmed, $1,234.56, ready about 6:40 PM. Pay at pickup.", text, StringComparison.Ordinal);
+        Assert.StartsWith("Café \"Saffron\" - Biryani & Kebab House xxx", text, StringComparison.Ordinal); // é is GSM-7; the emoji is dropped
+        Assert.EndsWith(" Reply STOP to opt out.", text, StringComparison.Ordinal);
+    }
 }

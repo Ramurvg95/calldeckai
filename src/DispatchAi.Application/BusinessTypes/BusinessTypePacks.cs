@@ -20,6 +20,7 @@ public static class AssistantTools
     public const string ChangeItem = "change_item";
     public const string RemoveItem = "remove_item";
     public const string ReviewOrder = "review_order";
+    public const string PlaceOrder = "place_order";
 }
 
 /// <summary>
@@ -167,6 +168,7 @@ public sealed class RestaurantPack : IBusinessTypePack
         AssistantTools.ChangeItem,
         AssistantTools.RemoveItem,
         AssistantTools.ReviewOrder,
+        AssistantTools.PlaceOrder,
         AssistantTools.TransferToPerson,
     };
 

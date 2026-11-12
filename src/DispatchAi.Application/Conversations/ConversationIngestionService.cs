@@ -53,6 +53,9 @@ public sealed record Conversation(
     /// <summary>The menu version a restaurant call orders from, recorded when its assistant is built (phone-ordering design P2).</summary>
     public long? MenuVersion { get; init; }
 
+    /// <summary>The order this call placed (phone-ordering design P5).</summary>
+    public string? OrderId { get; init; }
+
     /// <summary>
     /// The caller's name, from the call's booking or callback request (dashboard-redesign design V4), so the call list
     /// can be searched by it. Personal information: never logged.
@@ -182,7 +185,7 @@ public sealed class ConversationIngestionService(
             && SafetyScreen.Screen(safetyRules, string.Join("\n", callerTurns.Select(t => t.Text)), new Dictionary<string, Answer>()) is not null;
 
         IReadOnlyList<string> flags = missedIndicator ? [.. summary.SafetyFlags, SafetyReviewFlag] : summary.SafetyFlags;
-        var outcome = OutcomeRules.Derive(intake.IsEscalated, conversation.AppointmentId is not null, conversation.LeadId is not null, callerTurns.Count > 0);
+        var outcome = OutcomeRules.Derive(intake.IsEscalated, conversation.AppointmentId is not null, conversation.LeadId is not null, callerTurns.Count > 0, conversation.OrderId is not null);
 
         var saved = await conversations.SaveAsync(conversation with
         {

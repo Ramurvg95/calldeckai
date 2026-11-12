@@ -112,6 +112,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton(configuration.GetSection("Menu").Get<MenuLimits>() ?? new MenuLimits());
         services.AddScoped<MenuService>();
         services.AddScoped<IOrderSessionStore, DynamoOrderSessionStore>();
+        services.AddScoped<IOrderStore, DynamoOrderStore>();
         services.AddScoped<OrderingService>();
         services.AddScoped<IPhoneNumberStore, DynamoPhoneNumberStore>();
         services.AddScoped<IToolResultStore, DynamoToolResultStore>();

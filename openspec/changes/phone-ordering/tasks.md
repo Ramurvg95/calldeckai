@@ -22,11 +22,11 @@ test is shown to fail with the code broken on purpose, then the code restored.
 
 ## 3. M3: Placing
 
-- [ ] 3.1 Add the order store, the daily number counter and `place_order` with every check (P5), and the conversation
+- [x] 3.1 Add the order store, the daily number counter and `place_order` with every check (P5), and the conversation
   outcome. Verify: tests for "Changed after the read-back", `callerAgreed` false, "Too late", closed, not
   accepting, over the limits, sold out since, the caller id used, one order for a repeated tool call, concurrent
   numbers being unique, and "Two restaurants at once".
-- [ ] 3.2 Add the order email and the confirmation text (P6). Verify: tests for "Order placed" (email content and
+- [x] 3.2 Add the order email and the confirmation text (P6). Verify: tests for "Order placed" (email content and
   link), "Allergy noted" (highlighted), the text with and without consent, the GSM-7 and segment rules, and log
   lines without the caller's number or name.
 

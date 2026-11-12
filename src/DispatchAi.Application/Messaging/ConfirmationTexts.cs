@@ -1,11 +1,14 @@
+using System.Globalization;
 using System.Text;
+using DispatchAi.Domain.Orders;
 using DispatchAi.Domain.Scheduling;
 
 namespace DispatchAi.Application.Messaging;
 
 /// <summary>
 /// The caller's confirmation texts (caller-confirmations design T4): fixed sentences filled from stored facts, never
-/// model-written, with no prices, arrival promises or intake details. Plain GSM-7 and at most two segments, so a
+/// model-written, with no arrival promises or intake details, and no prices except an order's agreed total
+/// (phone-ordering design P6). Plain GSM-7 and at most two segments, so a
 /// stray character can neither switch the text to UCS-2 nor make it long.
 /// </summary>
 public static class ConfirmationTexts
@@ -37,6 +40,24 @@ public static class ConfirmationTexts
 
     public static string Callback(string businessName, string? businessNumber) =>
         $"{Clean(businessName)}: we received your request and will call you back.{Questions(businessNumber)} Reply STOP to opt out.";
+
+    /// <summary>A placed pickup order: its number, the agreed total and the pickup time; paid at pickup.</summary>
+    /// <param name="localPickup">The pickup time in the restaurant's time zone.</param>
+    public static string Order(string businessName, string number, long totalCents, DateTimeOffset localPickup, string? businessNumber)
+    {
+        string Compose(string name) =>
+            $"{name}: order {Clean(number)} confirmed, {OrderPricing.Money(totalCents)}, ready about {localPickup.ToString("h:mm tt", CultureInfo.InvariantCulture)}. Pay at pickup.{Questions(businessNumber)} Reply STOP to opt out.";
+
+        var name = Clean(businessName);
+        var text = Compose(name);
+        while (Segments(text) > MaxSegments && name.Length > 10)
+        {
+            name = name[..^4].TrimEnd() + "..."; // shorten the name, never the number, total or time
+            text = Compose(name);
+        }
+
+        return text;
+    }
 
     /// <summary>For example <c>+14016846065</c> → "+1 401 684 6065"; other countries as given.</summary>
     public static string Readable(string e164) =>

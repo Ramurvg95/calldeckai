@@ -1,6 +1,7 @@
 using DispatchAi.Application.Conversations;
 using DispatchAi.Application.Intake;
 using DispatchAi.Application.Leads;
+using DispatchAi.Application.Ordering;
 using DispatchAi.Application.Profiles;
 using DispatchAi.Application.Scheduling;
 using DispatchAi.Application.Workflows;
@@ -20,7 +21,8 @@ public sealed class CallNotifier(
     IScheduleStore schedule,
     IntakeSessionService sessions,
     BusinessProfileService profiles,
-    TradeConfigurationService tradeConfigurations)
+    TradeConfigurationService tradeConfigurations,
+    IOrderStore orders)
 {
     /// <param name="callerNumber">The call's caller ID when the conversation does not have it yet.</param>
     /// <param name="businessNumber">The number the caller dialled, for the confirmation texts.</param>
@@ -55,10 +57,11 @@ public sealed class CallNotifier(
             : null;
         var lead = conversation?.LeadId is { } leadId ? await leads.GetAsync(leadId, cancellationToken) : null;
         var appointment = conversation?.AppointmentId is { } appointmentId ? await schedule.GetAppointmentAsync(appointmentId, cancellationToken) : null;
+        var order = conversation?.OrderId is { } orderId ? await orders.GetAsync(orderId, cancellationToken) : null;
 
         return new CallAlertFacts(
             conversationId, profile, SummaryBuilder.Build(intake, definition), conversation?.CallerNumber ?? callerNumber, lead, appointment,
-            conversation?.Transfer, businessNumber)
+            conversation?.Transfer, businessNumber, order)
         {
             BookingTextConsent = conversation?.BookingTextConsent ?? false,
             CallbackTextConsent = conversation?.CallbackTextConsent ?? false,

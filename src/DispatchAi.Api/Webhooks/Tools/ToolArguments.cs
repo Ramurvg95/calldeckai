@@ -140,6 +140,12 @@ public static class ToolArguments
         "caller", "the caller", "customer", "the customer", "client", "unknown", "n/a", "na", "none", "no name", "name", "sir", "madam", "ma'am", "user",
     };
 
+    /// <summary>The caller's name, or null when missing or a placeholder such as "the caller" (place_order uses it too).</summary>
+    public static string? CallerName(JsonElement arguments) => Name(arguments);
+
+    /// <summary>A phone number the caller gave, or null (then the caller id is used).</summary>
+    public static string? GivenPhone(JsonElement arguments) => PhoneOrNull(Text(arguments, "phone", 40));
+
     private static string? Name(JsonElement arguments) =>
         Text(arguments, "name", NameMaxLength) is { } name && !PlaceholderNames.Contains(name.Trim().TrimEnd('.', '!', ','))
             ? name

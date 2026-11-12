@@ -4,7 +4,9 @@ using DispatchAi.Application.Conversations;
 using DispatchAi.Application.Leads;
 using DispatchAi.Application.Messaging;
 using DispatchAi.Application.Scheduling;
+using DispatchAi.Application.Ordering;
 using DispatchAi.Domain.Intake;
+using DispatchAi.Domain.Orders;
 using DispatchAi.Domain.Profiles;
 using DispatchAi.Domain.Scheduling;
 using DispatchAi.Domain.Workflows;
@@ -18,6 +20,7 @@ namespace DispatchAi.Application.Notifications;
 /// <param name="Appointment">The call's confirmed booking, if any.</param>
 /// <param name="Transfer">The call's request to speak to a person, if any.</param>
 /// <param name="BusinessNumber">The number the caller dialled (E.164), for the confirmation texts.</param>
+/// <param name="Order">The call's placed phone order, if any (phone-ordering design P6).</param>
 public sealed record CallAlertFacts(
     string ConversationId,
     BusinessProfile Profile,
@@ -26,7 +29,8 @@ public sealed record CallAlertFacts(
     Lead? Lead,
     Appointment? Appointment,
     CallTransfer? Transfer = null,
-    string? BusinessNumber = null)
+    string? BusinessNumber = null,
+    PlacedOrder? Order = null)
 {
     public bool BookingTextConsent { get; init; }
 
@@ -51,14 +55,16 @@ public static class CallAlerts
 {
     /// <summary>
     /// An escalated call has only its safety alert; otherwise an urgent callback request and an urgent booking each
-    /// have one. <c>soon</c> and <c>routine</c> are never emailed.
+    /// have one. <c>soon</c> and <c>routine</c> are never emailed. A placed order always has its email and its text
+    /// record: the kitchen must hear of it whatever else happened on the call.
     /// </summary>
     public static IReadOnlyList<NotificationKind> Expected(CallAlertFacts facts)
     {
         ArgumentNullException.ThrowIfNull(facts);
+        IReadOnlyList<NotificationKind> order = facts.Order is null ? [] : [NotificationKind.OrderPlaced, NotificationKind.OrderConfirmation];
         if (facts.Summary.EscalatedRuleId is not null)
         {
-            return [NotificationKind.Safety];
+            return [NotificationKind.Safety, .. order];
         }
 
         var kinds = new List<NotificationKind>();
@@ -90,6 +96,7 @@ public static class CallAlerts
             kinds.Add(NotificationKind.CallbackConfirmation);
         }
 
+        kinds.AddRange(order);
         return kinds;
     }
 
@@ -98,6 +105,11 @@ public static class CallAlerts
     {
         ArgumentNullException.ThrowIfNull(facts);
         ArgumentNullException.ThrowIfNull(settings);
+        if (kind == NotificationKind.OrderPlaced)
+        {
+            return ComposeOrder(facts, settings);
+        }
+
         var business = facts.Profile.BusinessName;
         var problem = facts.Summary.CategoryLabel ?? "problem not identified";
         var callback = facts.Lead?.Phone ?? facts.Appointment?.CustomerPhone ?? facts.CallerNumber;
@@ -152,29 +164,92 @@ public static class CallAlerts
             body.AppendLine(CultureInfo.InvariantCulture, $"Address: {address}");
         }
 
+        CallLink(body, facts, settings);
+        return new EmailMessage(facts.Profile.NotificationEmails, subject, body.ToString());
+    }
+
+    /// <summary>
+    /// The kitchen's copy of a placed order (design P6): allergy notes first, then every line with its choices and note,
+    /// the totals, and the customer's name and callback number, so staff can call back about anything unclear.
+    /// </summary>
+    private static EmailMessage ComposeOrder(CallAlertFacts facts, NotificationSettings settings)
+    {
+        var order = facts.Order ?? throw new ArgumentException("An order alert needs the order.", nameof(facts));
+        var pickup = order.PickupLocal.ToString("h:mm tt", CultureInfo.InvariantCulture);
+        var total = OrderPricing.Money(order.Totals.TotalCents);
+        var subject = $"New phone order {order.Number} — pickup {pickup} — {total}";
+        var body = new StringBuilder();
+
+        var allergies = order.Lines.Where(l => NamesAllergy(l.Note)).ToList();
+        foreach (var line in allergies)
+        {
+            body.AppendLine(CultureInfo.InvariantCulture, $"ALLERGY: {line.ItemName}: \"{line.Note}\"");
+        }
+
+        if (allergies.Count > 0)
+        {
+            body.AppendLine("The assistant did not say any dish is safe. Check with the customer before cooking.");
+            body.AppendLine();
+        }
+
+        body.AppendLine(CultureInfo.InvariantCulture, $"Order {order.Number}, pickup at {pickup} ({order.PickupLocal.ToString("ddd MMM d", CultureInfo.InvariantCulture)}). Payment at pickup.");
+        body.AppendLine();
+        foreach (var line in order.Lines)
+        {
+            var choices = line.Choices.Count == 0 ? "" : $" ({string.Join(", ", line.Choices.Select(c => c.OptionName))})";
+            body.AppendLine(CultureInfo.InvariantCulture, $"{line.Quantity} x {line.ItemName}{choices}  {OrderPricing.Money(line.LineTotalCents)}");
+            if (line.Note is { Length: > 0 } note)
+            {
+                body.AppendLine(CultureInfo.InvariantCulture, $"    Note: {note}");
+            }
+        }
+
+        body.AppendLine();
+        body.AppendLine(CultureInfo.InvariantCulture, $"Subtotal: {OrderPricing.Money(order.Totals.SubtotalCents)}");
+        body.AppendLine(CultureInfo.InvariantCulture, $"Tax ({OrderPricing.Rate(order.Totals.TaxRateBasisPoints)}): {OrderPricing.Money(order.Totals.TaxCents)}");
+        body.AppendLine(CultureInfo.InvariantCulture, $"Total: {total}");
+        body.AppendLine();
+        body.AppendLine(CultureInfo.InvariantCulture, $"Name: {order.CustomerName}");
+        body.AppendLine(CultureInfo.InvariantCulture, $"Callback number: {order.CustomerPhone}");
+        CallLink(body, facts, settings);
+        return new EmailMessage(facts.Profile.NotificationEmails, subject, body.ToString());
+    }
+
+    private static readonly HashSet<string> AllergyWords = new(StringComparer.Ordinal)
+    {
+        "peanut", "nut", "gluten", "dairy", "egg", "shellfish", "sesame", "soy",
+    };
+
+    /// <summary>True when a note names an allergy (design P6): a word starting "allerg", or a common allergen.</summary>
+    public static bool NamesAllergy(string? note) =>
+        MenuMatcher.Words(note).Any(w => w.StartsWith("allerg", StringComparison.Ordinal) || AllergyWords.Contains(w));
+
+    private static void CallLink(StringBuilder body, CallAlertFacts facts, NotificationSettings settings)
+    {
         if (settings.DashboardBaseUrl is { Length: > 0 } dashboard)
         {
             body.AppendLine();
             body.AppendLine(CultureInfo.InvariantCulture, $"Open the call: {dashboard.TrimEnd('/')}/conversations/{Uri.EscapeDataString(facts.ConversationId)}");
         }
-
-        return new EmailMessage(facts.Profile.NotificationEmails, subject, body.ToString());
     }
 
-    public static bool IsText(NotificationKind kind) => kind is NotificationKind.BookingConfirmation or NotificationKind.CallbackConfirmation;
+    public static bool IsText(NotificationKind kind) =>
+        kind is NotificationKind.BookingConfirmation or NotificationKind.CallbackConfirmation or NotificationKind.OrderConfirmation;
 
     public static bool HasTextConsent(NotificationKind kind, CallAlertFacts facts) => kind switch
     {
         NotificationKind.BookingConfirmation => facts.BookingTextConsent,
         NotificationKind.CallbackConfirmation => facts.CallbackTextConsent,
+        NotificationKind.OrderConfirmation => facts.Order?.TextConsent ?? false,
         _ => false,
     };
 
-    /// <summary>The callback number the caller confirmed: the booking's or the lead's.</summary>
+    /// <summary>The callback number the caller confirmed: the booking's, the lead's or the order's.</summary>
     public static string? TextRecipient(NotificationKind kind, CallAlertFacts facts) => kind switch
     {
         NotificationKind.BookingConfirmation => facts.Appointment?.CustomerPhone,
         NotificationKind.CallbackConfirmation => facts.Lead?.Phone,
+        NotificationKind.OrderConfirmation => facts.Order?.CustomerPhone,
         _ => null,
     };
 
@@ -193,6 +268,8 @@ public static class CallAlerts
                     appointment.ServiceAddress,
                     facts.BusinessNumber)),
             NotificationKind.CallbackConfirmation => new TextMessage(facts.Lead?.Phone ?? "", ConfirmationTexts.Callback(business, facts.BusinessNumber)),
+            NotificationKind.OrderConfirmation when facts.Order is { } order => new TextMessage(
+                order.CustomerPhone, ConfirmationTexts.Order(business, order.Number, order.Totals.TotalCents, order.PickupLocal, facts.BusinessNumber)),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
     }

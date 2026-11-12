@@ -15,6 +15,7 @@ using DispatchAi.IntegrationTests.Persistence;
 using DispatchAi.IntegrationTests.Webhooks;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -74,7 +75,8 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
     ]);
 
     /// <summary>A restaurant with a number, a published menu and an 8.25% tax rate, and a started call.</summary>
-    private async Task<(string TenantId, string NumberId, string CallId)> RestaurantCallAsync(Menu? menu = null, OrderingSettings? ordering = null, BusinessType type = BusinessType.Restaurant)
+    private async Task<(string TenantId, string NumberId, string CallId)> RestaurantCallAsync(
+        Menu? menu = null, OrderingSettings? ordering = null, BusinessType type = BusinessType.Restaurant, IReadOnlyList<BusinessHours>? hours = null)
     {
         var tenantId = $"tenant-{Guid.NewGuid():N}";
         var numberId = Guid.NewGuid().ToString();
@@ -82,9 +84,13 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
         await new DynamoPhoneNumberStore(new PlatformTable(host.Table.Client, Options), context)
             .AssignAsync(new PhoneNumberAssignment("+1217" + Random.Shared.Next(2_000_000, 9_999_999), VapiTenantResolver.Provider, numberId), Ct);
         await new DynamoBusinessProfileStore(new TenantScopedTable(host.Table.Client, context, Options), new TenantKeys(context), TimeProvider.System).SaveAsync(
-            new BusinessProfile("Hyderabadi House", "America/Chicago", Always, "", [], "Thanks for calling Hyderabadi House.", "", "",
+            new BusinessProfile("Hyderabadi House", "America/Chicago", hours ?? Always, "", [], "Thanks for calling Hyderabadi House.", "", "",
                 type == BusinessType.Restaurant ? [] : ["plumbing"])
-            { BusinessType = type, Ordering = type == BusinessType.Restaurant ? ordering ?? new OrderingSettings { TaxRateBasisPoints = 825 } : null }, Ct);
+            {
+                BusinessType = type,
+                Ordering = type == BusinessType.Restaurant ? ordering ?? new OrderingSettings { TaxRateBasisPoints = 825 } : null,
+                NotificationEmails = [Kitchen(tenantId)],
+            }, Ct);
         var menus = Menus(tenantId);
         await menus.SaveDraftAsync(menu ?? HyderabadiMenu(), 0, "owner", Ct);
         await menus.PublishAsync(1, "owner", 20, Ct);
@@ -157,8 +163,7 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
     public async Task A_sold_out_item_is_refused_with_alternatives()
     {
         var (tenant, number, call) = await RestaurantCallAsync();
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Chicago")).DateTime);
-        await Menus(tenant).SetSoldOutAsync("it_meethaaaaa", true, today, Ct);
+        await Menus(tenant).SetSoldOutAsync("it_meethaaaaa", true, Today, Ct);
 
         var answer = await ToolAsync(number, call, "add_item", new { item = "double ka meetha" });
 
@@ -306,6 +311,350 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
         Assert.Equal(2, answer["items"]!.AsArray().Count);
     }
 
+    // ========== task 3.1: placing (design P5) ==========
+
+    private async Task<JsonNode> ReadyAsync(string number, string call)
+    {
+        await ToolAsync(number, call, "add_item", new { item = "chicken biryani", quantity = 2, choices = new[] { "family", "hot" } });
+        await ToolAsync(number, call, "add_item", new { item = "mango lassi" });
+        return await ToolAsync(number, call, "review_order");
+    }
+
+    private static object Place(string name = "Priya", bool agreed = true, string pickup = "asap", string? phone = null, bool consent = true) =>
+        phone is null ? new { name, callerAgreed = agreed, pickup, textConfirmation = consent } : new { name, callerAgreed = agreed, pickup, phone, textConfirmation = consent };
+
+    private async Task<Domain.Orders.PlacedOrder?> OrderOfAsync(string tenantId, string callId)
+    {
+        var claim = (await host.Table.Client.GetItemAsync(new Amazon.DynamoDBv2.Model.GetItemRequest
+        {
+            TableName = host.Table.TableName,
+            Key = new() { ["PK"] = new() { S = PlatformTable.CallPrefix + callId }, ["SK"] = new() { S = "CALL" } },
+            ConsistentRead = true,
+        }, Ct)).Item;
+        var context = Context(tenantId);
+        var conversations = new Infrastructure.Conversations.DynamoConversationStore(
+            new TenantScopedTable(host.Table.Client, context, Options), new PlatformTable(host.Table.Client, Options), new TenantKeys(context), context);
+        var conversation = await conversations.GetAsync(claim["ConversationId"].S, Ct);
+        return conversation?.OrderId is { } id
+            ? await new Infrastructure.Ordering.DynamoOrderStore(new TenantScopedTable(host.Table.Client, context, Options), new TenantKeys(context)).GetAsync(id, Ct)
+            : null;
+    }
+
+    // spec: "Order placed"
+    [Fact]
+    public async Task An_agreed_order_is_placed_with_a_number_and_a_pickup_time()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+
+        var answer = await ToolAsync(number, call, "place_order", Place());
+
+        // 2 × ($14 + $12) + $4.50 = $56.50; tax 8.25% = $4.66; total $61.16. Nov 10 is day 314 (314 mod 26 = 2: C).
+        // Ready 20 minutes after 6:00 PM.
+        Assert.Equal(("placed", "C-101", "$61.16", "6:20 PM"), (answer["action"]!.GetValue<string>(), answer["number"]!.GetValue<string>(), answer["total"]!.GetValue<string>(), answer["pickup"]!.GetValue<string>()));
+        Assert.Contains("\"C, one zero one\"", Say(answer), StringComparison.Ordinal);
+        var order = await OrderOfAsync(tenant, call);
+        Assert.NotNull(order);
+        Assert.Equal(("C-101", "Priya", 2, 6116L, 1L, true), (order.Number, order.CustomerName, order.Lines.Count, order.Totals.TotalCents, order.MenuVersion, order.TextConsent));
+    }
+
+    [Fact]
+    public async Task The_caller_id_is_the_number_unless_another_is_given()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+
+        await ToolAsync(number, call, "place_order", Place());
+
+        Assert.Matches(@"^\+\d{10,15}$", (await OrderOfAsync(tenant, call))!.CustomerPhone);
+    }
+
+    // spec: "Changed after the read-back"
+    [Fact]
+    public async Task A_change_after_the_read_back_needs_a_new_read_back()
+    {
+        var (_, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+        await ToolAsync(number, call, "add_item", new { item = "gulab jamun" });
+
+        var refused = await ToolAsync(number, call, "place_order", Place());
+        await ToolAsync(number, call, "review_order");
+        var placed = await ToolAsync(number, call, "place_order", Place());
+
+        Assert.Equal(("not_placed", "not_reviewed"), (refused["action"]!.GetValue<string>(), refused["reason"]!.GetValue<string>()));
+        Assert.Equal("placed", placed["action"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData(false, "Priya", "not_agreed")]
+    [InlineData(true, "the caller", "name")]
+    [InlineData(true, "", "name")]
+    public async Task Agreement_and_a_real_name_are_required(bool agreed, string name, string reason)
+    {
+        var (_, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+
+        var answer = await ToolAsync(number, call, "place_order", Place(name, agreed));
+
+        Assert.Equal(reason, answer["reason"]!.GetValue<string>());
+    }
+
+    // spec: "Too late"
+    [Fact]
+    public async Task Too_late_for_the_kitchen()
+    {
+        // Open until 6:10 PM; the last order is 15 minutes before closing, so at 6:00 PM it is too late.
+        var (_, number, call) = await RestaurantCallAsync(hours: [new(DayOfWeek.Tuesday, new(11, 0), new(18, 10))]);
+        await ReadyAsync(number, call);
+
+        var answer = await ToolAsync(number, call, "place_order", Place());
+
+        Assert.Equal("too_late", answer["reason"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task The_last_order_time_applies_even_when_pickup_would_fit()
+    {
+        // Closes 6:25 PM; last orders 30 minutes before (5:55 PM). At 6:00 PM a 6:20 PM pickup still fits before
+        // closing, but the kitchen has stopped taking orders.
+        var (_, number, call) = await RestaurantCallAsync(
+            ordering: new OrderingSettings { TaxRateBasisPoints = 825, LastOrderMinutesBeforeClose = 30 },
+            hours: [new(DayOfWeek.Tuesday, new(11, 0), new(18, 25))]);
+        await ReadyAsync(number, call);
+
+        var answer = await ToolAsync(number, call, "place_order", Place());
+
+        Assert.Equal("too_late", answer["reason"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("17:00", "too_late")] // before now + preparation
+    [InlineData("18:10", "too_late")] // only 10 minutes away
+    [InlineData("23:59", "placed")]
+    [InlineData("7:30 PM", "placed")]
+    [InlineData("tomorrow", "too_late")]
+    public async Task A_chosen_pickup_time_must_be_possible_today(string pickup, string expected)
+    {
+        var (_, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+
+        var answer = await ToolAsync(number, call, "place_order", Place(pickup: pickup));
+
+        Assert.Equal(expected, answer["action"]!.GetValue<string>() == "placed" ? "placed" : answer["reason"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Limits_and_sold_out_since_the_read_back_are_checked()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync(ordering: new OrderingSettings { TaxRateBasisPoints = 825, MaxTotalCents = 5_000 });
+        await ReadyAsync(number, call);
+        var tooLarge = await ToolAsync(number, call, "place_order", Place());
+
+        var (tenant2, number2, call2) = await RestaurantCallAsync();
+        await ReadyAsync(number2, call2);
+        await Menus(tenant2).SetSoldOutAsync("it_lassiaaaaa", true, Today, Ct);
+        var soldOut = await ToolAsync(number2, call2, "place_order", Place());
+
+        Assert.Equal("too_large", tooLarge["reason"]!.GetValue<string>());
+        Assert.Equal("sold_out", soldOut["reason"]!.GetValue<string>());
+        Assert.StartsWith("Mango lassi sold out during the call.", Say(soldOut), StringComparison.Ordinal);
+        Assert.Null(await OrderOfAsync(tenant, call));
+    }
+
+    [Fact]
+    public async Task One_order_per_call_even_when_placed_twice()
+    {
+        var (_, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+
+        var first = await ToolAsync(number, call, "place_order", Place());
+        var second = await ToolAsync(number, call, "place_order", Place());
+
+        Assert.Equal(first["number"]!.GetValue<string>(), second["number"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Placing_at_the_same_moment_makes_one_order()
+    {
+        var (_, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => ToolAsync(number, call, "place_order", Place())));
+
+        Assert.Single(answers.Where(a => a["action"]!.GetValue<string>() == "placed").Select(a => a["number"]!.GetValue<string>()).Distinct());
+    }
+
+    [Fact]
+    public async Task Concurrent_numbers_are_never_the_same()
+    {
+        var tenant = $"tenant-{Guid.NewGuid():N}";
+        var context = Context(tenant);
+        var store = new Infrastructure.Ordering.DynamoOrderStore(new TenantScopedTable(host.Table.Client, context, Options), new TenantKeys(context));
+
+        var numbers = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => store.NextSequenceAsync(Today, Ct)));
+        var tomorrow = await store.NextSequenceAsync(Today.AddDays(1), Ct);
+
+        Assert.Equal(Enumerable.Range(1, 20).Select(n => (long)n), numbers.Order());
+        Assert.Equal(1, tomorrow); // each day starts again
+        Assert.NotEqual(Domain.Orders.OrderNumbers.For(Today, 1), Domain.Orders.OrderNumbers.For(Today.AddDays(1), 1));
+    }
+
+    // spec: "Two restaurants at once"
+    [Fact]
+    public async Task Each_restaurant_numbers_its_own_orders()
+    {
+        var (_, numberA, callA) = await RestaurantCallAsync();
+        var (_, numberB, callB) = await RestaurantCallAsync();
+        await ReadyAsync(numberA, callA);
+        await ReadyAsync(numberB, callB);
+
+        var a = await ToolAsync(numberA, callA, "place_order", Place());
+        var b = await ToolAsync(numberB, callB, "place_order", Place());
+
+        Assert.Equal(("C-101", "C-101"), (a["number"]!.GetValue<string>(), b["number"]!.GetValue<string>()));
+    }
+
+    // ========== task 3.2: the order email and the caller's text (design P6) ==========
+
+    /// <summary>Each test restaurant has its own alert address, so tests never see each other's email.</summary>
+    private static string Kitchen(string tenantId) => $"kitchen-{tenantId}@example.com";
+
+    private IReadOnlyList<Application.Notifications.EmailMessage> EmailsOf(string tenantId) =>
+        [.. host.Email.Sent.Where(m => m.To.Contains(Kitchen(tenantId)))];
+
+    private static string UniquePhone() => "+1312" + Random.Shared.Next(2_000_000, 9_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private async Task<Application.Notifications.NotificationRecord> RecordAsync(string tenantId, string callId, Application.Notifications.NotificationKind kind)
+    {
+        using var scope = host.Services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<ITenantContext>().Set(tenantId);
+        var order = await OrderOfAsync(tenantId, callId);
+        return (await scope.ServiceProvider.GetRequiredService<Application.Notifications.INotificationStore>().ListAsync(order!.ConversationId, Ct)).Single(r => r.Kind == kind);
+    }
+
+    // spec: "Order placed"
+    [Fact]
+    public async Task The_restaurant_is_emailed_the_order_with_its_lines_totals_and_a_link()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+
+        await ToolAsync(number, call, "place_order", Place(phone: "217-555-0142"));
+
+        var email = Assert.Single(EmailsOf(tenant));
+        var order = (await OrderOfAsync(tenant, call))!;
+        Assert.Equal("New phone order C-101 — pickup 6:20 PM — $61.16", email.Subject);
+        Assert.Equal(
+            "Order C-101, pickup at 6:20 PM (Tue Nov 10). Payment at pickup.\n\n"
+            + "2 x Chicken biryani (Family, Hot)  $52.00\n"
+            + "1 x Mango lassi  $4.50\n\n"
+            + "Subtotal: $56.50\nTax (8.25%): $4.66\nTotal: $61.16\n\n"
+            + "Name: Priya\nCallback number: +12175550142\n\n"
+            + $"Open the call: https://dash.example.com/conversations/{order.ConversationId}\n",
+            email.Body.ReplaceLineEndings("\n"));
+        Assert.DoesNotContain("ALLERGY", email.Body, StringComparison.Ordinal);
+        Assert.Equal((Application.Notifications.NotificationStatus.Sent, 1), ((await RecordAsync(tenant, call, Application.Notifications.NotificationKind.OrderPlaced)) is var r ? (r.Status, r.Recipients) : default));
+    }
+
+    // spec: "Allergy noted"
+    [Fact]
+    public async Task An_allergy_note_comes_first_in_the_email_and_other_notes_stay_on_their_line()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        await ToolAsync(number, call, "add_item", new { item = "veg biryani", choices = new[] { "single" }, note = "severe peanut allergy" });
+        await ToolAsync(number, call, "add_item", new { item = "gulab jamun", note = "extra syrup" });
+        await ToolAsync(number, call, "review_order");
+
+        await ToolAsync(number, call, "place_order", Place());
+
+        var lines = Assert.Single(EmailsOf(tenant)).Body.ReplaceLineEndings("\n").Split('\n');
+        Assert.Equal("ALLERGY: Veg biryani: \"severe peanut allergy\"", lines[0]);
+        Assert.Equal("The assistant did not say any dish is safe. Check with the customer before cooking.", lines[1]);
+        Assert.Single(lines, l => l.StartsWith("ALLERGY", StringComparison.Ordinal));
+        Assert.Contains("    Note: extra syrup", lines);
+        Assert.Contains("    Note: severe peanut allergy", lines);
+    }
+
+    [Fact]
+    public async Task A_caller_who_agrees_gets_one_order_text()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        var phone = UniquePhone();
+        await ReadyAsync(number, call);
+
+        await ToolAsync(number, call, "place_order", Place(phone: phone));
+        await ToolAsync(number, call, "place_order", Place(phone: phone)); // already placed: nothing new is sent
+
+        var text = Assert.Single(host.Texts.Sent, t => t.To == phone);
+        Assert.StartsWith("Hyderabadi House: order C-101 confirmed, $61.16, ready about 6:20 PM. Pay at pickup. Questions? Call +1 217 ", text.Body, StringComparison.Ordinal);
+        Assert.EndsWith(" Reply STOP to opt out.", text.Body, StringComparison.Ordinal);
+        Assert.True(Application.Messaging.ConfirmationTexts.IsGsm7(text.Body));
+        Assert.Single(EmailsOf(tenant));
+        Assert.Equal(Application.Notifications.NotificationStatus.Sent, (await RecordAsync(tenant, call, Application.Notifications.NotificationKind.OrderConfirmation)).Status);
+    }
+
+    [Fact]
+    public async Task A_caller_who_declines_gets_no_text_and_the_restaurant_is_still_emailed()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        var phone = UniquePhone();
+        await ReadyAsync(number, call);
+
+        Assert.Equal("placed", (await ToolAsync(number, call, "place_order", Place(phone: phone, consent: false)))["action"]!.GetValue<string>());
+
+        Assert.DoesNotContain(host.Texts.Sent, t => t.To == phone);
+        var record = await RecordAsync(tenant, call, Application.Notifications.NotificationKind.OrderConfirmation);
+        Assert.Equal((Application.Notifications.NotificationStatus.Skipped, Application.Notifications.NotificationService.NoConsent), (record.Status, record.Reason));
+        Assert.Single(EmailsOf(tenant));
+    }
+
+    [Fact]
+    public async Task A_given_number_is_stored_in_full_form_and_a_bad_one_is_asked_again()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+
+        var bad = await ToolAsync(number, call, "place_order", Place(phone: "12345"));
+        var good = await ToolAsync(number, call, "place_order", Place(phone: "(217) 555-0142"));
+
+        Assert.Equal(("not_placed", "phone"), (bad["action"]!.GetValue<string>(), bad["reason"]!.GetValue<string>()));
+        Assert.Equal("placed", good["action"]!.GetValue<string>());
+        Assert.Equal("+12175550142", (await OrderOfAsync(tenant, call))!.CustomerPhone);
+    }
+
+    [Fact]
+    public async Task A_refused_order_sends_nothing()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+
+        Assert.Equal("not_placed", (await ToolAsync(number, call, "place_order", Place(agreed: false)))["action"]!.GetValue<string>());
+
+        Assert.Empty(EmailsOf(tenant));
+    }
+
+    [Fact]
+    public async Task Order_alert_logs_name_neither_the_caller_nor_their_number()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+
+        await ToolAsync(number, call, "place_order", Place(name: "Zebediah Quartermaine", phone: "+13125550177"));
+
+        var order = (await OrderOfAsync(tenant, call))!;
+        var lines = host.Logs.Messages.Where(m => m.Contains(order.ConversationId, StringComparison.Ordinal)).ToList();
+        Assert.Contains(lines, l => l.Contains("Notification OrderPlaced", StringComparison.Ordinal) && l.Contains("Sent", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.Contains("Notification OrderConfirmation", StringComparison.Ordinal));
+        Assert.DoesNotContain(host.Logs.Messages, m => m.Contains("Zebediah", StringComparison.Ordinal) || m.Contains("5550177", StringComparison.Ordinal));
+    }
+
+    public sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    private static readonly DateOnly Today = new(2026, 11, 10);
+
     public sealed class Host : IAsyncLifetime
     {
         private readonly WebApplicationFactory<Program> _root = new();
@@ -315,7 +664,16 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
 
         public VapiWebhookTests.LogCapture Logs { get; } = new();
 
+        /// <summary>Tuesday, November 10, 2026, 6:00 PM in Chicago: the tests never depend on when they run.</summary>
+        public FixedClock Clock { get; } = new(new DateTimeOffset(2026, 11, 11, 0, 0, 0, TimeSpan.Zero));
+
         public HttpClient Client { get; private set; } = null!;
+
+        public IServiceProvider Services => _app!.Services;
+
+        public Infrastructure.Notifications.FakeEmailSender Email => Services.GetRequiredService<Infrastructure.Notifications.FakeEmailSender>();
+
+        public Infrastructure.Messaging.FakeTextSender Texts => Services.GetRequiredService<Infrastructure.Messaging.FakeTextSender>();
 
         public async ValueTask InitializeAsync()
         {
@@ -324,9 +682,13 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
             {
                 web.UseSetting("Vapi:WebhookSecret", Secret);
                 web.UseSetting("Vapi:PublicBaseUrl", "https://example-tunnel.trycloudflare.com/");
+                web.UseSetting("Notifications:Sender", Infrastructure.Notifications.FakeEmailSender.SenderName);
+                web.UseSetting("Notifications:DashboardBaseUrl", "https://dash.example.com/");
+                web.UseSetting("Messaging:Sender", Infrastructure.Messaging.FakeTextSender.SenderName);
                 web.UseSetting("DynamoDb:ServiceUrl", Table.ServiceUrl);
                 web.UseSetting("DynamoDb:TableName", Table.TableName);
                 web.ConfigureLogging(logging => logging.AddProvider(Logs));
+                web.ConfigureServices(services => services.AddSingleton<TimeProvider>(Clock));
             });
             Client = _app.CreateClient();
         }

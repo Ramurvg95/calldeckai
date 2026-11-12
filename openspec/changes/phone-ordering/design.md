@@ -151,7 +151,13 @@ pill and the outcome rules are updated.
   - the items, each with its choices and notes;
   - **ALLERGY** lines first, for any note that names an allergy (matched against a fixed word list:
     allerg*, peanut, nut, gluten, dairy, egg, shellfish, sesame, soy);
-  - the totals, the customer's name and masked number, and a link to the call.
+  - the totals, the customer's name and full callback number, and a link to the call.
+
+    The number is not masked (decided during task 3.2). The email goes only to the restaurant's own alert addresses,
+    as every other alert does with its callback number. Staff calling the customer back is one of the mitigations
+    below. The number is stored in E.164 form, and a number that is not valid is asked again, as bookings do. The
+    number and name never appear in log lines.
+  - A placed order always has its email and its text record, even on a call that was also escalated.
 - **`NotificationKind.OrderConfirmation`:** a text to the caller, with consent as in caller-confirmations (sticky,
   STOP respected): "{Restaurant}: order K-104 confirmed, $42.22, ready about 6:40 PM. Pay at pickup. Reply STOP to
   opt out."

@@ -48,3 +48,41 @@ public static class OrderPricing
     /// <summary>"8.25%".</summary>
     public static string Rate(int basisPoints) => (basisPoints / 100m).ToString("0.##", CultureInfo.InvariantCulture) + "%";
 }
+
+/// <summary>
+/// A placed phone order (phone-ordering design P5): a snapshot of what was agreed, so it still reads correctly when the
+/// menu changes. Pickup only, paid at pickup.
+/// </summary>
+/// <param name="Number">The confirmation number for the day, such as K-104.</param>
+/// <param name="PickupLocal">In the restaurant's time zone.</param>
+public sealed record PlacedOrder(
+    string OrderId,
+    string Number,
+    IReadOnlyList<OrderLine> Lines,
+    OrderTotals Totals,
+    string CustomerName,
+    string CustomerPhone,
+    DateTimeOffset PickupLocal,
+    DateTimeOffset PlacedAtUtc,
+    string ConversationId,
+    long MenuVersion,
+    bool TextConsent)
+{
+    public string Status { get; init; } = "placed";
+}
+
+/// <summary>Confirmation numbers (design P5): a letter that changes every day and a count from 101.</summary>
+public static class OrderNumbers
+{
+    public static string For(DateOnly localDate, long sequence) => $"{(char)('A' + (localDate.DayOfYear % 26))}-{100 + sequence}";
+
+    /// <summary>"K-104" as the assistant should say it: "K, one zero four".</summary>
+    public static string Spoken(string number)
+    {
+        string[] digits = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+        var parts = number.Split('-');
+        return parts.Length == 2 && parts[1].All(char.IsAsciiDigit)
+            ? $"{parts[0]}, {string.Join(' ', parts[1].Select(d => digits[d - '0']))}"
+            : number;
+    }
+}

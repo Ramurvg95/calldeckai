@@ -193,3 +193,45 @@ public sealed class ReviewOrderTool(OrderingService ordering) : IVapiTool
             }.ToJsonString());
     }
 }
+
+public sealed class PlaceOrderTool(OrderingService ordering, CallAlertTrigger alerts) : IVapiTool
+{
+    public string Name => AssistantTools.PlaceOrder;
+
+    public string Fallback => "The order could not be placed. Apologise, say it was not placed, and offer to transfer the caller.";
+
+    public bool ChangesState => true;
+
+    public async Task<ToolOutcome> ExecuteAsync(JsonElement arguments, ToolCallContext context, CancellationToken cancellationToken)
+    {
+        var agreed = arguments.ValueKind == JsonValueKind.Object && arguments.TryGetProperty("callerAgreed", out var a) && a.ValueKind == JsonValueKind.True;
+        var result = await ordering.PlaceAsync(
+            context.Conversation,
+            ToolArguments.CallerName(arguments),
+            ToolArguments.GivenPhone(arguments) ?? context.CallerNumber,
+            OrderArguments.Text(arguments, "pickup", 20),
+            agreed,
+            ToolArguments.TextConsent(arguments),
+            cancellationToken);
+        if (result is PlaceResult.Placed)
+        {
+            // The kitchen's email and the caller's text (design P6); claimed once, so a repeat sends nothing new.
+            await alerts.NotifyAsync(context.Conversation.Id, context.CallerNumber, cancellationToken);
+        }
+
+        return ToolOutcome.Ok((result switch
+        {
+            PlaceResult.Placed placed => new JsonObject
+            {
+                ["action"] = "placed",
+                ["number"] = placed.Order.Number,
+                ["total"] = OrderPricing.Money(placed.Order.Totals.TotalCents),
+                ["pickup"] = placed.Order.PickupLocal.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture),
+                ["say"] = $"Tell the caller the order number, said as \"{OrderNumbers.Spoken(placed.Order.Number)}\", the total {OrderPricing.Money(placed.Order.Totals.TotalCents)}, "
+                    + $"and that it will be ready about {placed.Order.PickupLocal.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture)}. Payment is at pickup. Never place it again.",
+            },
+            PlaceResult.Refused refused => new JsonObject { ["action"] = "not_placed", ["reason"] = refused.Reason, ["say"] = refused.Say },
+            _ => throw new InvalidOperationException("Unknown place result."),
+        }).ToJsonString());
+    }
+}

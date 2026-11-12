@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using DispatchAi.Application.Common;
 using DispatchAi.Application.Conversations;
 using DispatchAi.Application.Menus;
 using DispatchAi.Application.Profiles;
@@ -14,6 +15,9 @@ namespace DispatchAi.Application.Ordering;
 /// <param name="ReviewedHash">The hash of <see cref="Lines"/> when the order was last read back; null if never, or changed since.</param>
 public sealed record OrderSession(IReadOnlyList<OrderLine> Lines, string? ReviewedHash, int NextLine)
 {
+    /// <summary>Set when the order is placed: claimed before the order is created, so a call places one order.</summary>
+    public string? PlacedOrderId { get; init; }
+
     public static OrderSession Empty { get; } = new([], null, 1);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -24,6 +28,17 @@ public sealed record OrderSession(IReadOnlyList<OrderLine> Lines, string? Review
 }
 
 public sealed record StoredOrderSession(OrderSession Session, long Version);
+
+/// <summary>Placed orders and their daily numbers, for the current tenant (design P5).</summary>
+public interface IOrderStore
+{
+    /// <summary>The next number of the restaurant's local day: 1, 2, 3…; never the same twice.</summary>
+    Task<long> NextSequenceAsync(DateOnly localDate, CancellationToken cancellationToken = default);
+
+    Task SaveAsync(PlacedOrder order, CancellationToken cancellationToken = default);
+
+    Task<PlacedOrder?> GetAsync(string orderId, CancellationToken cancellationToken = default);
+}
 
 /// <summary>One order session per call, for the current tenant; versioned like the intake session.</summary>
 public interface IOrderSessionStore
@@ -38,6 +53,14 @@ public interface IOrderSessionStore
 public sealed record CallMenu(Menu Menu, long Version, IReadOnlySet<string> SoldOut, BusinessProfile Profile, DateTimeOffset LocalNow)
 {
     public OrderingSettings Ordering => Profile.Ordering ?? OrderingSettings.Defaults;
+}
+
+public abstract record PlaceResult
+{
+    public sealed record Placed(PlacedOrder Order, bool AlreadyPlaced) : PlaceResult;
+
+    /// <summary>Not placed; <see cref="Reason"/> is a short code, <see cref="Say"/> what to tell the caller.</summary>
+    public sealed record Refused(string Reason, string Say) : PlaceResult;
 }
 
 public abstract record OrderStep
@@ -71,7 +94,8 @@ public abstract record OrderStep
 /// version, enforces availability, sold-out items and required choices, and prices it (design P4). The assistant
 /// only relays what this returns.
 /// </summary>
-public sealed class OrderingService(IOrderSessionStore sessions, IMenuStore menus, IBusinessProfileStore profiles, TimeProvider time)
+public sealed class OrderingService(
+    IOrderSessionStore sessions, IMenuStore menus, IBusinessProfileStore profiles, IOrderStore orders, IConversationStore conversations, TimeProvider time)
 {
     public const int MaxQuantity = 20;
 
@@ -204,6 +228,143 @@ public sealed class OrderingService(IOrderSessionStore sessions, IMenuStore menu
 
         return await UpdateAsync(conversation.Id, menu, session => (session with { ReviewedHash = session.Lines.Count > 0 ? session.Hash() : null }, null), cancellationToken, keepReview: true);
     }
+
+    /// <summary>
+    /// Places the order (design P5) after every check, each with its own words for the caller. A call places one order:
+    /// the session is claimed before the order is created, so a second attempt gets the same order back.
+    /// </summary>
+    /// <param name="pickup">"asap", or a time today such as "18:40" or "6:40 PM".</param>
+    public async Task<PlaceResult> PlaceAsync(
+        Conversation conversation, string? name, string? phone, string? pickup, bool callerAgreed, bool textConsent, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(conversation);
+        if (await MenuForCallAsync(conversation, cancellationToken) is not { } menu || !menu.Ordering.AcceptingOrders)
+        {
+            return Refuse("not_taking_orders", "Say orders cannot be taken by phone right now, give the opening hours, and offer transfer_to_person.");
+        }
+
+        var stored = await sessions.GetAsync(conversation.Id, cancellationToken);
+        var session = stored?.Session ?? OrderSession.Empty;
+        if (session.PlacedOrderId is { } placedId && await orders.GetAsync(placedId, cancellationToken) is { } already)
+        {
+            return new PlaceResult.Placed(already, AlreadyPlaced: true);
+        }
+
+        if (session.Lines.Count == 0)
+        {
+            return Refuse("empty", "The order is empty. Ask what they would like.");
+        }
+
+        if (!session.Reviewed)
+        {
+            return Refuse("not_reviewed", "The order changed since it was read back, or was never read back. Call review_order, read it to the caller, and ask if it is correct.");
+        }
+
+        if (!callerAgreed)
+        {
+            return Refuse("not_agreed", "Ask the caller to confirm the order as read back before placing it.");
+        }
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return Refuse("name", "Ask for the name for the order.");
+        }
+
+        if (string.IsNullOrWhiteSpace(phone))
+        {
+            return Refuse("phone", "Ask for a callback number for the order.");
+        }
+
+        // Stored as E.164, as bookings are: the kitchen calls it back and the caller's text goes to it.
+        if (PhoneNumberNormalizer.ToE164(phone) is not { } callback)
+        {
+            return Refuse("phone", "That is not a valid phone number. Ask for the callback number again.");
+        }
+
+        var totals = OrderPricing.Totals(session.Lines, menu.Ordering.TaxRateBasisPoints);
+        if (totals.TotalCents > menu.Ordering.MaxTotalCents)
+        {
+            return Refuse("too_large", $"The order is over the phone-order limit of {OrderPricing.Money(menu.Ordering.MaxTotalCents)}. Offer to transfer the caller for a large order.");
+        }
+
+        var unavailable = session.Lines.Where(l => menu.SoldOut.Contains(l.ItemId) || menu.Menu.Items.FirstOrDefault(i => i.Id == l.ItemId) is not { Available: true }).ToList();
+        if (unavailable.Count > 0)
+        {
+            return Refuse("sold_out", $"{string.Join(", ", unavailable.Select(l => l.ItemName))} sold out during the call. Apologise, remove it with remove_item, and read the order back again.");
+        }
+
+        if (PickupTime(menu, pickup) is not { } pickupLocal)
+        {
+            return Refuse("too_late", "The kitchen has stopped taking orders for today, or that pickup time is not possible. Say so, give the opening hours, and offer transfer_to_person.");
+        }
+
+        // Claim the session for one order; a concurrent attempt loses the version check and gets this order back.
+        var orderId = Guid.NewGuid().ToString("N");
+        if (!await sessions.SaveAsync(conversation.Id, session with { PlacedOrderId = orderId }, stored!.Version, cancellationToken))
+        {
+            var winner = (await sessions.GetAsync(conversation.Id, cancellationToken))?.Session.PlacedOrderId;
+            return winner is not null && await orders.GetAsync(winner, cancellationToken) is { } placed
+                ? new PlaceResult.Placed(placed, AlreadyPlaced: true)
+                : Refuse("busy", "The order changed at the same moment. Read it back again with review_order.");
+        }
+
+        var localDate = DateOnly.FromDateTime(menu.LocalNow.DateTime);
+        var number = OrderNumbers.For(localDate, await orders.NextSequenceAsync(localDate, cancellationToken));
+        var order = new PlacedOrder(orderId, number, session.Lines, totals, name.Trim(), callback, pickupLocal, time.GetUtcNow(), conversation.Id, menu.Version, textConsent);
+        await orders.SaveAsync(order, cancellationToken);
+        if (await conversations.GetAsync(conversation.Id, cancellationToken) is { } latest)
+        {
+            await conversations.SaveAsync(latest with { OrderId = orderId }, null, cancellationToken);
+        }
+
+        return new PlaceResult.Placed(order, AlreadyPlaced: false);
+    }
+
+    /// <summary>
+    /// When the order can be picked up today: asap is now plus the preparation time, rounded up to 5 minutes. It must be
+    /// at least the preparation time away, in an opening interval of today, and no later than its closing time minus
+    /// the last-order margin. Null when not possible.
+    /// </summary>
+    public static DateTimeOffset? PickupTime(CallMenu menu, string? requested)
+    {
+        ArgumentNullException.ThrowIfNull(menu);
+        var now = menu.LocalNow;
+        var earliest = now.AddMinutes(menu.Ordering.PrepMinutes);
+        DateTimeOffset pickup;
+        if (string.IsNullOrWhiteSpace(requested) || requested.Trim().Equals("asap", StringComparison.OrdinalIgnoreCase))
+        {
+            var minutes = (int)Math.Ceiling(earliest.TimeOfDay.TotalMinutes / 5) * 5;
+            pickup = new DateTimeOffset(earliest.Date, earliest.Offset).AddMinutes(minutes);
+        }
+        else if (TimeOnly.TryParseExact(requested.Trim(), ["HH:mm", "H:mm", "h:mm tt", "h:mmtt", "h tt", "htt"], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at))
+        {
+            pickup = new DateTimeOffset(now.Date, now.Offset).Add(at.ToTimeSpan());
+            if (pickup < earliest)
+            {
+                return null;
+            }
+        }
+        else
+        {
+            return null;
+        }
+
+        if (pickup.Date != now.Date)
+        {
+            return null;
+        }
+
+        var time = TimeOnly.FromTimeSpan(pickup.TimeOfDay);
+        var lastOrder = TimeSpan.FromMinutes(menu.Ordering.LastOrderMinutesBeforeClose);
+        var ok = menu.Profile.Hours.Any(h =>
+            h.Day == now.DayOfWeek
+            && time >= h.Opens
+            && time <= h.Closes
+            && TimeOnly.FromTimeSpan(now.TimeOfDay) <= h.Closes.Add(-lastOrder));
+        return ok ? pickup : null;
+    }
+
+    private static PlaceResult.Refused Refuse(string reason, string say) => new(reason, say);
 
     /// <summary>Applies a change with the session's version check, retrying once on a concurrent change. A change clears the review.</summary>
     private async Task<OrderStep> UpdateAsync(string conversationId, CallMenu menu, Func<OrderSession, (OrderSession Session, OrderLine? Line)> change, CancellationToken cancellationToken, bool keepReview = false)

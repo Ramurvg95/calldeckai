@@ -110,7 +110,8 @@ public sealed class CallAlertsTests
     [Fact]
     public void Messages_carry_the_summary_marked_as_reported_and_no_transcript_or_prices()
     {
-        foreach (var kind in Enum.GetValues<NotificationKind>().Where(k => !CallAlerts.IsText(k)))
+        // The order email is the one with prices by design (phone-ordering P6); it has its own tests below.
+        foreach (var kind in Enum.GetValues<NotificationKind>().Where(k => !CallAlerts.IsText(k) && k != NotificationKind.OrderPlaced))
         {
             var summary = kind == NotificationKind.Safety ? Summary(UrgencyLevel.Urgent, "gas_odor") : Summary(UrgencyLevel.Urgent);
             var body = CallAlerts.Compose(kind, Facts(summary, Lead(UrgencyLevel.Urgent), Appointment()), Settings).Body;
@@ -171,5 +172,69 @@ public sealed class CallAlertsTests
         Assert.Contains("being transferred to +12175550199", message.Body, StringComparison.Ordinal);
         Assert.Contains("If nobody answered, call the customer back.", message.Body, StringComparison.Ordinal);
         Assert.Contains("Callback number: +12175550123", message.Body, StringComparison.Ordinal);
+    }
+
+    // phone-ordering task 3.2 (design P6)
+
+    private static Domain.Orders.PlacedOrder Order(bool consent = true, params (string Item, string? Note)[] lines) =>
+        new("ord-1", "K-104",
+            [.. (lines.Length == 0 ? [("Chicken biryani", (string?)null)] : lines).Select((l, i) => new Domain.Orders.OrderLine($"L{i + 1}", "it_x", l.Item, 1, [], 1000, l.Note))],
+            new Domain.Orders.OrderTotals(1000, 83, 1083, 825), "Priya", "+12175550142",
+            new DateTimeOffset(2026, 11, 10, 18, 40, 0, TimeSpan.FromHours(-6)), DateTimeOffset.UnixEpoch, "call-1", 1, consent);
+
+    [Fact]
+    public void A_placed_order_has_its_email_and_text_even_on_an_escalated_call()
+    {
+        Assert.Equal(
+            [NotificationKind.OrderPlaced, NotificationKind.OrderConfirmation],
+            CallAlerts.Expected(Facts(Summary(null, label: null)) with { Order = Order() }));
+        Assert.Equal(
+            [NotificationKind.Safety, NotificationKind.OrderPlaced, NotificationKind.OrderConfirmation],
+            CallAlerts.Expected(Facts(Summary(UrgencyLevel.Urgent, "gas_odor")) with { Order = Order() }));
+        Assert.DoesNotContain(NotificationKind.OrderPlaced, CallAlerts.Expected(Facts(Summary(null))));
+    }
+
+    [Fact]
+    public void The_order_text_follows_the_order_consent_and_number()
+    {
+        var agreed = Facts(Summary(null)) with { Order = Order(consent: true) };
+        var declined = Facts(Summary(null)) with { Order = Order(consent: false) };
+
+        Assert.True(CallAlerts.IsText(NotificationKind.OrderConfirmation));
+        Assert.False(CallAlerts.IsText(NotificationKind.OrderPlaced));
+        Assert.True(CallAlerts.HasTextConsent(NotificationKind.OrderConfirmation, agreed));
+        Assert.False(CallAlerts.HasTextConsent(NotificationKind.OrderConfirmation, declined));
+        Assert.Equal("+12175550142", CallAlerts.TextRecipient(NotificationKind.OrderConfirmation, agreed));
+        Assert.StartsWith("Main Street Plumbing: order K-104 confirmed, $10.83, ready about 6:40 PM.", CallAlerts.ComposeText(NotificationKind.OrderConfirmation, agreed).Body, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("severe peanut allergy", true)]
+    [InlineData("Allergic to sesame", true)]
+    [InlineData("no nuts please", true)]
+    [InlineData("gluten-free", true)]
+    [InlineData("no dairy", true)]
+    [InlineData("no eggs", true)]
+    [InlineData("shellfish", true)]
+    [InlineData("SOY sauce on the side", true)]
+    [InlineData("allergies: none known", true)] // highlighted: staff would rather check
+    [InlineData("extra nutmeg", false)]
+    [InlineData("add eggplant", false)]
+    [InlineData("extra spicy, no onions", false)]
+    [InlineData(null, false)]
+    public void Allergy_notes_are_found_by_whole_words(string? note, bool allergy) => Assert.Equal(allergy, CallAlerts.NamesAllergy(note));
+
+    [Fact]
+    public void Order_email_puts_every_allergy_line_first()
+    {
+        var facts = Facts(Summary(null)) with { Order = Order(true, ("Veg biryani", "no onions"), ("Gulab jamun", "nut allergy"), ("Mango lassi", "no dairy")) };
+
+        var message = CallAlerts.Compose(NotificationKind.OrderPlaced, facts, Settings);
+        var lines = message.Body.ReplaceLineEndings("\n").Split('\n');
+
+        Assert.Equal("New phone order K-104 — pickup 6:40 PM — $10.83", message.Subject);
+        Assert.Equal(["ALLERGY: Gulab jamun: \"nut allergy\"", "ALLERGY: Mango lassi: \"no dairy\""], lines[..2]);
+        Assert.Equal(["owner@example.com", "office@example.com"], message.To);
+        Assert.Contains("Open the call: https://dash.example.com/conversations/call-1", lines);
     }
 }
