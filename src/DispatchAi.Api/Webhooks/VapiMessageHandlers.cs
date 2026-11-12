@@ -131,9 +131,10 @@ public sealed class VapiAssistantRequestHandler(
         var plan = await assistants.BuildAsync(cancellationToken);
 
         // business-types design B4: the call's tool calls are checked against this, read with the conversation.
-        if (plan.Type is { } type && conversation.BusinessType != type)
+        // phone-ordering design P2: a restaurant call also keeps the menu version that was live when it started.
+        if (plan.Type is { } type && (conversation.BusinessType != type || conversation.MenuVersion != plan.MenuVersion))
         {
-            await conversationStore.SaveAsync(conversation with { BusinessType = type }, null, cancellationToken);
+            await conversationStore.SaveAsync(conversation with { BusinessType = type, MenuVersion = plan.MenuVersion }, null, cancellationToken);
         }
 
         if (plan.Assistant is not { } planned)

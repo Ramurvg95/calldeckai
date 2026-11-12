@@ -284,6 +284,43 @@ public sealed class SettingsApiTests(SettingsApiTests.Host host) : IClassFixture
         Assert.Equal(BusinessType.Restaurant, (await Store(tenantId).GetSavedAsync(Ct))!.Profile.BusinessType);
     }
 
+    // --- phone-ordering task 1.1: ordering settings through the settings API ---
+
+    [Fact]
+    public async Task A_restaurant_saves_its_ordering_settings()
+    {
+        var (tenantId, user, token) = await TenantAsync(Profile("Luigi's Pizza") with { EnabledTrades = [], BusinessType = BusinessType.Restaurant });
+        var (version, settings) = await CurrentAsync(token);
+        Assert.Null(settings["ordering"]);
+        settings["ordering"] = new JsonObject { ["acceptingOrders"] = false, ["taxRateBasisPoints"] = 825, ["prepMinutes"] = 25, ["lastOrderMinutesBeforeClose"] = 20, ["maxItems"] = 40, ["maxTotalCents"] = 40000 };
+
+        var (status, body) = await PutAsync(token, version, settings);
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal(825, body["settings"]!["ordering"]!["taxRateBasisPoints"]!.GetValue<int>());
+        var stored = (await Store(tenantId).GetSavedAsync(Ct))!.Profile.Ordering!;
+        Assert.Equal((false, 825, 25), (stored.AcceptingOrders, stored.TaxRateBasisPoints, stored.PrepMinutes));
+        Assert.Contains(_logs.Messages, m => m == $"Settings saved for tenant {tenantId} by {user}: version 2, changed ordering");
+    }
+
+    [Fact]
+    public async Task Ordering_settings_are_validated_and_refused_for_home_services()
+    {
+        var (_, _, restaurantToken) = await TenantAsync(Profile("Luigi's Pizza") with { EnabledTrades = [], BusinessType = BusinessType.Restaurant });
+        var (rv, restaurant) = await CurrentAsync(restaurantToken);
+        restaurant["ordering"] = new JsonObject { ["taxRateBasisPoints"] = 2500 };
+        var (_, _, homeToken) = await TenantAsync();
+        var (hv, home) = await CurrentAsync(homeToken);
+        home["ordering"] = new JsonObject { ["taxRateBasisPoints"] = 825 };
+
+        var (restaurantStatus, restaurantBody) = await PutAsync(restaurantToken, rv, restaurant);
+        var (homeStatus, homeBody) = await PutAsync(homeToken, hv, home);
+
+        Assert.Equal((HttpStatusCode.BadRequest, HttpStatusCode.BadRequest), (restaurantStatus, homeStatus));
+        Assert.Equal(["ordering.taxRateBasisPoints"], restaurantBody["errors"]!.AsObject().Select(e => e.Key));
+        Assert.Equal(["ordering"], homeBody["errors"]!.AsObject().Select(e => e.Key));
+    }
+
     // --- spec: "A save never overwrites a newer change" ---
 
     [Fact]

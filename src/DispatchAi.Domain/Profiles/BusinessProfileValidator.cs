@@ -48,6 +48,18 @@ public static partial class BusinessProfileValidator
             errors.Add(new("transferNumber", $"'{transfer}' is not an E.164 phone number such as +12175550199."));
         }
 
+        if (profile.Ordering is { } ordering)
+        {
+            if (profile.BusinessType != BusinessType.Restaurant)
+            {
+                errors.Add(new("ordering", "Only restaurants take phone orders."));
+            }
+            else
+            {
+                ValidateOrdering(errors, ordering);
+            }
+        }
+
         if (profile.TransferHours is { } transferHours)
         {
             ValidateHours(errors, "transferHours", transferHours);
@@ -167,6 +179,23 @@ public static partial class BusinessProfileValidator
         {
             errors.Add(new("notificationEmails", "An address is listed more than once."));
         }
+    }
+
+    private static void ValidateOrdering(List<ValidationError> errors, OrderingSettings o)
+    {
+        void Range(string field, long value, long min, long max, string text)
+        {
+            if (value < min || value > max)
+            {
+                errors.Add(new($"ordering.{field}", text));
+            }
+        }
+
+        Range("taxRateBasisPoints", o.TaxRateBasisPoints, 0, 2000, "The tax rate must be from 0% to 20%.");
+        Range("prepMinutes", o.PrepMinutes, 5, 180, "The preparation time must be from 5 to 180 minutes.");
+        Range("lastOrderMinutesBeforeClose", o.LastOrderMinutesBeforeClose, 0, 120, "The last order must be from 0 to 120 minutes before closing.");
+        Range("maxItems", o.MaxItems, 1, 100, "The largest phone order must be from 1 to 100 items.");
+        Range("maxTotalCents", o.MaxTotalCents, 1_000, 500_000, "The largest phone order must be from $10 to $5,000.");
     }
 
     /// <summary>The address rule for alert addresses and invitations.</summary>

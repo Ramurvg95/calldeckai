@@ -39,6 +39,31 @@ public sealed record BusinessProfile(
     /// before types existed has none, and reads as <see cref="BusinessType.HomeServices"/>.
     /// </summary>
     public BusinessType BusinessType { get; init; } = BusinessType.HomeServices;
+
+    /// <summary>How a restaurant takes phone orders (phone-ordering design P1). Null: the defaults. Restaurants only.</summary>
+    public OrderingSettings? Ordering { get; init; }
+}
+
+/// <summary>A restaurant's phone-order settings (phone-ordering design P1).</summary>
+public sealed record OrderingSettings
+{
+    public static OrderingSettings Defaults { get; } = new();
+
+    public bool AcceptingOrders { get; init; } = true;
+
+    /// <summary>Applied to the subtotal: 825 is 8.25%.</summary>
+    public int TaxRateBasisPoints { get; init; }
+
+    /// <summary>The usual time from order to pickup.</summary>
+    public int PrepMinutes { get; init; } = 20;
+
+    /// <summary>Orders end this long before closing.</summary>
+    public int LastOrderMinutesBeforeClose { get; init; } = 15;
+
+    /// <summary>Larger orders are for a person (transfer or callback).</summary>
+    public int MaxItems { get; init; } = 30;
+
+    public long MaxTotalCents { get; init; } = 30_000;
 }
 
 /// <summary>A kind of business: it decides the assistant, its tools and the settings that apply (business-types).</summary>

@@ -13,6 +13,13 @@ public static class AssistantTools
     public const string BookAppointment = "book_appointment";
     public const string CaptureLead = "capture_lead";
     public const string TransferToPerson = "transfer_to_person";
+
+    // Restaurants (phone-ordering design P3).
+    public const string SearchMenu = "search_menu";
+    public const string AddItem = "add_item";
+    public const string ChangeItem = "change_item";
+    public const string RemoveItem = "remove_item";
+    public const string ReviewOrder = "review_order";
 }
 
 /// <summary>
@@ -93,10 +100,11 @@ public sealed record PlannedAssistant(AssistantPrompt Prompt, IReadOnlySet<strin
 
 /// <param name="Type">Null when the business has no profile.</param>
 /// <param name="Assistant">Null when there is no profile, or the type cannot take calls yet.</param>
-public sealed record AssistantPlan(BusinessType? Type, PlannedAssistant? Assistant);
+/// <param name="MenuVersion">A restaurant's live menu version when the call started: the call orders from it (phone-ordering design P2).</param>
+public sealed record AssistantPlan(BusinessType? Type, PlannedAssistant? Assistant, long? MenuVersion = null);
 
 /// <summary>Builds the current tenant's assistant through its type's pack (business-types design B3).</summary>
-public sealed class AssistantService(BusinessProfileService profiles, BusinessTypePacks packs)
+public sealed class AssistantService(BusinessProfileService profiles, BusinessTypePacks packs, Menus.IMenuStore menus)
 {
     public async Task<AssistantPlan> BuildAsync(CancellationToken cancellationToken = default)
     {
@@ -107,7 +115,8 @@ public sealed class AssistantService(BusinessProfileService profiles, BusinessTy
 
         var pack = packs.For(profile.BusinessType);
         var prompt = await pack.BuildPromptAsync(profile, cancellationToken);
-        return new AssistantPlan(profile.BusinessType, prompt is null ? null : new PlannedAssistant(prompt, pack.Tools));
+        var menuVersion = profile.BusinessType == BusinessType.Restaurant ? (await menus.GetLiveAsync(cancellationToken))?.Version : null;
+        return new AssistantPlan(profile.BusinessType, prompt is null ? null : new PlannedAssistant(prompt, pack.Tools), menuVersion);
     }
 }
 
@@ -151,7 +160,15 @@ public sealed class RestaurantPack : IBusinessTypePack
 {
     public BusinessType Type => BusinessType.Restaurant;
 
-    public IReadOnlySet<string> Tools { get; } = new HashSet<string>(StringComparer.Ordinal);
+    public IReadOnlySet<string> Tools { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        AssistantTools.SearchMenu,
+        AssistantTools.AddItem,
+        AssistantTools.ChangeItem,
+        AssistantTools.RemoveItem,
+        AssistantTools.ReviewOrder,
+        AssistantTools.TransferToPerson,
+    };
 
     public Task<AssistantPrompt?> BuildPromptAsync(BusinessProfile profile, CancellationToken cancellationToken = default) =>
         Task.FromResult<AssistantPrompt?>(null);

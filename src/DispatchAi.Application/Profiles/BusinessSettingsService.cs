@@ -21,7 +21,8 @@ public sealed record BusinessSettings(
     IReadOnlyList<string>? NotificationEmails,
     string? TransferNumber,
     IReadOnlyList<SettingsHours>? TransferHours,
-    BusinessType? BusinessType = null);
+    BusinessType? BusinessType = null,
+    OrderingSettings? Ordering = null);
 
 public sealed record SettingsHours(DayOfWeek Day, string Opens, string Closes);
 
@@ -126,7 +127,8 @@ public sealed partial class BusinessSettingsService(
     private static BusinessSettings ToSettings(BusinessProfile p) => new(
         p.BusinessName, p.TimeZone, Hours(p.Hours), p.ServiceAreaDescription, p.ServicedPostalCodes, p.Greeting, p.ApprovedGuidance,
         p.AdditionalInstructions, p.EnabledTrades, p.NotificationEmails, p.TransferNumber, p.TransferHours is null ? null : Hours(p.TransferHours),
-        p.BusinessType);
+        p.BusinessType,
+        p.Ordering);
 
     private static List<SettingsHours> Hours(IReadOnlyList<BusinessHours> hours) =>
         [.. hours.Select(h => new SettingsHours(h.Day, h.Opens.ToString(TimeFormat, CultureInfo.InvariantCulture), h.Closes.ToString(TimeFormat, CultureInfo.InvariantCulture)))];
@@ -159,6 +161,7 @@ public sealed partial class BusinessSettingsService(
             TransferNumber = string.IsNullOrEmpty(transfer) ? null : transfer,
             TransferHours = s.TransferHours is null ? null : Intervals(s.TransferHours, "transferHours", errors),
             BusinessType = type,
+            Ordering = s.Ordering,
         };
         return (profile, errors);
     }
@@ -211,6 +214,7 @@ public sealed partial class BusinessSettingsService(
         Check("enabledTrades", before.EnabledTrades.SequenceEqual(after.EnabledTrades));
         Check("notificationEmails", before.NotificationEmails.SequenceEqual(after.NotificationEmails));
         Check("transferNumber", before.TransferNumber == after.TransferNumber);
+        Check("ordering", before.Ordering == after.Ordering);
         Check("transferHours", before.TransferHours is null ? after.TransferHours is null : after.TransferHours?.SequenceEqual(before.TransferHours) == true);
         return changed;
     }

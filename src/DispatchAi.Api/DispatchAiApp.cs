@@ -60,6 +60,11 @@ public static class DispatchAiApp
         builder.Services.AddScoped<IVapiTool, BookAppointmentTool>();
         builder.Services.AddScoped<IVapiTool, CaptureLeadTool>();
         builder.Services.AddScoped<IVapiTool, TransferToPersonTool>();
+        builder.Services.AddScoped<IVapiTool, SearchMenuTool>();
+        builder.Services.AddScoped<IVapiTool, AddItemTool>();
+        builder.Services.AddScoped<IVapiTool, ChangeItemTool>();
+        builder.Services.AddScoped<IVapiTool, RemoveItemTool>();
+        builder.Services.AddScoped<IVapiTool, ReviewOrderTool>();
         builder.Services.AddScoped<IVapiMessageHandler<VapiAssistantRequest>, VapiAssistantRequestHandler>();
         builder.Services.AddScoped<IVapiMessageHandler<VapiToolCalls>, VapiToolCallsHandler>();
         builder.Services.AddScoped<IVapiMessageHandler<VapiEndOfCallReport>, VapiEndOfCallReportHandler>();

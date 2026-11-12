@@ -1,0 +1,195 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using DispatchAi.Application.BusinessTypes;
+using DispatchAi.Application.Ordering;
+using DispatchAi.Domain.Menus;
+using DispatchAi.Domain.Orders;
+
+namespace DispatchAi.Api.Webhooks.Tools;
+
+/// <summary>
+/// What the restaurant tools answer (phone-ordering design P3): an <c>action</c> and the words the assistant should
+/// say. Every price comes from the server; the assistant never works one out.
+/// </summary>
+public static class OrderReplies
+{
+    public static ToolOutcome For(OrderStep step) => ToolOutcome.Ok((step switch
+    {
+        OrderStep.Updated u => new JsonObject
+        {
+            ["action"] = "updated",
+            ["line"] = u.Line is { } line ? Describe(line) : null,
+            ["lines"] = new JsonArray([.. u.Session.Lines.Select(l => (JsonNode)Describe(l))]),
+            ["subtotal"] = OrderPricing.Money(u.Totals.SubtotalCents),
+            ["say"] = "Confirm briefly and ask if they would like anything else. When they are done, call review_order.",
+        },
+        OrderStep.NeedsChoice n => Ask($"{n.Group.Name} is required for {n.Item.Name}: {Options(n.Group)}. Ask which, then call add_item again with it."),
+        OrderStep.Ambiguous a => Ask($"Ask which one: {string.Join(", or ", a.Items.Select(i => $"{i.Name} ({OrderPricing.Money(i.PriceCents)})"))}."),
+        OrderStep.NotOnMenu m => new JsonObject
+        {
+            ["action"] = "not_on_menu",
+            ["say"] = m.Similar.Count > 0
+                ? $"Say '{m.Asked}' is not on the menu. Offer: {string.Join(", ", m.Similar.Select(i => i.Name))}."
+                : $"Say '{m.Asked}' is not on the menu. Offer to help them choose; search_menu finds items.",
+        },
+        OrderStep.NotAvailable n => new JsonObject
+        {
+            ["action"] = "not_available",
+            ["say"] = $"Say {n.Item.Name} is {n.Reason}." + (n.Alternatives.Count > 0 ? $" Offer: {string.Join(", ", n.Alternatives.Select(i => i.Name))}." : ""),
+        },
+        OrderStep.BadChoice b => Ask(b.Message),
+        OrderStep.NoSuchLine l => new JsonObject { ["action"] = "error", ["say"] = $"There is no line '{l.LineId}'. Use the line ids from the last answer (L1, L2…)." },
+        OrderStep.TooLarge t => new JsonObject { ["action"] = "too_large", ["say"] = t.Message },
+        OrderStep.NotTakingOrders => new JsonObject
+        {
+            ["action"] = "not_taking_orders",
+            ["say"] = "Say orders cannot be taken by phone right now, give the opening hours, and offer to transfer them with transfer_to_person.",
+        },
+        _ => throw new InvalidOperationException("Unknown order step."),
+    }).ToJsonString());
+
+    public static string Describe(OrderLine line) =>
+        $"{line.LineId}: {line.Quantity} × {line.ItemName}"
+        + (line.Choices.Count > 0 ? $" ({string.Join(", ", line.Choices.Select(c => c.OptionName))})" : "")
+        + (line.Note is { } note ? $", note: {note}" : "")
+        + $", {OrderPricing.Money(line.LineTotalCents)}";
+
+    public static string Options(ChoiceGroup group) =>
+        string.Join(", ", group.Options.Select(o => o.PriceDeltaCents switch
+        {
+            > 0 => $"{o.Name} (+{OrderPricing.Money(o.PriceDeltaCents)})",
+            < 0 => $"{o.Name} (−{OrderPricing.Money(-o.PriceDeltaCents)})",
+            _ => o.Name,
+        }));
+
+    private static JsonObject Ask(string say) => new() { ["action"] = "ask", ["say"] = say };
+}
+
+/// <summary>Restaurant tool arguments (model-generated, so untrusted).</summary>
+public static class OrderArguments
+{
+    public static string? Text(JsonElement arguments, string name, int max = 200) =>
+        arguments.ValueKind == JsonValueKind.Object && arguments.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()?.Trim() is { Length: > 0 } text ? text[..Math.Min(text.Length, max)] : null
+            : null;
+
+    public static int? Number(JsonElement arguments, string name) =>
+        arguments.ValueKind == JsonValueKind.Object && arguments.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var n)
+            ? n
+            : null;
+
+    /// <summary>A list of names, or one text with commas; at most 10.</summary>
+    public static IReadOnlyList<string> Names(JsonElement arguments, string name)
+    {
+        if (arguments.ValueKind != JsonValueKind.Object || !arguments.TryGetProperty(name, out var value))
+        {
+            return [];
+        }
+
+        IEnumerable<string?> raw = value.ValueKind switch
+        {
+            JsonValueKind.Array => value.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()),
+            JsonValueKind.String => (value.GetString() ?? "").Split(','),
+            _ => [],
+        };
+        return [.. raw.Select(r => r?.Trim() ?? "").Where(r => r.Length > 0).Select(r => r[..Math.Min(r.Length, 80)]).Take(10)];
+    }
+}
+
+public sealed class SearchMenuTool(OrderingService ordering) : IVapiTool
+{
+    public string Name => AssistantTools.SearchMenu;
+
+    public string Fallback => "The menu cannot be searched right now. Apologise and offer to transfer the caller.";
+
+    public async Task<ToolOutcome> ExecuteAsync(JsonElement arguments, ToolCallContext context, CancellationToken cancellationToken)
+    {
+        if (await ordering.MenuForCallAsync(context.Conversation, cancellationToken) is not { } menu)
+        {
+            return OrderReplies.For(new OrderStep.NotTakingOrders());
+        }
+
+        var found = MenuMatcher.Search(menu.Menu, OrderArguments.Text(arguments, "query"));
+        return ToolOutcome.Ok(new JsonObject
+        {
+            ["action"] = "results",
+            ["items"] = new JsonArray([.. found.Select(f => (JsonNode)new JsonObject
+            {
+                ["name"] = f.Item.Name,
+                ["category"] = f.Category.Name,
+                ["price"] = OrderPricing.Money(f.Item.PriceCents),
+                ["choices"] = string.Join("; ", f.Item.ChoiceGroups.Select(g => $"{g.Name}{(g.Required ? " (required)" : "")}: {OrderReplies.Options(g)}")),
+                ["soldOut"] = menu.SoldOut.Contains(f.Item.Id),
+            })]),
+            ["say"] = found.Count == 0 ? "Nothing on the menu matches. Ask what else they would like." : "Describe the matches briefly; never invent others.",
+        }.ToJsonString());
+    }
+}
+
+public sealed class AddItemTool(OrderingService ordering) : IVapiTool
+{
+    public string Name => AssistantTools.AddItem;
+
+    public string Fallback => "The item could not be added. Apologise and try once more, or offer to transfer the caller.";
+
+    public bool ChangesState => true;
+
+    public async Task<ToolOutcome> ExecuteAsync(JsonElement arguments, ToolCallContext context, CancellationToken cancellationToken) =>
+        OrderReplies.For(await ordering.AddAsync(
+            context.Conversation, OrderArguments.Text(arguments, "item", 120), OrderArguments.Number(arguments, "quantity") ?? 1,
+            OrderArguments.Names(arguments, "choices"), OrderArguments.Text(arguments, "note"), cancellationToken));
+}
+
+public sealed class ChangeItemTool(OrderingService ordering) : IVapiTool
+{
+    public string Name => AssistantTools.ChangeItem;
+
+    public string Fallback => "The line could not be changed. Apologise and try once more.";
+
+    public bool ChangesState => true;
+
+    public async Task<ToolOutcome> ExecuteAsync(JsonElement arguments, ToolCallContext context, CancellationToken cancellationToken)
+    {
+        var choices = OrderArguments.Names(arguments, "choices");
+        return OrderReplies.For(await ordering.ChangeAsync(
+            context.Conversation, OrderArguments.Text(arguments, "line", 10) ?? "", OrderArguments.Number(arguments, "quantity"),
+            choices.Count > 0 ? choices : null, OrderArguments.Text(arguments, "note"), cancellationToken));
+    }
+}
+
+public sealed class RemoveItemTool(OrderingService ordering) : IVapiTool
+{
+    public string Name => AssistantTools.RemoveItem;
+
+    public string Fallback => "The line could not be removed. Apologise and try once more.";
+
+    public bool ChangesState => true;
+
+    public async Task<ToolOutcome> ExecuteAsync(JsonElement arguments, ToolCallContext context, CancellationToken cancellationToken) =>
+        OrderReplies.For(await ordering.RemoveAsync(context.Conversation, OrderArguments.Text(arguments, "line", 10) ?? "", cancellationToken));
+}
+
+public sealed class ReviewOrderTool(OrderingService ordering) : IVapiTool
+{
+    public string Name => AssistantTools.ReviewOrder;
+
+    public string Fallback => "The order could not be read back. Apologise and try once more.";
+
+    public async Task<ToolOutcome> ExecuteAsync(JsonElement arguments, ToolCallContext context, CancellationToken cancellationToken)
+    {
+        var step = await ordering.ReviewAsync(context.Conversation, cancellationToken);
+        if (step is not OrderStep.Updated { } reviewed)
+        {
+            return OrderReplies.For(step);
+        }
+
+        return ToolOutcome.Ok(reviewed.Session.Lines.Count == 0
+            ? new JsonObject { ["action"] = "empty", ["say"] = "The order is empty. Ask what they would like." }.ToJsonString()
+            : new JsonObject
+            {
+                ["action"] = "review",
+                ["readBack"] = OrderingService.ReadBack(reviewed.Session, reviewed.Totals),
+                ["say"] = "Read readBack to the caller word for word, then ask if it is all correct. If they change anything, update it and call review_order again.",
+            }.ToJsonString());
+    }
+}

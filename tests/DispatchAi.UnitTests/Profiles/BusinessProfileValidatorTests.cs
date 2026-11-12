@@ -280,4 +280,50 @@ public sealed class BusinessProfileValidatorTests
     [Fact]
     public void An_unknown_type_is_refused() =>
         Assert.Contains(Validate(ValidProfile() with { BusinessType = (BusinessType)99 }), e => e.Field == "businessType");
+
+    // --- phone-ordering task 1.1: ordering settings (design P1) ---
+
+    private static BusinessProfile Restaurant(OrderingSettings? ordering) =>
+        ValidProfile() with { EnabledTrades = [], BusinessType = BusinessType.Restaurant, Ordering = ordering };
+
+    [Fact]
+    public void A_restaurant_without_ordering_settings_uses_the_defaults()
+    {
+        Assert.Empty(Validate(Restaurant(null)));
+        Assert.Equal((true, 0, 20, 15, 30, 30_000L), (OrderingSettings.Defaults.AcceptingOrders, OrderingSettings.Defaults.TaxRateBasisPoints,
+            OrderingSettings.Defaults.PrepMinutes, OrderingSettings.Defaults.LastOrderMinutesBeforeClose, OrderingSettings.Defaults.MaxItems, OrderingSettings.Defaults.MaxTotalCents));
+    }
+
+    [Theory]
+    [InlineData("taxRateBasisPoints", 2001)]
+    [InlineData("taxRateBasisPoints", -1)]
+    [InlineData("prepMinutes", 4)]
+    [InlineData("prepMinutes", 181)]
+    [InlineData("lastOrderMinutesBeforeClose", 121)]
+    [InlineData("maxItems", 0)]
+    [InlineData("maxTotalCents", 999)]
+    [InlineData("maxTotalCents", 500_001)]
+    public void Ordering_settings_out_of_range_are_refused(string field, long value)
+    {
+        var o = OrderingSettings.Defaults;
+        var ordering = field switch
+        {
+            "taxRateBasisPoints" => o with { TaxRateBasisPoints = (int)value },
+            "prepMinutes" => o with { PrepMinutes = (int)value },
+            "lastOrderMinutesBeforeClose" => o with { LastOrderMinutesBeforeClose = (int)value },
+            "maxItems" => o with { MaxItems = (int)value },
+            _ => o with { MaxTotalCents = value },
+        };
+
+        Assert.Equal($"ordering.{field}", Assert.Single(Validate(Restaurant(ordering))).Field);
+    }
+
+    [Fact]
+    public void The_edges_of_each_range_are_valid() =>
+        Assert.Empty(Validate(Restaurant(new OrderingSettings { TaxRateBasisPoints = 2000, PrepMinutes = 5, LastOrderMinutesBeforeClose = 0, MaxItems = 100, MaxTotalCents = 1_000 })));
+
+    [Fact]
+    public void Home_services_take_no_phone_orders() =>
+        Assert.Equal("ordering", Assert.Single(Validate(ValidProfile() with { Ordering = OrderingSettings.Defaults })).Field);
 }
+

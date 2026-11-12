@@ -53,12 +53,13 @@ public sealed class BusinessTypePacksTests
     public void Home_services_offers_every_tool_the_assistant_defines() =>
         Assert.Equal(VapiAssistantBuilder.FunctionTools.Order(), new HomeServicesPack(null!, null!, new ProfileLimits(), TimeProvider.System).Tools.Order());
 
+    // phone-ordering task 2.2: restaurants have their ordering tools; their assistant arrives with task 4.1.
     [Fact]
-    public async Task Restaurants_cannot_take_calls_yet()
+    public async Task Restaurants_have_ordering_tools_but_no_assistant_yet()
     {
         var pack = new RestaurantPack();
 
-        Assert.Empty(pack.Tools);
+        Assert.Equal(["add_item", "change_item", "remove_item", "review_order", "search_menu", "transfer_to_person"], pack.Tools.Order());
         Assert.Null(await pack.BuildPromptAsync(null!, TestContext.Current.CancellationToken));
     }
 }

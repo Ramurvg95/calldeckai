@@ -75,6 +75,10 @@ See proposal.md. Built on:
 
 The tools are listed below; with the `endCall` tool.
 
+*Moved earlier (task 2.2):* the assistant request records the live menu version on the conversation already in task
+2.2, and `AssistantService` reads it, because the tools need it ("Menu changes during a call"). It is recorded even
+while the restaurant's assistant is not built yet.
+
 ### P3. The order session
 
 **Storage:** `T#{t}` / `ORDERSESSION#{conversationId}`, versioned like the intake session, with a TTL of 1 day. It

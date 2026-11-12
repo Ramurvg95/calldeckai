@@ -50,6 +50,9 @@ public sealed record Conversation(
     /// </summary>
     public Domain.Profiles.BusinessType? BusinessType { get; init; }
 
+    /// <summary>The menu version a restaurant call orders from, recorded when its assistant is built (phone-ordering design P2).</summary>
+    public long? MenuVersion { get; init; }
+
     /// <summary>
     /// The caller's name, from the call's booking or callback request (dashboard-redesign design V4), so the call list
     /// can be searched by it. Personal information: never logged.

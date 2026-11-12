@@ -6,16 +6,16 @@ test is shown to fail with the code broken on purpose, then the code restored.
 
 ## 1. M1: Settings and prices
 
-- [ ] 1.1 Add the ordering settings (P1) with validation, to the settings API. Verify: validator and API tests for
+- [x] 1.1 Add the ordering settings (P1) with validation, to the settings API. Verify: validator and API tests for
   each range; home services refuse them; defaults when absent.
-- [ ] 1.2 Add the order model and pricing (P4). Verify: unit tests for "Total read back", rounding edges and
+- [x] 1.2 Add the order model and pricing (P4). Verify: unit tests for "Total read back", rounding edges and
   quantities.
 
 ## 2. M2: The order during the call
 
-- [ ] 2.1 Add `MenuMatcher` (P3). Verify: unit tests for exact, partial, ambiguous and missing names, and options
+- [x] 2.1 Add `MenuMatcher` (P3). Verify: unit tests for exact, partial, ambiguous and missing names, and options
   within groups.
-- [ ] 2.2 Add the order session store and `search_menu`, `add_item`, `change_item`, `remove_item` and `review_order`
+- [x] 2.2 Add the order session store and `search_menu`, `add_item`, `change_item`, `remove_item` and `review_order`
   (P3), pricing from the call's menu version. Verify: webhook tests for "Missing size", "Sold out", "Not on the
   menu", too many picks, change and remove by line, the review sentence, "Menu changes during a call", and a home
   business refusing these tools.
