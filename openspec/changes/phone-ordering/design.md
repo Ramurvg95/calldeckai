@@ -75,6 +75,17 @@ See proposal.md. Built on:
 
 The tools are listed below; with the `endCall` tool.
 
+*Decided in task 4.1:*
+- **One read:** the pack returns the prompt, the call's tools and the menu version together, from one read of the live
+  menu, so the prompt and the call's prices always come from the same version.
+- **The "no orders" assistant:** its own template, `restaurant-no-orders.v1.md`, so no ordering rule is ever in front
+  of a model that has no ordering tools.
+- **Template checks:** both restaurant templates are checked at startup like `assistant.v1.md`: their sections in
+  order, each placeholder once, and the platform rules last with no placeholders.
+- **The cap's fallbacks:** above 12,000 characters, descriptions are dropped first, then everything except the names,
+  then the list is cut after a whole name with "(more items: use search_menu)".
+- **Size measured on the example menu:** 9 items, a 1,002-character menu section and a 6,105-character prompt.
+
 *Moved earlier (task 2.2):* the assistant request records the live menu version on the conversation already in task
 2.2, and `AssistantService` reads it, because the tools need it ("Menu changes during a call"). It is recorded even
 while the restaurant's assistant is not built yet.

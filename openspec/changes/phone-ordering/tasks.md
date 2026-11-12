@@ -32,7 +32,7 @@ test is shown to fail with the code broken on purpose, then the code restored.
 
 ## 4. M4: The assistant
 
-- [ ] 4.1 Add `restaurant-assistant.v1.md` and the restaurant pack's prompt (P2): facts, the compact menu with sold
+- [x] 4.1 Add `restaurant-assistant.v1.md` and the restaurant pack's prompt (P2): facts, the compact menu with sold
   out, the cap, the "no orders" assistant, and the menu version recorded on the call. Verify: prompt tests for
   "Not accepting orders", no published menu, the cap, sold-out marking, the platform rules last, and the AI
   disclosure; the assistant request test for a restaurant (tools offered).

@@ -34,6 +34,8 @@ public sealed class AssistantBuilderTests
 
     private static VapiKeyTerms KeyTerms => VapiKeyTerms.Create(SafetyRules.Value, new VapiTranscriberOptions());
 
+    private static readonly IReadOnlySet<string> HomeTools = new Application.BusinessTypes.HomeServicesPack(null!, null!, new ProfileLimits(), TimeProvider.System).Tools;
+
     private static JsonNode Assistant(BusinessProfile? profile = null, VapiAssistantOptions? options = null) =>
         VapiAssistantBuilder.Build(Build(profile ?? Profile(), Effective("plumbing")), options ?? new VapiAssistantOptions(), ToolServer, Secret, KeyTerms)["assistant"]!;
 
@@ -249,7 +251,7 @@ public sealed class AssistantBuilderTests
     [Fact]
     public void Every_tool_calls_this_backend_with_the_secret_header()
     {
-        var assistant = VapiAssistantBuilder.Build(Build(Profile(), Effective("plumbing")), new VapiAssistantOptions(), ToolServer, Secret, KeyTerms)["assistant"]!;
+        var assistant = VapiAssistantBuilder.Build(Build(Profile(), Effective("plumbing")), new VapiAssistantOptions(), ToolServer, Secret, KeyTerms, HomeTools)["assistant"]!;
         var tools = assistant["model"]!["tools"]!.AsArray();
 
         var functions = tools.Where(t => t!["type"]!.GetValue<string>() == "function").ToList();

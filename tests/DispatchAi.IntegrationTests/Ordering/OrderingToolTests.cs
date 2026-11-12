@@ -514,6 +514,47 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
         Assert.Equal(("C-101", "C-101"), (a["number"]!.GetValue<string>(), b["number"]!.GetValue<string>()));
     }
 
+    // ========== task 4.1: the assistant request (design P2) ==========
+
+    private async Task<(IReadOnlyList<string> Tools, string Prompt)> AssistantAsync(string numberId)
+    {
+        var model = (await PostAsync(Fixture("tool-call-and-end-call/0001-assistant-request.json", numberId, $"call-{Guid.NewGuid():N}")))
+            .GetProperty("assistant").GetProperty("model");
+        var tools = model.GetProperty("tools").EnumerateArray()
+            .Select(t => t.GetProperty("type").GetString() == "function" ? t.GetProperty("function").GetProperty("name").GetString()! : t.GetProperty("type").GetString()!).ToList();
+        return (tools, model.GetProperty("messages")[0].GetProperty("content").GetString()!);
+    }
+
+    [Fact]
+    public async Task A_restaurant_call_gets_the_menu_with_sold_out_marked_and_the_ordering_tools()
+    {
+        var (tenant, number, _) = await RestaurantCallAsync();
+        await Menus(tenant).SetSoldOutAsync("it_meethaaaaa", true, Today, Ct);
+
+        var (tools, prompt) = await AssistantAsync(number);
+
+        Assert.Equal(["transfer_to_person", "search_menu", "add_item", "change_item", "remove_item", "review_order", "place_order", "endCall"], tools);
+        Assert.Contains("You are the phone assistant for Hyderabadi House, a restaurant.", prompt, StringComparison.Ordinal);
+        Assert.Contains("- Chicken biryani $14.00 [halal, spicy] (Portion: Single | Family +$12.00, required; Spice level: Mild | Medium | Hot, required)", prompt, StringComparison.Ordinal);
+        Assert.Contains("- Double ka meetha $6.00 (sold out today)", prompt, StringComparison.Ordinal);
+        Assert.Contains("- Today is Tuesday, November 10, 2026; the local time is 6:00 PM.", prompt, StringComparison.Ordinal);
+    }
+
+    // spec: "Not accepting orders"
+    [Fact]
+    public async Task A_restaurant_not_taking_orders_gets_only_a_transfer()
+    {
+        var (_, number, call) = await RestaurantCallAsync(ordering: new OrderingSettings { AcceptingOrders = false });
+
+        var (tools, prompt) = await AssistantAsync(number);
+        var add = await ToolAsync(number, call, "add_item", new { item = "mango lassi" }); // even if the model tried
+
+        Assert.Equal(["transfer_to_person", "endCall"], tools);
+        Assert.Contains("The restaurant is not taking orders by phone right now.", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("Chicken biryani", prompt, StringComparison.Ordinal);
+        Assert.Equal("not_taking_orders", add["action"]!.GetValue<string>());
+    }
+
     // ========== task 3.2: the order email and the caller's text (design P6) ==========
 
     /// <summary>Each test restaurant has its own alert address, so tests never see each other's email.</summary>

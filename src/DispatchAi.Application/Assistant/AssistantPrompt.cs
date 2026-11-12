@@ -12,57 +12,87 @@ namespace DispatchAi.Application.Assistant;
 public sealed record AssistantPrompt(string FirstMessage, string SystemPrompt);
 
 /// <summary>
-/// The prompt template from <c>workflows/prompts/assistant.v{n}.md</c> (design D10). Its six sections must appear in
-/// order, each placeholder exactly once, and the platform safety section last, so tenant text can never follow it.
+/// What a kind of template must contain: its section headings in order, the placeholders each used exactly once
+/// (the business name at least once), and which section holds the tenant's preferences. The last section is always
+/// the platform's own rules, with no placeholders, so tenant text can never follow it.
+/// </summary>
+public sealed record PromptShape(string Name, IReadOnlyList<string> Sections, IReadOnlyList<string> Placeholders, int PreferencesSection)
+{
+    /// <summary>Home services: <c>workflows/prompts/assistant.v{n}.md</c> (design D10).</summary>
+    public static PromptShape HomeServices { get; } = new(
+        "home services",
+        ["# 1. Identity", "# 2. Behaviour rules", "# 3. Approved business facts", "# 4. Services offered", "# 5. Business preferences", "# 6. Safety"],
+        [PromptTemplate.BusinessName, PromptTemplate.BusinessFacts, PromptTemplate.Services, PromptTemplate.AdditionalInstructions],
+        4);
+
+    /// <summary>A restaurant taking phone orders: <c>restaurant-assistant.v{n}.md</c> (phone-ordering design P2).</summary>
+    public static PromptShape Restaurant { get; } = new(
+        "restaurant",
+        ["# 1. Identity", "# 2. Ordering rules", "# 3. Approved business facts", "# 4. Menu", "# 5. Business preferences", "# 6. Platform rules"],
+        [PromptTemplate.BusinessName, PromptTemplate.BusinessFacts, PromptTemplate.Menu, PromptTemplate.AdditionalInstructions],
+        4);
+
+    /// <summary>A restaurant with no published menu, or not taking phone orders: <c>restaurant-no-orders.v{n}.md</c>.</summary>
+    public static PromptShape RestaurantNoOrders { get; } = new(
+        "restaurant without orders",
+        ["# 1. Identity", "# 2. Rules", "# 3. Approved business facts", "# 4. Business preferences", "# 5. Platform rules"],
+        [PromptTemplate.BusinessName, PromptTemplate.BusinessFacts, PromptTemplate.AdditionalInstructions],
+        3);
+}
+
+/// <summary>
+/// A prompt template from <c>workflows/prompts/</c> (design D10), checked against its <see cref="PromptShape"/>: the
+/// sections in order, each placeholder exactly once, and the platform section last, so tenant text can never follow it.
 /// </summary>
 public sealed partial record PromptTemplate
 {
     public const string BusinessName = "{{business_name}}";
     public const string BusinessFacts = "{{business_facts}}";
     public const string Services = "{{services}}";
+    public const string Menu = "{{menu}}";
     public const string AdditionalInstructions = "{{additional_instructions}}";
 
-    /// <summary>The section headings, in the required order (design D10).</summary>
-    public static readonly IReadOnlyList<string> Sections =
-    [
-        "# 1. Identity",
-        "# 2. Behaviour rules",
-        "# 3. Approved business facts",
-        "# 4. Services offered",
-        "# 5. Business preferences",
-        "# 6. Safety",
-    ];
+    /// <summary>The home-services section headings, in the required order (design D10).</summary>
+    public static IReadOnlyList<string> Sections => PromptShape.HomeServices.Sections;
 
-    private PromptTemplate(string text) => Text = text;
+    private PromptTemplate(string text, PromptShape shape) => (Text, Shape) = (text, shape);
 
     public string Text { get; }
 
+    public PromptShape Shape { get; }
+
+    /// <summary>A home-services template.</summary>
     /// <exception cref="InvalidOperationException">The template breaks a rule above; the message says which.</exception>
-    public static PromptTemplate Parse(string text)
+    public static PromptTemplate Parse(string text) => Parse(text, PromptShape.HomeServices);
+
+    /// <exception cref="InvalidOperationException">The template breaks a rule of its shape; the message says which.</exception>
+    public static PromptTemplate Parse(string text, PromptShape shape)
     {
         ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(shape);
         var normalised = text.ReplaceLineEndings("\n");
         var errors = new List<string>();
+        var sections = shape.Sections;
 
-        var positions = Sections.Select(heading => Headings().Matches(normalised).FirstOrDefault(m => m.Value.StartsWith(heading, StringComparison.Ordinal))?.Index ?? -1).ToList();
-        for (var i = 0; i < Sections.Count; i++)
+        var positions = sections.Select(heading => Headings().Matches(normalised).FirstOrDefault(m => m.Value.StartsWith(heading, StringComparison.Ordinal))?.Index ?? -1).ToList();
+        for (var i = 0; i < sections.Count; i++)
         {
             if (positions[i] < 0)
             {
-                errors.Add($"Missing section '{Sections[i]}'.");
+                errors.Add($"Missing section '{sections[i]}'.");
             }
             else if (i > 0 && positions[i - 1] >= 0 && positions[i] < positions[i - 1])
             {
-                errors.Add($"Section '{Sections[i]}' must come after '{Sections[i - 1]}'.");
+                errors.Add($"Section '{sections[i]}' must come after '{sections[i - 1]}'.");
             }
         }
 
-        if (Headings().Count(normalised) != Sections.Count)
+        if (Headings().Count(normalised) != sections.Count)
         {
-            errors.Add($"The template must have exactly {Sections.Count} top-level '# ' headings.");
+            errors.Add($"The template must have exactly {sections.Count} top-level '# ' headings.");
         }
 
-        foreach (var placeholder in new[] { BusinessName, BusinessFacts, Services, AdditionalInstructions })
+        foreach (var placeholder in shape.Placeholders)
         {
             var count = Regex.Count(normalised, Regex.Escape(placeholder));
             if (count == 0 || (placeholder != BusinessName && count != 1))
@@ -77,15 +107,16 @@ public sealed partial record PromptTemplate
             errors.Add("The safety section must not contain placeholders: nothing from a tenant may follow it.");
         }
 
-        if (positions[4] >= 0 && normalised.IndexOf(AdditionalInstructions, StringComparison.Ordinal) is var at && at >= 0
-            && (at < positions[4] || (safety >= 0 && at > safety)))
+        var preferences = positions[shape.PreferencesSection];
+        if (preferences >= 0 && normalised.IndexOf(AdditionalInstructions, StringComparison.Ordinal) is var at && at >= 0
+            && (at < preferences || (safety >= 0 && at > safety)))
         {
-            errors.Add($"{AdditionalInstructions} must be in '{Sections[4]}'.");
+            errors.Add($"{AdditionalInstructions} must be in '{sections[shape.PreferencesSection]}'.");
         }
 
         return errors.Count == 0
-            ? new PromptTemplate(normalised)
-            : throw new InvalidOperationException("Invalid prompt template: " + string.Join(" ", errors));
+            ? new PromptTemplate(normalised, shape)
+            : throw new InvalidOperationException($"Invalid {shape.Name} prompt template: " + string.Join(" ", errors));
     }
 
     [GeneratedRegex("^# [^\n]*", RegexOptions.Multiline)]
@@ -165,7 +196,7 @@ public static partial class AssistantPromptBuilder
         return facts.ToString().TrimEnd();
     }
 
-    private static string Hours(IReadOnlyList<BusinessHours> hours)
+    internal static string Hours(IReadOnlyList<BusinessHours> hours)
     {
         if (hours.Count == 0)
         {
@@ -184,14 +215,14 @@ public static partial class AssistantPromptBuilder
             : string.Join("\n", offered.Select(t => $"- {t.Trade}: " + string.Join("; ", t.Categories.Select(c => c.Label))));
 
     /// <summary>Capped, and every line prefixed with "> ", so tenant text reads as a quotation and can never be a heading.</summary>
-    private static string Quoted(string? text, int maxLength, string ifEmpty)
+    internal static string Quoted(string? text, int maxLength, string ifEmpty)
     {
         var trimmed = Cap(text, maxLength);
         var lines = trimmed.ReplaceLineEndings("\n").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
         return lines.Count == 0 ? "> " + ifEmpty : string.Join("\n", lines.Select(l => "> " + l));
     }
 
-    private static string OneLine(string? text, int maxLength) => Whitespace().Replace(Cap(text, maxLength), " ").Trim();
+    internal static string OneLine(string? text, int maxLength) => Whitespace().Replace(Cap(text, maxLength), " ").Trim();
 
     private static string Cap(string? text, int maxLength)
     {

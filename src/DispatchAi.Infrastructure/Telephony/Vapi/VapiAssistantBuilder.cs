@@ -38,6 +38,14 @@ public sealed class VapiAssistantOptions
         [VapiAssistantBuilder.BookAppointment] = new() { Start = "Let me book that." },
         [VapiAssistantBuilder.CaptureLead] = new() { Start = "Let me note that down." },
         [VapiAssistantBuilder.TransferToPerson] = new() { Start = "Let me see if someone is available." },
+
+        // Restaurants (phone-ordering): menu and order reads answer in well under a second, so no filler on each item.
+        [VapiAssistantBuilder.SearchMenu] = new() { Start = "", Delayed = "Just a moment." },
+        [VapiAssistantBuilder.AddItem] = new() { Start = "", Delayed = "Just a moment." },
+        [VapiAssistantBuilder.ChangeItem] = new() { Start = "", Delayed = "Just a moment." },
+        [VapiAssistantBuilder.RemoveItem] = new() { Start = "", Delayed = "Just a moment." },
+        [VapiAssistantBuilder.ReviewOrder] = new() { Start = "", Delayed = "Just a moment." },
+        [VapiAssistantBuilder.PlaceOrder] = new() { Start = "Let me place that order." },
     };
 }
 
@@ -232,12 +240,19 @@ public static class VapiAssistantBuilder
     public const string BookAppointment = AssistantTools.BookAppointment;
     public const string CaptureLead = AssistantTools.CaptureLead;
     public const string TransferToPerson = AssistantTools.TransferToPerson;
+    public const string SearchMenu = AssistantTools.SearchMenu;
+    public const string AddItem = AssistantTools.AddItem;
+    public const string ChangeItem = AssistantTools.ChangeItem;
+    public const string RemoveItem = AssistantTools.RemoveItem;
+    public const string ReviewOrder = AssistantTools.ReviewOrder;
+    public const string PlaceOrder = AssistantTools.PlaceOrder;
 
     /// <summary>The webhook's default per-tool budget (<c>VapiWebhookOptions.ToolBudgetMilliseconds</c>).</summary>
     public const int DefaultToolBudgetMilliseconds = 4000;
 
     /// <summary>The function tools, in the order they are sent.</summary>
-    public static readonly IReadOnlyList<string> FunctionTools = [IntakeUpdate, CheckAvailability, BookAppointment, CaptureLead, TransferToPerson];
+    public static readonly IReadOnlyList<string> FunctionTools =
+        [IntakeUpdate, CheckAvailability, BookAppointment, CaptureLead, TransferToPerson, SearchMenu, AddItem, ChangeItem, RemoveItem, ReviewOrder, PlaceOrder];
 
     /// <summary>
     /// The only server messages the assistant subscribes to (design D2: Vapi honours the list; without it every turn
@@ -366,6 +381,50 @@ public static class VapiAssistantBuilder
                         Tool(TransferToPerson,
                             "Asks to connect the caller to a person at the business. Only when the caller asks for a person; the backend decides whether that is possible now.",
                             new JsonObject { ["reason"] = Text("Optional: why the caller wants a person, in a few words.") }),
+
+                        // Restaurants (phone-ordering design P3): the server matches names and prices everything.
+                        Tool(SearchMenu,
+                            "Finds dishes on the menu by name or category, with prices, choices and whether sold out today.",
+                            new JsonObject { ["query"] = Text("What the caller asked about, such as 'biryani' or 'desserts'.") },
+                            "query"),
+                        Tool(AddItem,
+                            "Adds a dish to the order. Answers 'ask' when a required choice is missing; then call again with it.",
+                            new JsonObject
+                            {
+                                ["item"] = Text("The dish as the caller named it."),
+                                ["quantity"] = new JsonObject { ["type"] = "integer", ["description"] = "How many; 1 if not said." },
+                                ["choices"] = Names("The choices the caller said, such as 'large' or 'extra spicy'."),
+                                ["note"] = Text("Optional: a note for the kitchen, such as 'no onions' or an allergy."),
+                            },
+                            "item"),
+                        Tool(ChangeItem,
+                            "Changes a line of the order: its quantity, its choices or its note.",
+                            new JsonObject
+                            {
+                                ["line"] = Text("The line id, such as L1, from the last answer."),
+                                ["quantity"] = new JsonObject { ["type"] = "integer", ["description"] = "Optional: the new quantity." },
+                                ["choices"] = Names("Optional: all the choices the line should now have."),
+                                ["note"] = Text("Optional: the new note."),
+                            },
+                            "line"),
+                        Tool(RemoveItem,
+                            "Removes a line from the order.",
+                            new JsonObject { ["line"] = Text("The line id, such as L1, from the last answer.") },
+                            "line"),
+                        Tool(ReviewOrder,
+                            "Returns the whole order with its total, as readBack, to read to the caller word for word before placing it.",
+                            new JsonObject()),
+                        Tool(PlaceOrder,
+                            "Places the order once the caller agreed to the read-back. The order exists only if this answers 'placed'.",
+                            new JsonObject
+                            {
+                                ["name"] = Text("The name for the order."),
+                                ["phone"] = Text("Optional callback number; the caller's own number is used if omitted."),
+                                ["pickup"] = Text("'asap', or a time today such as '6:40 PM'."),
+                                ["callerAgreed"] = new JsonObject { ["type"] = "boolean", ["description"] = "True only if the caller said yes to the read-back." },
+                                ["textConfirmation"] = TextConsent(),
+                            },
+                            "name", "pickup", "callerAgreed"),
                         new JsonObject { ["type"] = "endCall" })),
                 },
                 ["serverMessages"] = new JsonArray([.. ServerMessages.Select(m => (JsonNode)m)]),
@@ -427,6 +486,13 @@ public static class VapiAssistantBuilder
     ];
 
     private static JsonObject Text(string description) => new() { ["type"] = "string", ["description"] = description };
+
+    private static JsonObject Names(string description) => new()
+    {
+        ["type"] = "array",
+        ["description"] = description,
+        ["items"] = new JsonObject { ["type"] = "string" },
+    };
 
     /// <summary>caller-confirmations design T3: consent is only ever the caller's yes, never assumed.</summary>
     private static JsonObject TextConsent() => new()

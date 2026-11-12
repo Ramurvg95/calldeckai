@@ -135,8 +135,10 @@ OpenSpec CLI and Node come from nvm (`source ~/.bashrc`). Set `OPENSPEC_TELEMETR
   - **Gate 2026-11-11:** 1314 .NET tests, lint, 196 Vitest tests and the web build pass.
 - **Change `business-types` (2026-11-11): 6/7 tasks (open: 4.2, the owner makes one real call to the demo business).**
   - **The type:** `BusinessProfile.BusinessType` (`HomeServices` default, or `Restaurant`), fixed after creation.
-  - **Packs:** `IBusinessTypePack` (`HomeServicesPack` holds today's logic; `RestaurantPack` is not ready yet, so
-    calls are declined). `AssistantService` routes by type, and `VapiAssistantBuilder` sends only the pack's tools.
+  - **Packs:** `IBusinessTypePack.BuildAsync` returns the call's prompt, tools and (restaurants) menu version.
+    `HomeServicesPack` holds today's logic. `RestaurantPack` builds from the live menu, or, with no published menu or
+    orders switched off, the "no orders" assistant with only `transfer_to_person` (phone-ordering 4.1).
+    `AssistantService` routes by type, and `VapiAssistantBuilder` sends only the call's tools.
   - **Tool check:** the dispatcher refuses a tool that another type offers.
   - **Restaurants:** no trades, and no Services section in Settings. Admin create takes a type, and the type is in
     `/api/me`, `/api/session` and the admin list.

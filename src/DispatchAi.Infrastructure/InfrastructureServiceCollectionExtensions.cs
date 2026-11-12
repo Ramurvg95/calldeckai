@@ -87,6 +87,9 @@ public static class InfrastructureServiceCollectionExtensions
             ? prompt
             : Path.Combine(AppContext.BaseDirectory, "workflows", "prompts", "assistant.v1.md");
         services.AddSingleton(PromptTemplate.Parse(File.ReadAllText(promptFile))); // an invalid template stops startup
+        var prompts = Path.Combine(AppContext.BaseDirectory, "workflows", "prompts"); // checked at startup too
+        services.AddSingleton(RestaurantPromptTemplates.Parse(
+            File.ReadAllText(Path.Combine(prompts, "restaurant-assistant.v1.md")), File.ReadAllText(Path.Combine(prompts, "restaurant-no-orders.v1.md"))));
         var businessTypes = new RegisteredBusinessTypes();
         services.AddSingleton(businessTypes);
         AddPack<HomeServicesPack>(BusinessType.HomeServices);

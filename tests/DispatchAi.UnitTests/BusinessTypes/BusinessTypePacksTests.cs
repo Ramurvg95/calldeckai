@@ -14,7 +14,7 @@ public sealed class BusinessTypePacksTests
 
         public IReadOnlySet<string> Tools { get; } = new HashSet<string>();
 
-        public Task<AssistantPrompt?> BuildPromptAsync(BusinessProfile profile, CancellationToken cancellationToken = default) => Task.FromResult<AssistantPrompt?>(null);
+        public Task<PlannedAssistant?> BuildAsync(BusinessProfile profile, CancellationToken cancellationToken = default) => Task.FromResult<PlannedAssistant?>(null);
     }
 
     [Fact]
@@ -49,17 +49,20 @@ public sealed class BusinessTypePacksTests
         Assert.Throws<InvalidOperationException>(() => registered.Add(BusinessType.Restaurant));
     }
 
-    [Fact]
-    public void Home_services_offers_every_tool_the_assistant_defines() =>
-        Assert.Equal(VapiAssistantBuilder.FunctionTools.Order(), new HomeServicesPack(null!, null!, new ProfileLimits(), TimeProvider.System).Tools.Order());
+    private static HomeServicesPack Home() => new(null!, null!, new ProfileLimits(), TimeProvider.System);
 
-    // phone-ordering task 2.2: restaurants have their ordering tools; their assistant arrives with task 4.1.
-    [Fact]
-    public async Task Restaurants_have_ordering_tools_but_no_assistant_yet()
-    {
-        var pack = new RestaurantPack();
+    private static RestaurantPack Restaurant() => new(null!, null!, new ProfileLimits(), TimeProvider.System);
 
-        Assert.Equal(["add_item", "change_item", "place_order", "remove_item", "review_order", "search_menu", "transfer_to_person"], pack.Tools.Order());
-        Assert.Null(await pack.BuildPromptAsync(null!, TestContext.Current.CancellationToken));
-    }
+    [Fact]
+    public void Home_services_has_its_five_tools() =>
+        Assert.Equal(["book_appointment", "capture_lead", "check_availability", "intake_update", "transfer_to_person"], Home().Tools.Order());
+
+    [Fact]
+    public void Restaurants_have_the_ordering_tools_and_a_transfer() =>
+        Assert.Equal(["add_item", "change_item", "place_order", "remove_item", "review_order", "search_menu", "transfer_to_person"], Restaurant().Tools.Order());
+
+    // phone-ordering task 4.1: the assistant defines exactly the tools the packs offer, no more and no fewer.
+    [Fact]
+    public void The_assistant_defines_every_pack_tool_and_nothing_else() =>
+        Assert.Equal(Home().Tools.Union(Restaurant().Tools).Order(), VapiAssistantBuilder.FunctionTools.Order());
 }

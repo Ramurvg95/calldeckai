@@ -181,7 +181,7 @@ public sealed class VapiTenantRoutingTests(VapiTenantRoutingTests.Host host) : I
     }
 
     [Fact]
-    public async Task A_restaurant_before_ordering_exists_hears_not_available()
+    public async Task A_restaurant_without_a_menu_gets_an_assistant_that_takes_no_orders()
     {
         var (tenantId, numberId) = await TenantWithNumberAsync();
         var context = Context(tenantId);
@@ -191,7 +191,13 @@ public sealed class VapiTenantRoutingTests(VapiTenantRoutingTests.Host host) : I
 
         var response = await PostAsync(Fixture("tool-call-and-end-call/0001-assistant-request.json", numberId, NewCallId()));
 
-        Assert.Equal(VapiAssistantRequestHandler.NotReadyMessage, response.GetProperty("error").GetString());
+        // phone-ordering task 4.1 (design P2): the hours and a transfer, never an order.
+        var model = response.GetProperty("assistant").GetProperty("model");
+        Assert.Equal(["transfer_to_person"], model.GetProperty("tools").EnumerateArray()
+            .Where(t => t.GetProperty("type").GetString() == "function").Select(t => t.GetProperty("function").GetProperty("name").GetString()));
+        var prompt = model.GetProperty("messages")[0].GetProperty("content").GetString()!;
+        Assert.Contains("The restaurant is not taking orders by phone right now.", prompt, StringComparison.Ordinal);
+        Assert.Contains("Monday 11:00-22:00", prompt, StringComparison.Ordinal);
     }
 
     // --- business-types task 2.2: a tool outside the business's type is refused ---
@@ -205,7 +211,7 @@ public sealed class VapiTenantRoutingTests(VapiTenantRoutingTests.Host host) : I
             "Luigi's Pizza", "America/Chicago", [new BusinessHours(DayOfWeek.Monday, new TimeOnly(11, 0), new TimeOnly(22, 0))],
             "", [], "Thanks for calling Luigi's.", "", "", []) { BusinessType = BusinessType.Restaurant }, Ct);
         var callId = NewCallId();
-        // As on a real call: the assistant is requested first (declined for a restaurant), which records the type.
+        // As on a real call: the assistant is requested first, which records the type.
         await PostAsync(Fixture("tool-call-and-end-call/0001-assistant-request.json", numberId, callId));
         var node = JsonNode.Parse(Fixture("tool-call-and-end-call/0003-tool-calls.json", numberId, callId))!;
         node["message"]!["toolCallList"] = new JsonArray(
