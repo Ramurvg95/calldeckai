@@ -60,4 +60,24 @@ describe('settings form', () => {
     expect([...problems.intervals]).toEqual([[0, 'Closes must be after opens.']])
     expect(problems.overlap).toBe(true)
   })
+
+  // phone-ordering task 5.1: typed values become whole cents and basis points; anything else, a value the server refuses.
+  it.each([
+    ['8.25', 825],
+    ['0.07', 7],
+    ['7.5%', 750],
+    [' 10 ', 1000],
+    ['lots', -1],
+    ['', -1],
+  ])('sends the tax rate %j as %i basis points', (typed, basisPoints) => {
+    const base: BusinessSettings = {
+      businessName: 'Hyderabadi House', timeZone: 'America/Chicago', hours: [], serviceAreaDescription: '', servicedPostalCodes: [], greeting: '',
+      approvedGuidance: '', additionalInstructions: '', enabledTrades: [], notificationEmails: [], transferNumber: null, transferHours: null,
+      businessType: 'restaurant', ordering: null,
+    }
+    const form = toForm(base)
+    const sent = toSettings({ ...form, ordering: { ...form.ordering!, taxRatePercent: typed, maxTotalDollars: '19.99' } })
+    expect(sent.ordering?.taxRateBasisPoints).toBe(basisPoints)
+    expect(sent.ordering?.maxTotalCents).toBe(1999)
+  })
 })

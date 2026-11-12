@@ -35,7 +35,8 @@ public interface IOrderStore
     /// <summary>The next number of the restaurant's local day: 1, 2, 3…; never the same twice.</summary>
     Task<long> NextSequenceAsync(DateOnly localDate, CancellationToken cancellationToken = default);
 
-    Task SaveAsync(PlacedOrder order, CancellationToken cancellationToken = default);
+    /// <summary>Saves a new order; false if an order with its id is already saved (it is never replaced).</summary>
+    Task<bool> SaveAsync(PlacedOrder order, CancellationToken cancellationToken = default);
 
     Task<PlacedOrder?> GetAsync(string orderId, CancellationToken cancellationToken = default);
 }
@@ -298,20 +299,41 @@ public sealed class OrderingService(
             return Refuse("too_late", "The kitchen has stopped taking orders for today, or that pickup time is not possible. Say so, give the opening hours, and offer transfer_to_person.");
         }
 
-        // Claim the session for one order; a concurrent attempt loses the version check and gets this order back.
-        var orderId = Guid.NewGuid().ToString("N");
-        if (!await sessions.SaveAsync(conversation.Id, session with { PlacedOrderId = orderId }, stored!.Version, cancellationToken))
+        // One order per call. The session is claimed with an order id once; a claimed session is never claimed again,
+        // so every later or concurrent attempt finishes that same order id, and the store saves an id only once. An
+        // attempt cut off between the claim and the save (its budget ended) is finished by the next one. Only the
+        // number can be skipped (C-102 used by a losing attempt), never an order doubled.
+        var orderId = session.PlacedOrderId;
+        if (orderId is null)
         {
-            var winner = (await sessions.GetAsync(conversation.Id, cancellationToken))?.Session.PlacedOrderId;
-            return winner is not null && await orders.GetAsync(winner, cancellationToken) is { } placed
-                ? new PlaceResult.Placed(placed, AlreadyPlaced: true)
-                : Refuse("busy", "The order changed at the same moment. Read it back again with review_order.");
+            orderId = Guid.NewGuid().ToString("N");
+            if (!await sessions.SaveAsync(conversation.Id, session with { PlacedOrderId = orderId }, stored!.Version, cancellationToken))
+            {
+                var current = (await sessions.GetAsync(conversation.Id, cancellationToken))?.Session;
+                if (current?.PlacedOrderId is not { } winner || current.Hash() != session.Hash())
+                {
+                    return Refuse("busy", "The order changed at the same moment. Read it back again with review_order.");
+                }
+
+                orderId = winner;
+            }
+        }
+
+        if (await orders.GetAsync(orderId, cancellationToken) is { } finished)
+        {
+            return new PlaceResult.Placed(finished, AlreadyPlaced: true);
         }
 
         var localDate = DateOnly.FromDateTime(menu.LocalNow.DateTime);
         var number = OrderNumbers.For(localDate, await orders.NextSequenceAsync(localDate, cancellationToken));
         var order = new PlacedOrder(orderId, number, session.Lines, totals, name.Trim(), callback, pickupLocal, time.GetUtcNow(), conversation.Id, menu.Version, textConsent);
-        await orders.SaveAsync(order, cancellationToken);
+        if (!await orders.SaveAsync(order, cancellationToken))
+        {
+            return await orders.GetAsync(orderId, cancellationToken) is { } other
+                ? new PlaceResult.Placed(other, AlreadyPlaced: true)
+                : Refuse("busy", "The order is being placed. Call place_order again in a moment.");
+        }
+
         if (await conversations.GetAsync(conversation.Id, cancellationToken) is { } latest)
         {
             await conversations.SaveAsync(latest with { OrderId = orderId }, null, cancellationToken);

@@ -25,6 +25,7 @@ type ListState =
 
 const outcomeOptions: { value: Outcome; label: string }[] = [
   { value: 'booked', label: 'Booked' },
+  { value: 'order_placed', label: 'Order placed' },
   { value: 'lead_captured', label: 'Callback requested' },
   { value: 'safety_escalated', label: 'Safety escalation' },
   { value: 'info_only', label: 'Info only' },

@@ -30,6 +30,7 @@ export function StatusPill({ tone, label, icon }: { tone: Tone; label: string; i
 const outcomeTones: Record<Outcome, Tone> = {
   safety_escalated: 'safety',
   booked: 'success',
+  order_placed: 'success',
   lead_captured: 'info',
   info_only: 'neutral',
   abandoned: 'neutral',

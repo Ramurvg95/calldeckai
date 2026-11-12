@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import type { ConversationDetail, ConversationListItem, Me, Overview, OverviewFigures, SessionInfo } from '../api/types.ts'
+import type { ConversationDetail, ConversationListItem, LinkedOrder, Me, Overview, OverviewFigures, SessionInfo } from '../api/types.ts'
 
 export const demoBusiness: Me = {
   userId: 'demo-owner',
@@ -105,3 +105,27 @@ export function detail(overrides: Partial<ConversationDetail> = {}): Conversatio
     ...overrides,
   }
 }
+
+/** A restaurant call's placed order: two biryanis and a lassi with an allergy note (phone-ordering). */
+export function placedOrder(overrides: Partial<LinkedOrder> = {}): LinkedOrder {
+  return {
+    id: 'ord_1',
+    number: 'C-101',
+    status: 'placed',
+    pickupLocal: '2026-11-30T18:20:00-06:00',
+    lines: [
+      { itemName: 'Chicken biryani', quantity: 2, choices: ['Family', 'Hot'], note: null, allergy: false, lineTotalCents: 5200 },
+      { itemName: 'Mango lassi', quantity: 1, choices: [], note: 'peanut allergy', allergy: true, lineTotalCents: 450 },
+      { itemName: 'Gulab jamun', quantity: 1, choices: [], note: 'extra syrup', allergy: false, lineTotalCents: 500 },
+    ],
+    subtotalCents: 6150,
+    taxCents: 507,
+    totalCents: 6657,
+    taxRateBasisPoints: 825,
+    customerName: 'Priya',
+    customerPhone: '+12175550142',
+    ...overrides,
+  }
+}
+
+export const restaurantBusiness: Me = { ...demoBusiness, tenantId: 'hyderabadi-house', businessName: 'Hyderabadi House', businessType: 'restaurant' }

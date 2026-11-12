@@ -1,4 +1,4 @@
-import type { BusinessSettings, SettingsHours, Weekday } from '../api/types.ts'
+import type { BusinessSettings, OrderingSettings, SettingsHours, Weekday } from '../api/types.ts'
 
 export const weekdays: Weekday[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
 
@@ -28,6 +28,60 @@ export interface SettingsForm {
   transferHoursMode: 'opening' | 'custom'
   hours: DayHours[]
   transferHours: DayHours[]
+  /** Restaurants only (phone-ordering); null for home services. Numbers as typed, so a half-typed value stays. */
+  ordering: OrderingForm | null
+}
+
+/** The phone-order settings as typed: the tax rate in percent and the largest order in dollars. */
+export interface OrderingForm {
+  acceptingOrders: boolean
+  taxRatePercent: string
+  prepMinutes: string
+  lastOrderMinutesBeforeClose: string
+  maxItems: string
+  maxTotalDollars: string
+}
+
+/** The server's defaults, for a restaurant that has not set them yet. */
+export const defaultOrdering: OrderingSettings = {
+  acceptingOrders: true,
+  taxRateBasisPoints: 0,
+  prepMinutes: 20,
+  lastOrderMinutesBeforeClose: 15,
+  maxItems: 30,
+  maxTotalCents: 30000,
+}
+
+function toOrderingForm(o: OrderingSettings): OrderingForm {
+  return {
+    acceptingOrders: o.acceptingOrders,
+    taxRatePercent: String(o.taxRateBasisPoints / 100),
+    prepMinutes: String(o.prepMinutes),
+    lastOrderMinutesBeforeClose: String(o.lastOrderMinutesBeforeClose),
+    maxItems: String(o.maxItems),
+    maxTotalDollars: String(o.maxTotalCents / 100),
+  }
+}
+
+/**
+ * A typed number, scaled and rounded to a whole number. Anything that is not a number becomes -1, which every
+ * range refuses, so the server's message for that field is shown instead of a guess.
+ */
+function whole(text: string, scale = 1): number {
+  const trimmed = text.trim().replace(/[$%,]/g, '')
+  const value = trimmed.length > 0 ? Number(trimmed) : Number.NaN
+  return Number.isFinite(value) ? Math.round(value * scale) : -1
+}
+
+function toOrdering(o: OrderingForm): OrderingSettings {
+  return {
+    acceptingOrders: o.acceptingOrders,
+    taxRateBasisPoints: whole(o.taxRatePercent, 100),
+    prepMinutes: whole(o.prepMinutes),
+    lastOrderMinutesBeforeClose: whole(o.lastOrderMinutesBeforeClose),
+    maxItems: whole(o.maxItems),
+    maxTotalCents: whole(o.maxTotalDollars, 100),
+  }
 }
 
 export const defaultInterval: Interval = { opens: '08:00', closes: '17:00' }
@@ -51,6 +105,7 @@ export function toForm(settings: BusinessSettings): SettingsForm {
     transferHoursMode: settings.transferHours ? 'custom' : 'opening',
     hours: byDay(settings.hours),
     transferHours: byDay(settings.transferHours ?? settings.hours),
+    ordering: settings.businessType === 'restaurant' ? toOrderingForm(settings.ordering ?? defaultOrdering) : null,
   }
 }
 
@@ -81,6 +136,7 @@ export function toSettings(form: SettingsForm): BusinessSettings {
     notificationEmails: form.notificationEmails,
     transferNumber: transferNumber.length > 0 ? transferNumber : null,
     transferHours: form.transferHoursMode === 'custom' ? flatten(form.transferHours) : null,
+    ...(form.ordering ? { ordering: toOrdering(form.ordering) } : {}),
   }
 }
 

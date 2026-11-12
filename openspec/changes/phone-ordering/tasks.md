@@ -42,7 +42,7 @@ test is shown to fail with the code broken on purpose, then the code restored.
 
 ## 5. M5: Dashboard
 
-- [ ] 5.1 Add the "Phone orders" settings card, the "Order placed" outcome pill and the call page's Order card (P7).
+- [x] 5.1 Add the "Phone orders" settings card, the "Order placed" outcome pill and the call page's Order card (P7).
   Verify: Vitest tests for each; the accessibility test.
 
 ## 6. M6: Documentation and verification

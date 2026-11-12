@@ -182,6 +182,19 @@ pill and the outcome rules are updated.
 - **Overview figures:** they treat `OrderPlaced` like Booked for "handled" counts. Orders and revenue figures come
   with `kitchen-orders`.
 
+*Decided or found in task 5.1:*
+- **The handled figure's name:** a restaurant's overview shows the "booked" figure as "Orders placed".
+- **Follow-up:** a call with an order is checked for a failed kitchen email, like urgent calls, so a missed order
+  is listed under follow-up.
+- **Bug fixed, settings:** a settings save without `ordering` (an older page, or any home-services-style save) set it
+  to null, which reset the tax rate to 0%. The stored ordering settings are now kept when a save leaves them out, and
+  the page always sends them for a restaurant.
+- **Bug fixed, double orders:** concurrent `place_order` calls could make two orders. An attempt that read the
+  session after another's claim, but before that order was saved, claimed it again. Now a claimed session is never
+  claimed again: every attempt finishes the same order id, and the store saves an id only once. An attempt cut off
+  between the claim and the save is finished by the next one. A losing attempt can skip a number (C-102), but can
+  never double an order.
+
 ## Risks / Trade-offs
 
 - **[The model mishears or orders the wrong thing]** → Mitigated by:

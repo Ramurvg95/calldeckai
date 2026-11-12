@@ -2,7 +2,7 @@
 
 export type Urgency = 'urgent' | 'soon' | 'routine'
 
-export type Outcome = 'safety_escalated' | 'booked' | 'lead_captured' | 'info_only' | 'abandoned'
+export type Outcome = 'safety_escalated' | 'booked' | 'order_placed' | 'lead_captured' | 'info_only' | 'abandoned'
 
 /** `life_safety`: escalated during the call. `safety_review`: an indicator was found in the transcript afterwards. */
 export type SafetyFlag = 'life_safety' | 'safety_review' | (string & {})
@@ -218,6 +218,8 @@ export interface ConversationDetail {
   transfer: CallTransfer | null
   /** Null when the end-of-call report had no timing. */
   latency: CallLatency | null
+  /** A restaurant call's placed order; null or absent without one. */
+  order?: LinkedOrder | null
 }
 
 /** The business's calendar connection (calendar-integration spec). Never contains a token. */
@@ -264,6 +266,46 @@ export interface BusinessSettings {
   transferHours: SettingsHours[] | null
   /** Read-only: fixed when the business is created. Absent on a save keeps it. */
   businessType?: BusinessType
+  /** Restaurants only: phone orders (phone-ordering). Null before first set; absent on a save keeps it. */
+  ordering?: OrderingSettings | null
+}
+
+/** A restaurant's phone-order settings; money in cents, the tax rate in basis points (825 is 8.25%). */
+export interface OrderingSettings {
+  acceptingOrders: boolean
+  taxRateBasisPoints: number
+  prepMinutes: number
+  lastOrderMinutesBeforeClose: number
+  maxItems: number
+  maxTotalCents: number
+}
+
+/** A line of a placed order, as it was placed. */
+export interface OrderLine {
+  itemName: string
+  quantity: number
+  choices: string[]
+  note: string | null
+  /** The note names an allergy: shown highlighted, as in the kitchen email. */
+  allergy: boolean
+  lineTotalCents: number
+}
+
+/** The call's placed phone order. */
+export interface LinkedOrder {
+  id: string
+  /** For example "C-101". */
+  number: string
+  status: string
+  /** In the restaurant's time zone, with its offset. */
+  pickupLocal: string
+  lines: OrderLine[]
+  subtotalCents: number
+  taxCents: number
+  totalCents: number
+  taxRateBasisPoints: number
+  customerName: string
+  customerPhone: string
 }
 
 export interface SettingsLimits {

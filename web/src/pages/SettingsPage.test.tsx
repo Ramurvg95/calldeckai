@@ -443,6 +443,81 @@ describe('settings page', () => {
     await openSettings()
 
     expect(screen.getByRole('region', { name: 'Services' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Phone orders' })).not.toBeInTheDocument()
+  })
+
+  // --- phone-ordering task 5.1: the "Phone orders" card (design P7) ---
+
+  const restaurant = { businessType: 'restaurant' as const, enabledTrades: [] }
+  const ordering = { acceptingOrders: true, taxRateBasisPoints: 825, prepMinutes: 20, lastOrderMinutesBeforeClose: 15, maxItems: 30, maxTotalCents: 30000 }
+
+  it('shows a restaurant its phone-order settings as typed values', async () => {
+    settingsApi(view({}, { ...restaurant, ordering }))
+    await openSettings()
+
+    const card = screen.getByRole('region', { name: 'Phone orders' })
+    expect(within(card).getByLabelText('Take orders by phone')).toBeChecked()
+    expect(within(card).getByLabelText('Tax rate')).toHaveValue('8.25')
+    expect(within(card).getByLabelText('Preparation time')).toHaveValue('20')
+    expect(within(card).getByLabelText('Largest order total')).toHaveValue('300')
+    expect(within(card).getByText(/Orders are for pickup and paid at pickup/)).toBeInTheDocument()
+  })
+
+  it('saves the tax rate in basis points and the largest total in cents', async () => {
+    const { puts } = settingsApi(view({}, { ...restaurant, ordering }))
+    await openSettings()
+
+    await userEvent.clear(screen.getByLabelText('Tax rate'))
+    await userEvent.type(screen.getByLabelText('Tax rate'), '7.5')
+    await userEvent.clear(screen.getByLabelText('Largest order total'))
+    await userEvent.type(screen.getByLabelText('Largest order total'), '$1,250.50')
+    await userEvent.click(screen.getByLabelText('Take orders by phone'))
+    await save()
+
+    await screen.findByText('Settings saved. Changes apply from the next call.')
+    expect(lastPut(puts).ordering).toEqual({ ...ordering, acceptingOrders: false, taxRateBasisPoints: 750, maxTotalCents: 125050 })
+  })
+
+  it('starts a restaurant without settings from the defaults and sends them with any save', async () => {
+    const { puts } = settingsApi(view({}, { ...restaurant, ordering: null }))
+    await openSettings()
+
+    expect(screen.getByLabelText('Tax rate')).toHaveValue('0')
+    await userEvent.type(screen.getByLabelText('Business name'), ' LLC')
+    await save()
+
+    await screen.findByText('Settings saved. Changes apply from the next call.')
+    expect(lastPut(puts).ordering).toEqual({ ...ordering, taxRateBasisPoints: 0 })
+  })
+
+  it('shows the server message for a value it refuses, at the field', async () => {
+    settingsApi(view({}, { ...restaurant, ordering }), () =>
+      HttpResponse.json(
+        { title: 'Some settings are not valid. Nothing was saved.', errors: { 'ordering.taxRateBasisPoints': ['The tax rate must be from 0% to 20%.'] } },
+        { status: 400 },
+      ),
+    )
+    await openSettings()
+
+    await userEvent.clear(screen.getByLabelText('Tax rate'))
+    await userEvent.type(screen.getByLabelText('Tax rate'), 'lots')
+    await save()
+
+    const summary = await screen.findByRole('alert')
+    await userEvent.click(within(summary).getByRole('link', { name: 'The tax rate must be from 0% to 20%.' }))
+    expect(screen.getByLabelText('Tax rate')).toHaveFocus()
+    expect(screen.getByLabelText('Tax rate')).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('never sends ordering for home services', async () => {
+    const { puts } = settingsApi()
+    await openSettings()
+
+    await userEvent.type(screen.getByLabelText('Business name'), ' LLC')
+    await save()
+
+    await screen.findByText('Settings saved. Changes apply from the next call.')
+    expect(lastPut(puts)).not.toHaveProperty('ordering')
   })
 })
 

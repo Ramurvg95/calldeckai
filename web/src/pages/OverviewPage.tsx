@@ -78,6 +78,7 @@ export function OverviewPage() {
 }
 
 function OverviewContent({ overview }: { overview: Overview }) {
+  const { businessType } = useBusiness()
   if (overview.week.calls === 0 && overview.recent.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-slate-300 bg-white">
@@ -91,7 +92,7 @@ function OverviewContent({ overview }: { overview: Overview }) {
 
   return (
     <>
-      <Figures week={overview.week} today={overview.today} />
+      <Figures week={overview.week} today={overview.today} restaurant={businessType === 'restaurant'} />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card title="Calls per day" className="lg:col-span-2">
           <DayBars days={overview.perDay} title="Calls per day, last 7 days" />
@@ -104,12 +105,13 @@ function OverviewContent({ overview }: { overview: Overview }) {
 }
 
 /** The headline figures for the week, with today's count beside each (spec "The overview shows the period's headline figures"). */
-function Figures({ week, today }: { week: OverviewFigures; today: OverviewFigures }) {
+function Figures({ week, today, restaurant }: { week: OverviewFigures; today: OverviewFigures; restaurant: boolean }) {
   return (
     <div role="group" aria-label="Last 7 days">
       <dl className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
         <Stat label="Calls" value={String(week.calls)} hint={`${today.calls} today · ${week.abandoned} hung up`} icon="phone" />
-        <Stat label="Booked" value={String(week.booked)} hint={`${today.booked} today`} icon="calendar" tone="success" />
+        {/* A restaurant's handled calls are its orders (phone-ordering design P7); the server counts both in "booked". */}
+        <Stat label={restaurant ? 'Orders placed' : 'Booked'} value={String(week.booked)} hint={`${today.booked} today`} icon="calendar" tone="success" />
         <Stat label="Callback requests" value={String(week.callbacks)} hint={`${today.callbacks} today`} icon="message" />
         <Stat label="Safety escalations" value={String(week.safety)} hint={`${today.safety} today`} icon="alert" tone="safety" />
         <Stat label="After hours" value={String(week.afterHours)} hint={`${today.afterHours} today, outside opening hours`} icon="clock" tone="urgent" />

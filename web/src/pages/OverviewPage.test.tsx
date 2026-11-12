@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
-import { call, memberHandlers, overview, overviewHandler } from '../test/fixtures.ts'
+import { call, memberHandlers, overview, overviewHandler, restaurantBusiness } from '../test/fixtures.ts'
 import { renderApp } from '../test/renderApp.tsx'
 import { server } from '../test/server.ts'
 
@@ -47,6 +47,16 @@ describe('overview', () => {
   })
 
   // spec "A quiet day" and "the chart's numbers are available to screen readers"
+  // phone-ordering task 5.1 (design P7): a restaurant's handled calls are its orders.
+  it('names the handled figure "Orders placed" for a restaurant', async () => {
+    server.use(...memberHandlers(restaurantBusiness), overviewHandler(busyWeek))
+    renderApp('/', signedIn)
+
+    const figures = within(await screen.findByRole('group', { name: 'Last 7 days' }))
+    expect(figures.getByText('Orders placed').closest('div')!.parentElement!.querySelector('dd')!.textContent).toBe('3')
+    expect(figures.queryByText('Booked')).not.toBeInTheDocument()
+  })
+
   it('shows calls per day, quiet days included, also as a table', async () => {
     server.use(...memberHandlers(), overviewHandler(busyWeek))
     renderApp('/', signedIn)

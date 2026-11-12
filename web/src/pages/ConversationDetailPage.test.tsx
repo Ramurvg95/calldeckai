@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import type { ConversationDetail } from '../api/types.ts'
-import { call, demoBusiness, detail, memberHandlers } from '../test/fixtures.ts'
+import { call, demoBusiness, detail, memberHandlers, placedOrder, restaurantBusiness } from '../test/fixtures.ts'
 import { renderApp } from '../test/renderApp.tsx'
 import { server } from '../test/server.ts'
 
@@ -84,6 +84,37 @@ describe('conversation detail', () => {
     expect(appointment.getByText('When:').nextSibling).toHaveTextContent('Monday, November 30 at 2 PM')
     expect(appointment.getByText('Address:').nextSibling).toHaveTextContent('1 Main St, Springfield 62701')
     expect(screen.queryByRole('region', { name: 'Callback requested' })).not.toBeInTheDocument()
+  })
+
+  // phone-ordering task 5.1 (design P7): the order card, with the allergy note highlighted as in the kitchen email.
+  it('shows a placed order with its lines, totals, pickup time and allergy note', async () => {
+    server.use(
+      ...memberHandlers(restaurantBusiness),
+      detailReturns(detail({ outcome: 'order_placed', summary: null, appointment: null, order: placedOrder() })),
+    )
+    renderApp('/conversations/conv-1', signedIn)
+
+    const order = await screen.findByRole('region', { name: 'Order C-101' })
+    expect(within(order).getByText('Pickup 6:20 PM')).toBeInTheDocument()
+    expect(within(order).getByText('2 × Chicken biryani')).toBeInTheDocument()
+    expect(within(order).getByText('Family, Hot')).toBeInTheDocument()
+    expect(within(order).getByText('$52.00')).toBeInTheDocument()
+    expect(within(order).getByText('Note: extra syrup')).toBeInTheDocument()
+    const allergy = within(order).getByText('Allergy:').closest('p')!
+    expect(allergy).toHaveTextContent('Allergy: peanut allergy. Check with the customer before cooking.')
+    expect(within(order).queryByText('Note: peanut allergy')).not.toBeInTheDocument()
+    expect(within(order).getByText('Tax (8.25%)').nextSibling).toHaveTextContent('$5.07')
+    expect(within(order).getByText('Total').nextSibling).toHaveTextContent('$66.57')
+    expect(within(order).getByText('At pickup')).toBeInTheDocument()
+    expect(screen.getByText('Outcome:').nextSibling).toHaveTextContent('Order placed')
+  })
+
+  it('shows no order card on a call without an order', async () => {
+    server.use(...memberHandlers(), detailReturns(detail()))
+    renderApp('/conversations/conv-1', signedIn)
+
+    await screen.findByRole('heading', { name: 'Call on Nov 30, 2026, 9:00 AM' })
+    expect(screen.queryByRole('region', { name: /^Order / })).not.toBeInTheDocument()
   })
 
   it('shows a requested callback', async () => {

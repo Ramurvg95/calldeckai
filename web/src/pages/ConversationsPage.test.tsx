@@ -98,6 +98,23 @@ describe('conversation list', () => {
     expect(within(safe!).queryByText(/Safety/)).not.toBeInTheDocument()
   })
 
+  // phone-ordering task 5.1: an order call's outcome, and the filter for it.
+  it('shows "Order placed" and filters by it', async () => {
+    const asked: string[] = []
+    server.use(
+      ...memberHandlers(),
+      http.get('/api/conversations', ({ request }) => {
+        asked.push(new URL(request.url).search)
+        return HttpResponse.json({ items: [call({ outcome: 'order_placed', trade: null, urgency: null })], nextCursor: null })
+      }),
+    )
+    renderApp('/calls', signedIn)
+
+    expect(within((await rows())[0]!).getByText('Order placed')).toBeInTheDocument()
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Outcome' }), 'Order placed')
+    await waitFor(() => expect(asked.at(-1)).toContain('outcome=order_placed'))
+  })
+
   it('marks a call flagged for safety review after it ended', async () => {
     server.use(...memberHandlers(), listReturns(call({ outcome: 'info_only', safetyFlags: ['safety_review'] })))
 

@@ -9,6 +9,7 @@ import type {
   ConversationNotification,
   LinkedAppointment,
   LinkedLead,
+  LinkedOrder,
   ServiceSummary,
   TranscriptTurn,
 } from '../api/types.ts'
@@ -19,7 +20,7 @@ import { EmptyState } from '../components/EmptyState.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { Skeleton } from '../components/Skeleton.tsx'
 import { OutcomePill, SafetyPill, StatusPill, UrgencyPill } from '../components/StatusPill.tsx'
-import { formatDuration, formatLocalDateTime, formatOffset, safetyLevel, tradeLabel, urgencyLabel, words } from '../format.ts'
+import { formatDuration, formatLocalClock, formatLocalDateTime, formatMoney, formatOffset, safetyLevel, tradeLabel, urgencyLabel, words } from '../format.ts'
 
 type DetailState = { status: 'loading' } | { status: 'not-found' } | { status: 'error' } | { status: 'ready'; call: ConversationDetail }
 
@@ -140,6 +141,7 @@ function CallDetail({ call, timeZone }: { call: ConversationDetail; timeZone: st
           <Transcript turns={call.transcript} truncated={call.transcriptTruncated} />
         </div>
         <div className="space-y-6">
+          {call.order && <Order order={call.order} />}
           {call.appointment && <Appointment appointment={call.appointment} />}
           {call.lead && <Lead lead={call.lead} />}
           {call.transfer && <Transfer transfer={call.transfer} timeZone={timeZone} />}
@@ -316,6 +318,58 @@ function Appointment({ appointment }: { appointment: LinkedAppointment }) {
         <Field label="Address" value={appointment.serviceAddress} />
       </dl>
     </Card>
+  )
+}
+
+/** A restaurant call's placed order (phone-ordering design P7): what the kitchen got, allergy notes highlighted. */
+function Order({ order }: { order: LinkedOrder }) {
+  const rate = `${order.taxRateBasisPoints / 100}%`
+  return (
+    <Card title={`Order ${order.number}`} actions={<StatusPill tone="success" icon="clock" label={`Pickup ${formatLocalClock(order.pickupLocal)}`} />}>
+      <ul className="divide-y divide-slate-100 text-sm">
+        {order.lines.map((line, index) => (
+          <li key={index} className="py-2.5 first:pt-0">
+            <div className="flex justify-between gap-3">
+              <span className="font-medium text-slate-900">
+                {line.quantity} × {line.itemName}
+              </span>
+              <span className="text-slate-900 tabular-nums">{formatMoney(line.lineTotalCents)}</span>
+            </div>
+            {line.choices.length > 0 && <p className="text-slate-600">{line.choices.join(', ')}</p>}
+            {line.note &&
+              (line.allergy ? (
+                <p className="mt-1.5 flex items-start gap-2 rounded-lg border border-safety-border bg-safety-bg px-3 py-2 text-safety-fg">
+                  <Icon name="alert" className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>
+                    <strong>Allergy:</strong> {line.note}. Check with the customer before cooking.
+                  </span>
+                </p>
+              ) : (
+                <p className="text-slate-600">Note: {line.note}</p>
+              ))}
+          </li>
+        ))}
+      </ul>
+      <dl className="mt-3 space-y-1 border-t border-slate-100 pt-3 text-sm">
+        <Total label="Subtotal" cents={order.subtotalCents} />
+        <Total label={`Tax (${rate})`} cents={order.taxCents} />
+        <Total label="Total" cents={order.totalCents} strong />
+      </dl>
+      <dl className="mt-4 space-y-2 border-t border-slate-100 pt-3 text-sm">
+        <Field label="Name" value={order.customerName} />
+        <Field label="Phone" value={order.customerPhone} />
+        <Field label="Payment" value="At pickup" />
+      </dl>
+    </Card>
+  )
+}
+
+function Total({ label, cents, strong = false }: { label: string; cents: number; strong?: boolean }) {
+  return (
+    <div className={`flex justify-between gap-3 ${strong ? 'font-semibold text-slate-900' : 'text-slate-600'}`}>
+      <dt>{label}</dt>
+      <dd className="tabular-nums">{formatMoney(cents)}</dd>
+    </div>
   )
 }
 

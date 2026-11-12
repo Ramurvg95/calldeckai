@@ -60,7 +60,7 @@ public sealed class OverviewTests(WebApplicationFactory<Program> factory, Dynamo
 
     private static async Task<Conversation> CallAsync(
         Tenant tenant, DateTimeOffset started, ConversationOutcome? outcome, UrgencyLevel? urgency = null, string? name = null, int? replyMs = null,
-        IReadOnlyList<string>? flags = null, CallTransfer? transfer = null)
+        IReadOnlyList<string>? flags = null, CallTransfer? transfer = null, string? orderId = null)
     {
         var conversation = await tenant.Store.GetOrCreateAsync($"call_{Guid.NewGuid():N}", started, "+14023586295", Ct);
         return await tenant.Store.SaveAsync(conversation with
@@ -71,6 +71,7 @@ public sealed class OverviewTests(WebApplicationFactory<Program> factory, Dynamo
             CallerName = name,
             SafetyFlags = flags ?? [],
             Transfer = transfer,
+            OrderId = orderId,
             Latency = replyMs is { } ms ? new CallLatency(4, ms, ms + 1000, 300, 200, 900, 300) : null,
         }, [], Ct);
     }
@@ -124,6 +125,22 @@ public sealed class OverviewTests(WebApplicationFactory<Program> factory, Dynamo
 
         Assert.Equal("transfer_not_answered", Assert.Single((await tenant.Queries.OverviewAsync(Ct)).FollowUp).Reason);
         Assert.Equal(call.Id, (await tenant.Queries.OverviewAsync(Ct)).FollowUp[0].Id);
+    }
+
+    // phone-ordering task 5.1 (design P7): an order counts as handled; its failed kitchen email needs follow-up.
+    [Fact]
+    public async Task A_placed_order_is_handled_and_a_failed_kitchen_email_needs_follow_up()
+    {
+        var tenant = await TenantAsync();
+        var emailed = await CallAsync(tenant, Local(10, 9), ConversationOutcome.OrderPlaced, orderId: "ord_a");
+        await AlertAsync(tenant, emailed, NotificationKind.OrderPlaced, sent: true);
+        var failed = await CallAsync(tenant, Local(10, 10), ConversationOutcome.OrderPlaced, orderId: "ord_b");
+        await AlertAsync(tenant, failed, NotificationKind.OrderPlaced, sent: false);
+
+        var overview = await tenant.Queries.OverviewAsync(Ct);
+
+        Assert.Equal(2, overview.Today.Booked);
+        Assert.Equal([(failed.Id, "alert_not_sent")], overview.FollowUp.Select(f => (f.Id, f.Reason)));
     }
 
     [Fact]

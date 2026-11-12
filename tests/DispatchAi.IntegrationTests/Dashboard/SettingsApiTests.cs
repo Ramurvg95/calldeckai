@@ -303,6 +303,27 @@ public sealed class SettingsApiTests(SettingsApiTests.Host host) : IClassFixture
         Assert.Contains(_logs.Messages, m => m == $"Settings saved for tenant {tenantId} by {user}: version 2, changed ordering");
     }
 
+    // phone-ordering task 5.1: a save that leaves ordering out (an older page, a greeting-only change) keeps it.
+    [Fact]
+    public async Task A_save_without_ordering_keeps_the_stored_ordering_settings()
+    {
+        var (tenantId, _, token) = await TenantAsync(Profile("Luigi's Pizza") with
+        {
+            EnabledTrades = [],
+            BusinessType = BusinessType.Restaurant,
+            Ordering = new OrderingSettings { TaxRateBasisPoints = 825, PrepMinutes = 30 },
+        });
+        var (version, settings) = await CurrentAsync(token);
+        settings.AsObject().Remove("ordering");
+        settings["greeting"] = "Thanks for calling Luigi's, home of the square pie.";
+
+        var (status, _) = await PutAsync(token, version, settings);
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        var stored = (await Store(tenantId).GetSavedAsync(Ct))!.Profile;
+        Assert.Equal(("Thanks for calling Luigi's, home of the square pie.", 825, 30), (stored.Greeting, stored.Ordering!.TaxRateBasisPoints, stored.Ordering.PrepMinutes));
+    }
+
     [Fact]
     public async Task Ordering_settings_are_validated_and_refused_for_home_services()
     {

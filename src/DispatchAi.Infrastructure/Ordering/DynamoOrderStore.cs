@@ -34,14 +34,22 @@ public sealed class DynamoOrderStore(TenantScopedTable table, TenantKeys keys) :
         return long.Parse(response.Attributes["Next"].N, CultureInfo.InvariantCulture);
     }
 
-    public async Task SaveAsync(PlacedOrder order, CancellationToken cancellationToken = default)
+    public async Task<bool> SaveAsync(PlacedOrder order, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(order);
         var item = Key(OrderPrefix + order.OrderId);
         item["Data"] = new() { S = JsonSerializer.Serialize(order, Json) };
         item[DispatchTable.Gsi1PartitionKey] = new() { S = keys.Partition("ORDERS") };
         item[DispatchTable.Gsi1SortKey] = new() { S = $"{order.PlacedAtUtc.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)}#{order.OrderId}" };
-        await table.PutItemAsync(new PutItemRequest { Item = item, ConditionExpression = "attribute_not_exists(PK)" }, cancellationToken);
+        try
+        {
+            await table.PutItemAsync(new PutItemRequest { Item = item, ConditionExpression = "attribute_not_exists(PK)" }, cancellationToken);
+            return true;
+        }
+        catch (ConditionalCheckFailedException)
+        {
+            return false; // another attempt saved this order first
+        }
     }
 
     public async Task<PlacedOrder?> GetAsync(string orderId, CancellationToken cancellationToken = default)

@@ -23,6 +23,7 @@ export function formatDuration(seconds: number | null): string {
 const outcomes: Record<Outcome, string> = {
   safety_escalated: 'Safety escalation',
   booked: 'Booked',
+  order_placed: 'Order placed',
   lead_captured: 'Callback requested',
   info_only: 'Info only',
   abandoned: 'Abandoned',
@@ -68,4 +69,21 @@ export function formatOffset(seconds: number): string {
 /** An id in words: "water_electrical_contact" → "water electrical contact". */
 export function words(id: string): string {
   return id.replaceAll('_', ' ')
+}
+
+const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
+
+/** Whole cents as dollars: 6116 is "$61.16". */
+export function formatMoney(cents: number): string {
+  return dollars.format(cents / 100)
+}
+
+/** The clock time of a local time with its offset, as written, for example "2026-11-10T18:20:00-06:00" is "6:20 PM". */
+export function formatLocalClock(local: string): string {
+  const match = /T(\d{2}):(\d{2})/.exec(local)
+  if (!match) {
+    return local
+  }
+  const hours = Number(match[1])
+  return `${hours % 12 === 0 ? 12 : hours % 12}:${match[2]} ${hours < 12 ? 'AM' : 'PM'}`
 }

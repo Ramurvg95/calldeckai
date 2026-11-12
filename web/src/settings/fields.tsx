@@ -33,6 +33,8 @@ export function TextField({
   rows = 3,
   type = 'text',
   placeholder,
+  inputMode,
+  suffix,
 }: {
   name: string
   label: string
@@ -45,6 +47,9 @@ export function TextField({
   rows?: number
   type?: 'text' | 'email' | 'tel'
   placeholder?: string
+  inputMode?: 'decimal' | 'numeric'
+  /** A unit shown after a short input, such as "%" or "minutes". */
+  suffix?: string
 }) {
   const id = fieldId(name)
   const invalid = (errors?.length ?? 0) > 0
@@ -53,6 +58,7 @@ export function TextField({
     value,
     maxLength,
     placeholder,
+    inputMode,
     'aria-invalid': invalid || undefined,
     'aria-describedby': describedBy(hint !== undefined && `${id}-hint`, maxLength !== undefined && `${id}-count`, invalid && `${id}-errors`),
     className: inputClasses(invalid),
@@ -71,7 +77,14 @@ export function TextField({
         {multiline ? (
           <textarea {...props} rows={rows} onChange={(e) => onChange(e.target.value)} />
         ) : (
-          <input {...props} type={type} onChange={(e) => onChange(e.target.value)} />
+          suffix ? (
+            <div className="flex items-center gap-2">
+              <input {...props} className={`${props.className} max-w-32`} type={type} onChange={(e) => onChange(e.target.value)} />
+              <span className="text-sm text-slate-600">{suffix}</span>
+            </div>
+          ) : (
+            <input {...props} type={type} onChange={(e) => onChange(e.target.value)} />
+          )
         )}
       </div>
       {maxLength !== undefined && (

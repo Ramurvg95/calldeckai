@@ -77,6 +77,15 @@ public sealed record LinkedAppointment(
 public sealed record LinkedLead(
     string Id, string? Name, string? Phone, UrgencyLevel? Urgency, string? ServiceAddress, string? Description, IReadOnlyList<string> SafetyFlags);
 
+/// <summary>A line of the call's order, as placed; <see cref="Allergy"/> when its note names one (phone-ordering P6).</summary>
+public sealed record LinkedOrderLine(string ItemName, int Quantity, IReadOnlyList<string> Choices, string? Note, bool Allergy, long LineTotalCents);
+
+/// <summary>The call's placed phone order (phone-ordering design P7).</summary>
+/// <param name="PickupLocal">In the restaurant's time zone, with its offset.</param>
+public sealed record LinkedOrder(
+    string Id, string Number, string Status, DateTimeOffset PickupLocal, IReadOnlyList<LinkedOrderLine> Lines,
+    long SubtotalCents, long TaxCents, long TotalCents, int TaxRateBasisPoints, string CustomerName, string CustomerPhone);
+
 /// <summary>A business alert for the call (design N5): sent with the time, or not sent with the reason.</summary>
 /// <param name="Reason">For a notification not sent: <c>no_address</c>, <c>no_sender</c>, or the failure class.</param>
 public sealed record ConversationNotification(
@@ -99,12 +108,13 @@ public sealed record ConversationDetail(
     LinkedLead? Lead,
     IReadOnlyList<ConversationNotification> Notifications,
     CallTransfer? Transfer,
-    CallLatency? Latency);
+    CallLatency? Latency,
+    LinkedOrder? Order = null);
 
 /// <summary>Read-only views of the current tenant's conversations for the dashboard.</summary>
 public sealed class ConversationQueries(
     IConversationStore conversations, IScheduleStore schedule, ILeadStore leads, IBusinessProfileStore profiles, INotificationStore notifications,
-    DashboardSettings? settings = null, TimeProvider? time = null)
+    DashboardSettings? settings = null, TimeProvider? time = null, Ordering.IOrderStore? orders = null)
 {
     private readonly DashboardSettings _settings = settings ?? new DashboardSettings();
     private readonly TimeProvider _time = time ?? TimeProvider.System;
@@ -140,7 +150,7 @@ public sealed class ConversationQueries(
             var replies = list.Where(c => c.Latency?.TurnAverageMs is not null).Select(c => c.Latency!.TurnAverageMs!.Value).ToList();
             return new OverviewFigures(
                 list.Count,
-                list.Count(c => c.Outcome == ConversationOutcome.Booked),
+                list.Count(c => c.Outcome is ConversationOutcome.Booked or ConversationOutcome.OrderPlaced), // handled (phone-ordering P7)
                 list.Count(c => c.Outcome == ConversationOutcome.LeadCaptured),
                 list.Count(IsSafety),
                 list.Count(c => c.Outcome == ConversationOutcome.Abandoned),
@@ -193,8 +203,9 @@ public sealed class ConversationQueries(
             return "transfer_not_answered";
         }
 
-        // Only calls that could have a business alert are worth reading notification records for.
-        if (call.Summary?.Urgency == UrgencyLevel.Urgent || call.Transfer is not null)
+        // Only calls that could have a business alert are worth reading notification records for. A placed order's
+        // kitchen email is one: if it failed, the kitchen may not know about the order (phone-ordering P6).
+        if (call.Summary?.Urgency == UrgencyLevel.Urgent || call.Transfer is not null || call.OrderId is not null)
         {
             var records = await notifications.ListAsync(call.Id, cancellationToken);
             if (records.Any(n => !CallAlerts.IsText(n.Kind)
@@ -329,6 +340,14 @@ public sealed class ConversationQueries(
             lead = new LinkedLead(stored.Id, stored.Name, stored.Phone, stored.Urgency, stored.ServiceAddress, stored.Description, stored.SafetyFlags);
         }
 
+        LinkedOrder? order = null;
+        if (conversation.OrderId is { } orderId && orders is not null && await orders.GetAsync(orderId, cancellationToken) is { } placed)
+        {
+            order = new LinkedOrder(placed.OrderId, placed.Number, placed.Status, placed.PickupLocal,
+                [.. placed.Lines.Select(l => new LinkedOrderLine(l.ItemName, l.Quantity, [.. l.Choices.Select(c => c.OptionName)], l.Note, CallAlerts.NamesAllergy(l.Note), l.LineTotalCents))],
+                placed.Totals.SubtotalCents, placed.Totals.TaxCents, placed.Totals.TotalCents, placed.Totals.TaxRateBasisPoints, placed.CustomerName, placed.CustomerPhone);
+        }
+
         var alerts = await notifications.ListAsync(conversationId, cancellationToken);
 
         return new ConversationDetail(
@@ -337,7 +356,8 @@ public sealed class ConversationQueries(
             transcript, conversation.Summary, appointment, lead,
             [.. alerts.Select(n => new ConversationNotification(n.Kind, n.Status, n.SentAtUtc, n.Recipients, n.Reason))],
             conversation.Transfer,
-            conversation.Latency);
+            conversation.Latency,
+            order);
     }
 
     private async Task<TimeZoneInfo> ZoneAsync(CancellationToken cancellationToken) =>

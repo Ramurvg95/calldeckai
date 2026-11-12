@@ -498,6 +498,42 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
         Assert.Single(answers.Where(a => a["action"]!.GetValue<string>() == "placed").Select(a => a["number"]!.GetValue<string>()).Distinct());
     }
 
+    // Found in task 5.1: an attempt that read the session after another's claim, but before its order was saved,
+    // claimed again and made a second order. Many rounds, as it depends on timing.
+    [Fact]
+    public async Task Placing_at_the_same_moment_never_makes_two_orders()
+    {
+        for (var round = 0; round < 10; round++)
+        {
+            var (tenant, number, call) = await RestaurantCallAsync();
+            await ReadyAsync(number, call);
+
+            var answers = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => ToolAsync(number, call, "place_order", Place())));
+
+            var placed = answers.Where(a => a["action"]!.GetValue<string>() == "placed").Select(a => a["number"]!.GetValue<string>()).Distinct().ToList();
+            Assert.True(placed.Count == 1, $"round {round}: {string.Join(", ", placed)}");
+            Assert.Single(EmailsOf(tenant));
+        }
+    }
+
+    // An attempt cut off between its claim and its save (its tool budget ended) is finished by the next one.
+    [Fact]
+    public async Task A_claimed_order_that_was_never_saved_is_finished_by_the_next_attempt()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+        var conversationId = (await ConversationOfAsync(tenant, call))!.Id;
+        var context = Context(tenant);
+        var sessions = new Infrastructure.Ordering.DynamoOrderSessionStore(new TenantScopedTable(host.Table.Client, context, Options), new TenantKeys(context), TimeProvider.System);
+        var stored = (await sessions.GetAsync(conversationId, Ct))!;
+        Assert.True(await sessions.SaveAsync(conversationId, stored.Session with { PlacedOrderId = "claimed0000000000000000000000001" }, stored.Version, Ct));
+
+        var answer = await ToolAsync(number, call, "place_order", Place());
+
+        Assert.Equal(("placed", "C-101"), (answer["action"]!.GetValue<string>(), answer["number"]!.GetValue<string>()));
+        Assert.Equal("claimed0000000000000000000000001", (await OrderOfAsync(tenant, call))!.OrderId);
+    }
+
     [Fact]
     public async Task Concurrent_numbers_are_never_the_same()
     {
@@ -616,6 +652,33 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
         Assert.Equal(Domain.Conversations.ConversationOutcome.OrderPlaced, conversation!.Outcome);
         Assert.Equal((await OrderOfAsync(tenant, call))!.OrderId, conversation.OrderId);
         Assert.Single(EmailsOf(tenant)); // the report's alert pass sends nothing twice
+    }
+
+    // ========== task 5.1: the order on the call page (design P7) ==========
+
+    [Fact]
+    public async Task The_call_page_shows_the_order_with_its_allergy_note()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        await ToolAsync(number, call, "add_item", new { item = "chicken biryani", quantity = 2, choices = new[] { "family", "hot" } });
+        await ToolAsync(number, call, "add_item", new { item = "mango lassi", note = "peanut allergy" });
+        await ToolAsync(number, call, "review_order");
+        await ToolAsync(number, call, "place_order", Place(phone: "(217) 555-0142"));
+        var user = $"owner-{Guid.NewGuid():N}";
+        await new Infrastructure.Tenancy.DynamoMembershipStore(new PlatformTable(host.Table.Client, Options), Context(tenant), TimeProvider.System).AddMemberAsync(user, Ct);
+        var conversationId = (await ConversationOfAsync(tenant, call))!.Id;
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/conversations/{conversationId}");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Dashboard.DashboardTestHost.Token(user));
+        using var response = await host.Client.SendAsync(request, Ct);
+        var order = JsonNode.Parse(await response.Content.ReadAsStringAsync(Ct))!["order"]!;
+
+        Assert.Equal(("C-101", "placed", 6116L, 466L, 825), (order["number"]!.GetValue<string>(), order["status"]!.GetValue<string>(), order["totalCents"]!.GetValue<long>(), order["taxCents"]!.GetValue<long>(), order["taxRateBasisPoints"]!.GetValue<int>()));
+        Assert.Equal(("Priya", "+12175550142"), (order["customerName"]!.GetValue<string>(), order["customerPhone"]!.GetValue<string>()));
+        Assert.StartsWith("2026-11-10T18:20:00-06:00", order["pickupLocal"]!.GetValue<string>(), StringComparison.Ordinal);
+        var lines = order["lines"]!.AsArray();
+        Assert.Equal(("Chicken biryani", 2, "Family,Hot", false), (lines[0]!["itemName"]!.GetValue<string>(), lines[0]!["quantity"]!.GetValue<int>(), string.Join(",", lines[0]!["choices"]!.AsArray().Select(c => c!.GetValue<string>())), lines[0]!["allergy"]!.GetValue<bool>()));
+        Assert.Equal(("peanut allergy", true, 450L), (lines[1]!["note"]!.GetValue<string>(), lines[1]!["allergy"]!.GetValue<bool>(), lines[1]!["lineTotalCents"]!.GetValue<long>()));
     }
 
     // ========== task 3.2: the order email and the caller's text (design P6) ==========
@@ -786,7 +849,12 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
             {
                 web.UseSetting("Vapi:WebhookSecret", Secret);
                 web.UseSetting("Vapi:PublicBaseUrl", "https://example-tunnel.trycloudflare.com/");
+                web.UseSetting("Vapi:RateLimitPerMinute", "100000"); // the concurrency rounds alone send hundreds of webhooks
                 web.UseSetting("Notifications:Sender", Infrastructure.Notifications.FakeEmailSender.SenderName);
+                web.UseSetting("Authentication:Schemes:Bearer:ValidIssuer", Dashboard.DashboardTestHost.Issuer);
+                web.UseSetting("Authentication:Schemes:Bearer:ValidAudiences:0", Dashboard.DashboardTestHost.Audience);
+                web.UseSetting("Authentication:Schemes:Bearer:SigningKeys:0:Issuer", Dashboard.DashboardTestHost.Issuer);
+                web.UseSetting("Authentication:Schemes:Bearer:SigningKeys:0:Value", Convert.ToBase64String(Dashboard.DashboardTestHost.SigningKey));
                 web.UseSetting("Notifications:DashboardBaseUrl", "https://dash.example.com/");
                 web.UseSetting("Messaging:Sender", Infrastructure.Messaging.FakeTextSender.SenderName);
                 web.UseSetting("DynamoDb:ServiceUrl", Table.ServiceUrl);

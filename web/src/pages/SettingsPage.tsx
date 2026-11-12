@@ -12,7 +12,17 @@ import { formatLocalDateTime, tradeLabel } from '../format.ts'
 import { HoursEditor } from '../settings/HoursEditor.tsx'
 import { FieldErrors, TextField } from '../settings/fields.tsx'
 import { fieldId, inputClasses } from '../settings/ids.ts'
-import { intervalAt, postalCodeList, sameForm, spokenGreeting, timeZoneOptions, toForm, toSettings, type SettingsForm } from '../settings/form.ts'
+import {
+  intervalAt,
+  postalCodeList,
+  sameForm,
+  spokenGreeting,
+  timeZoneOptions,
+  toForm,
+  toSettings,
+  type OrderingForm,
+  type SettingsForm,
+} from '../settings/form.ts'
 
 type LoadState = { status: 'loading' } | { status: 'error'; message: string; retry: boolean } | { status: 'ready'; view: SettingsView }
 
@@ -31,6 +41,11 @@ const fieldOrder = [
   'greeting',
   'timeZone',
   'hours',
+  'ordering.taxRateBasisPoints',
+  'ordering.prepMinutes',
+  'ordering.lastOrderMinutesBeforeClose',
+  'ordering.maxItems',
+  'ordering.maxTotalCents',
   'serviceAreaDescription',
   'servicedPostalCodes',
   'enabledTrades',
@@ -387,6 +402,14 @@ function SettingsEditor({
           <FieldErrors id={`${fieldId('hours')}-errors`} messages={fieldErrors.hours} />
         </Card>
 
+        {draft.ordering && (
+          <PhoneOrdersCard
+            ordering={draft.ordering}
+            errors={fieldErrors}
+            onChange={(change) => edit({ ordering: { ...draft.ordering!, ...change } })}
+          />
+        )}
+
         <Card title="Service area">
           <div className="space-y-5">
             <TextField
@@ -544,6 +567,93 @@ function SettingsEditor({
 
       {blocker.state === 'blocked' && <LeaveDialog onStay={() => blocker.reset()} onLeave={() => blocker.proceed()} />}
     </div>
+  )
+}
+
+/** Restaurants (phone-ordering design P7): whether the assistant takes orders, and their rules. Pickup only, paid at pickup. */
+function PhoneOrdersCard({
+  ordering,
+  errors,
+  onChange,
+}: {
+  ordering: OrderingForm
+  errors: Record<string, string[]>
+  onChange: (change: Partial<OrderingForm>) => void
+}) {
+  const hintId = useId()
+  return (
+    <Card title="Phone orders">
+      <div className="space-y-5">
+        <div>
+          <label className="flex items-center gap-2 text-sm font-medium text-slate-800">
+            <input
+              id={fieldId('ordering.acceptingOrders')}
+              type="checkbox"
+              checked={ordering.acceptingOrders}
+              onChange={(e) => onChange({ acceptingOrders: e.target.checked })}
+              aria-describedby={hintId}
+              className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600"
+            />
+            Take orders by phone
+          </label>
+          <p id={hintId} className="mt-1 text-sm text-slate-500">
+            Orders are for pickup and paid at pickup. When this is off, the assistant gives your opening hours and offers to transfer callers.
+          </p>
+        </div>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <TextField
+            name="ordering.taxRateBasisPoints"
+            label="Tax rate"
+            hint="Added to every order."
+            inputMode="decimal"
+            suffix="%"
+            value={ordering.taxRatePercent}
+            onChange={(taxRatePercent) => onChange({ taxRatePercent })}
+            errors={errors['ordering.taxRateBasisPoints']}
+          />
+          <TextField
+            name="ordering.prepMinutes"
+            label="Preparation time"
+            hint="The earliest pickup is this long after the order."
+            inputMode="numeric"
+            suffix="minutes"
+            value={ordering.prepMinutes}
+            onChange={(prepMinutes) => onChange({ prepMinutes })}
+            errors={errors['ordering.prepMinutes']}
+          />
+          <TextField
+            name="ordering.lastOrderMinutesBeforeClose"
+            label="Last orders"
+            hint="How long before closing the last phone order is taken."
+            inputMode="numeric"
+            suffix="minutes before closing"
+            value={ordering.lastOrderMinutesBeforeClose}
+            onChange={(lastOrderMinutesBeforeClose) => onChange({ lastOrderMinutesBeforeClose })}
+            errors={errors['ordering.lastOrderMinutesBeforeClose']}
+          />
+          <TextField
+            name="ordering.maxItems"
+            label="Largest order"
+            hint="Larger orders are offered a transfer to a person."
+            inputMode="numeric"
+            suffix="items"
+            value={ordering.maxItems}
+            onChange={(maxItems) => onChange({ maxItems })}
+            errors={errors['ordering.maxItems']}
+          />
+          <TextField
+            name="ordering.maxTotalCents"
+            label="Largest order total"
+            hint="Before tax. Larger orders are offered a transfer."
+            inputMode="decimal"
+            suffix="dollars"
+            value={ordering.maxTotalDollars}
+            onChange={(maxTotalDollars) => onChange({ maxTotalDollars })}
+            errors={errors['ordering.maxTotalCents']}
+          />
+        </div>
+      </div>
+    </Card>
   )
 }
 

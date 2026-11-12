@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
-import { call, demoBusiness, detail, memberHandlers, overview, overviewHandler } from '../test/fixtures.ts'
+import { call, demoBusiness, detail, memberHandlers, overview, overviewHandler, placedOrder, restaurantBusiness } from '../test/fixtures.ts'
 import { renderApp } from '../test/renderApp.tsx'
 import { server } from '../test/server.ts'
 
@@ -78,6 +78,17 @@ describe('accessibility', () => {
     expectAccessible()
   })
 
+  // phone-ordering task 5.1: the order card, with its highlighted allergy note.
+  it('call detail with an order', async () => {
+    server.use(
+      ...memberHandlers(restaurantBusiness),
+      http.get('/api/conversations/:id', () => HttpResponse.json(detail({ outcome: 'order_placed', summary: null, appointment: null, order: placedOrder() }))),
+    )
+    renderApp('/conversations/conv-1', signedIn)
+    await screen.findByRole('region', { name: 'Order C-101' })
+    expectAccessible()
+  })
+
   it('calendar', async () => {
     server.use(
       ...memberHandlers(),
@@ -122,6 +133,42 @@ describe('accessibility', () => {
     )
     renderApp('/settings', signedIn)
     await screen.findByRole('region', { name: 'Transfers' })
+    expectAccessible()
+  })
+
+  // phone-ordering task 5.1: the "Phone orders" card.
+  it('restaurant settings', async () => {
+    server.use(
+      ...memberHandlers(restaurantBusiness),
+      http.get('/api/settings', () =>
+        HttpResponse.json({
+          version: 1,
+          updatedAtUtc: null,
+          updatedBy: null,
+          greetingAsSpoken: '',
+          limits: { businessName: 100, greeting: 300, serviceAreaDescription: 500, approvedGuidance: 2000, additionalInstructions: 1000, servicedPostalCodes: 500, notificationEmails: 5 },
+          availableTrades: [],
+          settings: {
+            businessName: 'Hyderabadi House',
+            timeZone: 'America/Chicago',
+            hours: [{ day: 'tuesday', opens: '11:00', closes: '22:00' }],
+            serviceAreaDescription: '',
+            servicedPostalCodes: [],
+            greeting: '',
+            approvedGuidance: '',
+            additionalInstructions: '',
+            enabledTrades: [],
+            notificationEmails: ['kitchen@example.com'],
+            transferNumber: null,
+            transferHours: null,
+            businessType: 'restaurant',
+            ordering: { acceptingOrders: true, taxRateBasisPoints: 825, prepMinutes: 20, lastOrderMinutesBeforeClose: 15, maxItems: 30, maxTotalCents: 30000 },
+          },
+        }),
+      ),
+    )
+    renderApp('/settings', signedIn)
+    await screen.findByRole('region', { name: 'Phone orders' })
     expectAccessible()
   })
 

@@ -88,7 +88,7 @@ public sealed partial class BusinessSettingsService(
         }
 
         // A malformed time is reported alone: the profile cannot be built to validate the rest.
-        var (profile, timeErrors) = ToProfile(settings, current.Profile.BusinessType);
+        var (profile, timeErrors) = ToProfile(settings, current.Profile.BusinessType, current.Profile.Ordering);
         var errors = timeErrors.Count > 0 ? timeErrors : BusinessProfileValidator.Validate(profile, trades.KnownTrades, limits);
         if (errors.Count > 0)
         {
@@ -137,7 +137,9 @@ public sealed partial class BusinessSettingsService(
     /// Trims text and drops blank list entries; a time that is not <c>HH:mm</c> is an error on its interval. The type is
     /// the stored one: it is fixed after creation (business-types design B1), so naming another is an error.
     /// </summary>
-    private static (BusinessProfile Profile, List<ValidationError> Errors) ToProfile(BusinessSettings s, BusinessType type)
+    /// <param name="storedOrdering">Kept when the save leaves <c>ordering</c> out, so a save that does not know it (an
+    /// older page, or one that only changes the greeting) never resets the tax rate and order limits.</param>
+    private static (BusinessProfile Profile, List<ValidationError> Errors) ToProfile(BusinessSettings s, BusinessType type, OrderingSettings? storedOrdering)
     {
         var errors = new List<ValidationError>();
         if (s.BusinessType is { } requested && requested != type)
@@ -161,7 +163,7 @@ public sealed partial class BusinessSettingsService(
             TransferNumber = string.IsNullOrEmpty(transfer) ? null : transfer,
             TransferHours = s.TransferHours is null ? null : Intervals(s.TransferHours, "transferHours", errors),
             BusinessType = type,
-            Ordering = s.Ordering,
+            Ordering = s.Ordering ?? storedOrdering,
         };
         return (profile, errors);
     }
