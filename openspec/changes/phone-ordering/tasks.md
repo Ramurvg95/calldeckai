@@ -36,7 +36,7 @@ test is shown to fail with the code broken on purpose, then the code restored.
   out, the cap, the "no orders" assistant, and the menu version recorded on the call. Verify: prompt tests for
   "Not accepting orders", no published menu, the cap, sold-out marking, the platform rules last, and the AI
   disclosure; the assistant request test for a restaurant (tools offered).
-- [ ] 4.2 Add a call-script test of a whole order call through the webhook: assistant request, a missing size, the
+- [x] 4.2 Add a call-script test of a whole order call through the webhook: assistant request, a missing size, the
   add, review, place, the email, the text and the end-of-call report. Verify: it passes, and fails when the
   read-back rule is broken.
 

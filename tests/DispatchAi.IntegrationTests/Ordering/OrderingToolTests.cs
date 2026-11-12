@@ -323,6 +323,20 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
     private static object Place(string name = "Priya", bool agreed = true, string pickup = "asap", string? phone = null, bool consent = true) =>
         phone is null ? new { name, callerAgreed = agreed, pickup, textConfirmation = consent } : new { name, callerAgreed = agreed, pickup, phone, textConfirmation = consent };
 
+    private async Task<Application.Conversations.Conversation?> ConversationOfAsync(string tenantId, string callId)
+    {
+        var claim = (await host.Table.Client.GetItemAsync(new Amazon.DynamoDBv2.Model.GetItemRequest
+        {
+            TableName = host.Table.TableName,
+            Key = new() { ["PK"] = new() { S = PlatformTable.CallPrefix + callId }, ["SK"] = new() { S = "CALL" } },
+            ConsistentRead = true,
+        }, Ct)).Item;
+        var context = Context(tenantId);
+        return await new Infrastructure.Conversations.DynamoConversationStore(
+            new TenantScopedTable(host.Table.Client, context, Options), new PlatformTable(host.Table.Client, Options), new TenantKeys(context), context)
+            .GetAsync(claim["ConversationId"].S, Ct);
+    }
+
     private async Task<Domain.Orders.PlacedOrder?> OrderOfAsync(string tenantId, string callId)
     {
         var claim = (await host.Table.Client.GetItemAsync(new Amazon.DynamoDBv2.Model.GetItemRequest
@@ -553,6 +567,55 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
         Assert.Contains("The restaurant is not taking orders by phone right now.", prompt, StringComparison.Ordinal);
         Assert.DoesNotContain("Chicken biryani", prompt, StringComparison.Ordinal);
         Assert.Equal("not_taking_orders", add["action"]!.GetValue<string>());
+    }
+
+    // ========== task 4.2: a whole order call, as the assistant plays it ==========
+
+    [Fact]
+    public async Task A_whole_order_call_from_greeting_to_report()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        var phone = UniquePhone();
+
+        // The call starts: the restaurant's assistant, with its menu and ordering tools.
+        var assistant = (await PostAsync(Fixture("tool-call-and-end-call/0001-assistant-request.json", number, call))).GetProperty("assistant");
+        Assert.Contains("- Chicken biryani $14.00", assistant.GetProperty("model").GetProperty("messages")[0].GetProperty("content").GetString(), StringComparison.Ordinal);
+
+        // "Two chicken biryanis, please." The size is required, so it is asked.
+        var missing = await ToolAsync(number, call, "add_item", new { item = "chicken biryanis", quantity = 2 });
+        Assert.Equal("ask", missing["action"]!.GetValue<string>());
+        Assert.StartsWith("Portion is required for Chicken biryani", Say(missing), StringComparison.Ordinal);
+
+        // "Family size, hot." Then "a mango lassi; I have a nut allergy."
+        Assert.Equal("updated", (await ToolAsync(number, call, "add_item", new { item = "chicken biryani", quantity = 2, choices = new[] { "family", "hot" } }))["action"]!.GetValue<string>());
+        Assert.Equal("updated", (await ToolAsync(number, call, "add_item", new { item = "mango lassi", note = "nut allergy" }))["action"]!.GetValue<string>());
+
+        // The read-back rule: nothing is placed before the read-back, or after a change made since.
+        Assert.Equal("not_reviewed", (await ToolAsync(number, call, "place_order", Place(phone: phone)))["reason"]!.GetValue<string>());
+        await ToolAsync(number, call, "review_order");
+        await ToolAsync(number, call, "change_item", new { line = "L2", quantity = 2 });
+        Assert.Equal("not_reviewed", (await ToolAsync(number, call, "place_order", Place(phone: phone)))["reason"]!.GetValue<string>());
+
+        // Read back again, word for word, and the caller agrees.
+        var review = await ToolAsync(number, call, "review_order");
+        Assert.Equal(
+            "L1: 2 × Chicken biryani (Family, Hot), $52.00. L2: 2 × Mango lassi, note: nut allergy, $9.00. Subtotal $61.00, tax $5.03, total $66.03.",
+            review["readBack"]!.GetValue<string>());
+        var placed = await ToolAsync(number, call, "place_order", Place(phone: phone));
+        Assert.Equal(("placed", "C-101", "$66.03"), (placed["action"]!.GetValue<string>(), placed["number"]!.GetValue<string>(), placed["total"]!.GetValue<string>()));
+
+        // The kitchen's email, with the allergy first, and the caller's text.
+        var email = Assert.Single(EmailsOf(tenant));
+        Assert.Equal("New phone order C-101 — pickup 6:20 PM — $66.03", email.Subject);
+        Assert.StartsWith("ALLERGY: Mango lassi: \"nut allergy\"", email.Body, StringComparison.Ordinal);
+        Assert.StartsWith("Hyderabadi House: order C-101 confirmed, $66.03, ready about 6:20 PM.", Assert.Single(host.Texts.Sent, t => t.To == phone).Body, StringComparison.Ordinal);
+
+        // The call ends: it is stored as "Order placed", linked to the order.
+        await PostAsync(Fixture("tool-call-and-end-call/0005-end-of-call-report.json", number, call));
+        var conversation = await ConversationOfAsync(tenant, call);
+        Assert.Equal(Domain.Conversations.ConversationOutcome.OrderPlaced, conversation!.Outcome);
+        Assert.Equal((await OrderOfAsync(tenant, call))!.OrderId, conversation.OrderId);
+        Assert.Single(EmailsOf(tenant)); // the report's alert pass sends nothing twice
     }
 
     // ========== task 3.2: the order email and the caller's text (design P6) ==========
