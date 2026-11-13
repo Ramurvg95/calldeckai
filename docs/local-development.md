@@ -359,6 +359,9 @@ Test-Path "$env:USERPROFILE\.aws\credentials"           # expect: False (or cred
 
 ## 7. Live calls through Vapi (from milestone M5)
 
+**Hosted instead:** the AWS pilot gives Vapi a fixed address, with no tunnel and no laptop needed. See
+[aws-pilot.md](aws-pilot.md). This section is for testing local changes with real calls.
+
 Vapi must reach your local API over public HTTPS. A **Cloudflare quick tunnel** forwards a temporary
 `https://<random-words>.trycloudflare.com` address to `http://127.0.0.1:5099`. It is free and needs no Cloudflare
 account. **Only run it while you are actively testing**: anyone who learns the address can reach the API (the webhook

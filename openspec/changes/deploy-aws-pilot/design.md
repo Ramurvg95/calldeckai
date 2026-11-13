@@ -220,9 +220,13 @@ through the admin page as locally.
 
 ### H10. Texts after A2P
 
-`Messaging:Sender` stays unset in Pilot, so texts are recorded as "no sender" and not sent, until the owner sets the
-Twilio parameters in SSM and turns `Messaging:Sender` to `twilio` (a stack parameter), then redeploys. No code
-changes.
+`Messaging:Sender` stays unset in Pilot, so texts are recorded as "no sender" and not sent. To turn them on, the owner:
+1. creates the Twilio parameters in SSM;
+2. sets `/dispatch-ai/pilot/Messaging/Sender` to `twilio`;
+3. redeploys, or waits for a cold start.
+
+No code or stack change is needed. *Changed in task 4.1:* it was planned as a stack parameter, but the SSM loader
+(task 2.1) already turns any parameter under the path into a setting, so a parameter does the same with less.
 
 ## Risks / Trade-offs
 

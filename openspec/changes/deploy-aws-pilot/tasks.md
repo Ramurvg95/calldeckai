@@ -54,11 +54,19 @@ is shown to fail with the code broken on purpose, then the code restored.
 
 ## 4. Docs and the offline gate
 
-- [ ] 4.1 Write `docs/aws-pilot.md`: what is created and what it costs, the owner steps in order, the SSM parameter
+- [x] 4.1 Write `docs/aws-pilot.md`: what is created and what it costs, the owner steps in order, the SSM parameter
   names, deploy, the first admin (H7), the Vapi set-up, the Logs Insights queries for the cold start (H8), switching
   texts on (H10), and teardown with what it keeps. Update ADR 0011's consequences and `docs/local-development.md`.
   Verify: the full gate (`dotnet build`, `dotnet test`, the web gate, `cdk synth`, `openspec validate
   deploy-aws-pilot`) passes, with results recorded here.
+  - Recorded 2026-11-13 (offline, no AWS credentials on the machine):
+    - `dotnet build` (0 warnings) and 1562 .NET tests pass, the infrastructure template tests included;
+    - the web gate passes: lint, 247 Vitest tests, and the build with its secret scan;
+    - `cdk synth` works;
+    - `openspec validate` passes.
+
+    The guide's `grant-admin` line was run with no credentials. It went to real AWS (it failed on credentials), not
+    to DynamoDB Local, as intended.
 
 ## 5. Going live (AWS, owner-approved)
 

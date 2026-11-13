@@ -39,3 +39,9 @@ ReadyToRun. The offline Lambda test records the time to the first request; Stage
 
 - The API must stay Lambda-compatible; LambdaTests send API Gateway v2 events to the entry point to prove it.
 - Nothing is deployed to AWS in this change.
+- **Stage 2 is defined (change `deploy-aws-pilot`, 2026-11-13):**
+  - the stack is `infra/DispatchAi.Infra` (CDK in C#), with its template tests in `tests/DispatchAi.Infra.Tests`;
+  - the app gains the `Pilot` environment, with secrets read from SSM Parameter Store;
+  - the dashboard signs in with Cognito's hosted page.
+
+  How to deploy, the costs and the teardown: [aws-pilot.md](../aws-pilot.md). Each deploy is the owner's step.
