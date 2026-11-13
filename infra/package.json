@@ -1,0 +1,8 @@
+{
+  "name": "dispatch-ai-infra",
+  "private": true,
+  "description": "The CDK CLI for the AWS pilot (deploy-aws-pilot). Run with: npx --no-install cdk synth",
+  "devDependencies": {
+    "aws-cdk": "2.1146.1"
+  }
+}

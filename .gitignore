@@ -85,3 +85,6 @@ shared-local-instance.db
 
 # Local seed files with real phone numbers or addresses (docs/live-transfer.md): never committed
 seed/*.local.json
+
+# CDK synth output (deploy-aws-pilot): generated templates and assets
+cdk.out/

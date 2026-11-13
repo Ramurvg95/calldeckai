@@ -17,7 +17,7 @@ is shown to fail with the code broken on purpose, then the code restored.
 
 ## 1. Infrastructure as code (offline)
 
-- [ ] 1.1 Create `infra/DispatchAi.Infra` and `infra/DispatchAi.Infra.Tests` (H1) with `aws-cdk` pinned in
+- [x] 1.1 Create `infra/DispatchAi.Infra` and `tests/DispatchAi.Infra.Tests` (H1) with `aws-cdk` pinned in
   `infra/package.json`: the stack `DispatchAiPilot`, the table (same keys, `GSI1` and TTL as `init-table`,
   on-demand, retained, deletion protection, point-in-time recovery) and the budget alarm (H9). Verify: template tests
   for the table schema and its retention, the budget, and the absence of a VPC, NAT gateway and load balancer;

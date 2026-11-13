@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The AWS pilot as code (deploy-aws-pilot H1). `cdk synth` (run with npx, no install) in infra/ runs it; nothing here talks
+       to AWS until the owner runs `cdk deploy`. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Amazon.CDK.Lib" />
+    <PackageReference Include="Constructs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- For the table's key names, shared with init-table so the two never differ. -->
+    <ProjectReference Include="..\..\src\DispatchAi.Infrastructure\DispatchAi.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,7 @@
+{
+  "app": "dotnet run --project DispatchAi.Infra",
+  "context": {
+    "@aws-cdk/core:checkSecretUsage": true,
+    "cli-telemetry": false
+  }
+}

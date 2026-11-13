@@ -54,6 +54,13 @@ See proposal.md for why. What exists today, from the code:
   as the repo's tool rule requires.
 - *Alternatives considered:* two stacks (data and app) give the same retention with more cross-stack plumbing; SAM
   and Terraform were rejected by the owner.
+- *Built in task 1.1:*
+  - **Pinned versions** (each at least two weeks old on 2026-11-13): `Amazon.CDK.Lib` 2.275.0 (published 2026-10-26),
+    `Constructs` 10.8.1 (2026-08-03), and the `aws-cdk` CLI 2.1146.1 (2026-10-22). The CLI's telemetry is off in
+    `infra/cdk.json`.
+  - **Where the tests live:** `tests/DispatchAi.Infra.Tests`, not `infra/`, so they inherit the repository's test
+    settings.
+  - **The key names** come from `DispatchTable`, the same constants as `init-table`.
 
 ### H2. The function
 
