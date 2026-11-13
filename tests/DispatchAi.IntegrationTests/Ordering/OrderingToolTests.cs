@@ -309,6 +309,24 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
         Assert.Equal(("Chicken biryani", "$14.00"), (first["name"]!.GetValue<string>(), first["price"]!.GetValue<string>()));
         Assert.Equal("Portion (required): Single, Family (+$12.00); Spice level (required): Mild, Medium, Hot", first["choices"]!.GetValue<string>());
         Assert.Equal(2, answer["items"]!.AsArray().Count);
+        Assert.Equal(0, answer["more"]!.GetValue<int>());
+        Assert.Equal("Name these dishes with their prices only, no descriptions or choices. Describe a dish or its choices only when the caller asks. Never invent others.", Say(answer));
+    }
+
+    // order-call-steps task 2.1, spec "What biryanis do you have": at most four, and how many more.
+    [Fact]
+    public async Task A_menu_question_gets_four_dishes_and_how_many_more()
+    {
+        string[] names = ["Chicken biryani", "Mutton biryani", "Veg biryani", "Egg biryani", "Prawn biryani", "Paneer biryani"];
+        var menu = new Menu([new MenuCategory("ct_biryaniaaa", "Biryanis",
+            [.. names.Select((n, i) => new MenuItem($"it_biryani{i:D4}", n, "Slow-cooked with saffron rice.", 1200 + i * 100, [], true, null, []))])]);
+        var (_, number, call) = await RestaurantCallAsync(menu);
+
+        var answer = await ToolAsync(number, call, "search_menu", new { query = "what biryanis do you have" });
+
+        Assert.Equal(names[..4], answer["items"]!.AsArray().Select(i => i!["name"]!.GetValue<string>()));
+        Assert.Equal(2, answer["more"]!.GetValue<int>());
+        Assert.Equal("Name these dishes with their prices only, no descriptions or choices, say there are 2 more and offer them. Describe a dish or its choices only when the caller asks. Never invent others.", Say(answer));
     }
 
     // ========== task 3.1: placing (design P5) ==========
@@ -320,8 +338,21 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
         return await ToolAsync(number, call, "review_order");
     }
 
-    private static object Place(string name = "Priya", bool agreed = true, string pickup = "asap", string? phone = null, bool consent = true) =>
-        phone is null ? new { name, callerAgreed = agreed, pickup, textConfirmation = consent } : new { name, callerAgreed = agreed, pickup, phone, textConfirmation = consent };
+    /// <summary>A place_order call as the assistant makes it once every question is answered (order-call-steps S1).</summary>
+    private static object Place(string name = "Priya", bool agreed = true, string pickup = "asap", string? phone = null, bool consent = true)
+    {
+        var arguments = new Dictionary<string, object> { ["name"] = name, ["callerAgreed"] = agreed, ["pickup"] = pickup, ["textConfirmation"] = consent };
+        if (phone is null)
+        {
+            arguments["callbackConfirmed"] = true; // the caller confirmed the number they are calling from
+        }
+        else
+        {
+            arguments["phone"] = phone;
+        }
+
+        return arguments;
+    }
 
     private async Task<Application.Conversations.Conversation?> ConversationOfAsync(string tenantId, string callId)
     {
@@ -564,6 +595,110 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
         Assert.Equal(("C-101", "C-101"), (a["number"]!.GetValue<string>(), b["number"]!.GetValue<string>()));
     }
 
+    // ========== order-call-steps task 1.1: the caller's answers before placing (S1, S2) ==========
+
+    private static string[] Missing(JsonNode answer) => [.. answer["missing"]!.AsArray().Select(m => m!.GetValue<string>())];
+
+    // spec: "Placed without asking" (found on the owner's real call B, 2026-11-12)
+    [Fact]
+    public async Task An_order_placed_without_asking_is_refused_naming_every_question()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+
+        var answer = await ToolAsync(number, call, "place_order", new { name = "Ram", callerAgreed = true });
+
+        Assert.Equal(("not_placed", "missing_answers"), (answer["action"]!.GetValue<string>(), answer["reason"]!.GetValue<string>()));
+        Assert.Equal(["callback", "pickup", "text"], Missing(answer));
+        Assert.Equal(
+            "Before placing the order, ask the caller: whether the number they are calling from is the best callback number (callbackConfirmed true, or the number they give as phone); "
+            + "when they would like to pick it up, as soon as possible or a time today (pickup); whether they would like a text confirmation (textConfirmation true or false). "
+            + "Then call place_order again with their answers.",
+            Say(answer));
+        Assert.Null(await OrderOfAsync(tenant, call));
+        Assert.Empty(EmailsOf(tenant));
+    }
+
+    [Theory]
+    [InlineData("callback")]
+    [InlineData("pickup")]
+    [InlineData("text")]
+    public async Task Each_missing_answer_alone_is_refused(string left)
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+        var arguments = new Dictionary<string, object> { ["name"] = "Ram", ["callerAgreed"] = true, ["callbackConfirmed"] = true, ["pickup"] = "asap", ["textConfirmation"] = false };
+        arguments.Remove(left switch { "callback" => "callbackConfirmed", "pickup" => "pickup", _ => "textConfirmation" });
+
+        var answer = await ToolAsync(number, call, "place_order", arguments);
+
+        Assert.Equal([left], Missing(answer));
+        Assert.Null(await OrderOfAsync(tenant, call));
+    }
+
+    [Theory]
+    [InlineData("\"yes\"")]
+    [InlineData("1")]
+    [InlineData("null")]
+    public async Task A_text_answer_that_is_not_true_or_false_is_asked_again(string value)
+    {
+        var (_, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+        var arguments = JsonNode.Parse($$"""{ "name": "Ram", "callerAgreed": true, "callbackConfirmed": true, "pickup": "asap", "textConfirmation": {{value}} }""");
+
+        var answer = await ToolAsync(number, call, "place_order", arguments);
+
+        Assert.Equal(["text"], Missing(answer));
+    }
+
+    // spec: "Questions named after the read-back" (order-call-steps task 1.2)
+    [Fact]
+    public async Task The_read_back_names_the_questions_that_come_next()
+    {
+        var (_, number, call) = await RestaurantCallAsync();
+
+        var review = await ReadyAsync(number, call);
+
+        Assert.Equal("review", review["action"]!.GetValue<string>());
+        Assert.Equal(
+            "Read readBack to the caller word for word, then ask if it is all correct. If they change anything, update it and call review_order again. "
+            + "When they agree, ask: the name for the order; whether the number they are calling from is the best callback number; "
+            + "when they would like to pick it up, as soon as possible or a time today; and whether they would like a text confirmation. "
+            + "Then call place_order with callerAgreed true and their answers.",
+            Say(review));
+    }
+
+    // spec: "All answered"
+    [Fact]
+    public async Task All_answered_with_no_text_places_for_asap_at_the_calling_number()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+
+        var answer = await ToolAsync(number, call, "place_order", new { name = "Ram", callerAgreed = true, callbackConfirmed = true, pickup = "asap", textConfirmation = false });
+
+        Assert.Equal(("placed", "6:20 PM"), (answer["action"]!.GetValue<string>(), answer["pickup"]!.GetValue<string>()));
+        var order = (await OrderOfAsync(tenant, call))!;
+        Assert.Equal((false, (await ConversationOfAsync(tenant, call))!.CallerNumber), (order.TextConsent, order.CustomerPhone));
+        var text = await RecordAsync(tenant, call, Application.Notifications.NotificationKind.OrderConfirmation);
+        Assert.Equal(Application.Notifications.NotificationService.NoConsent, text.Reason);
+    }
+
+    // spec: "Another number given"
+    [Fact]
+    public async Task Another_number_given_is_the_callback_and_gets_the_text()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        var phone = UniquePhone();
+        await ReadyAsync(number, call);
+
+        var answer = await ToolAsync(number, call, "place_order", new { name = "Ram", callerAgreed = true, phone, pickup = "7:00 PM", textConfirmation = true });
+
+        Assert.Equal(("placed", "7:00 PM"), (answer["action"]!.GetValue<string>(), answer["pickup"]!.GetValue<string>()));
+        Assert.Equal(phone, (await OrderOfAsync(tenant, call))!.CustomerPhone);
+        Assert.Single(host.Texts.Sent, t => t.To == phone);
+    }
+
     // ========== task 4.1: the assistant request (design P2) ==========
 
     private async Task<(IReadOnlyList<string> Tools, string Prompt)> AssistantAsync(string numberId)
@@ -637,6 +772,13 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
         Assert.Equal(
             "L1: 2 × Chicken biryani (Family, Hot), $52.00. L2: 2 × Mango lassi, note: nut allergy, $9.00. Subtotal $61.00, tax $5.03, total $66.03.",
             review["readBack"]!.GetValue<string>());
+
+        // As on the owner's real call B: the assistant skips the questions. It is told what to ask (order-call-steps).
+        var skipped = await ToolAsync(number, call, "place_order", new { name = "Priya", callerAgreed = true });
+        Assert.Equal(["callback", "pickup", "text"], Missing(skipped));
+        Assert.Empty(EmailsOf(tenant));
+
+        // "Text me at this other number, as soon as possible, please."
         var placed = await ToolAsync(number, call, "place_order", Place(phone: phone));
         Assert.Equal(("placed", "C-101", "$66.03"), (placed["action"]!.GetValue<string>(), placed["number"]!.GetValue<string>(), placed["total"]!.GetValue<string>()));
 

@@ -98,6 +98,9 @@ public static class OrderArguments
 
 public sealed class SearchMenuTool(OrderingService ordering) : IVapiTool
 {
+    /// <summary>The most dishes in one answer (order-call-steps S5): about 6–8 seconds of speech.</summary>
+    public const int MenuSearchLimit = 4;
+
     public string Name => AssistantTools.SearchMenu;
 
     public string Fallback => "The menu cannot be searched right now. Apologise and offer to transfer the caller.";
@@ -109,7 +112,8 @@ public sealed class SearchMenuTool(OrderingService ordering) : IVapiTool
             return OrderReplies.For(new OrderStep.NotTakingOrders());
         }
 
-        var found = MenuMatcher.Search(menu.Menu, OrderArguments.Text(arguments, "query"));
+        var all = MenuMatcher.Search(menu.Menu, OrderArguments.Text(arguments, "query"), int.MaxValue);
+        var found = all.Take(MenuSearchLimit).ToList();
         return ToolOutcome.Ok(new JsonObject
         {
             ["action"] = "results",
@@ -121,7 +125,12 @@ public sealed class SearchMenuTool(OrderingService ordering) : IVapiTool
                 ["choices"] = string.Join("; ", f.Item.ChoiceGroups.Select(g => $"{g.Name}{(g.Required ? " (required)" : "")}: {OrderReplies.Options(g)}")),
                 ["soldOut"] = menu.SoldOut.Contains(f.Item.Id),
             })]),
-            ["say"] = found.Count == 0 ? "Nothing on the menu matches. Ask what else they would like." : "Describe the matches briefly; never invent others.",
+            ["more"] = all.Count - found.Count,
+            ["say"] = found.Count == 0
+                ? "Nothing on the menu matches. Ask what else they would like."
+                : "Name these dishes with their prices only, no descriptions or choices"
+                    + (all.Count > found.Count ? $", say there are {all.Count - found.Count} more and offer them" : "")
+                    + ". Describe a dish or its choices only when the caller asks. Never invent others.",
         }.ToJsonString());
     }
 }
@@ -171,6 +180,13 @@ public sealed class RemoveItemTool(OrderingService ordering) : IVapiTool
 
 public sealed class ReviewOrderTool(OrderingService ordering) : IVapiTool
 {
+    /// <summary>The read-back, then the questions place_order needs (order-call-steps S4).</summary>
+    public const string ReviewSay =
+        "Read readBack to the caller word for word, then ask if it is all correct. If they change anything, update it and call review_order again. "
+        + "When they agree, ask: the name for the order; whether the number they are calling from is the best callback number; "
+        + "when they would like to pick it up, as soon as possible or a time today; and whether they would like a text confirmation. "
+        + "Then call place_order with callerAgreed true and their answers.";
+
     public string Name => AssistantTools.ReviewOrder;
 
     public string Fallback => "The order could not be read back. Apologise and try once more.";
@@ -189,7 +205,7 @@ public sealed class ReviewOrderTool(OrderingService ordering) : IVapiTool
             {
                 ["action"] = "review",
                 ["readBack"] = OrderingService.ReadBack(reviewed.Session, reviewed.Totals),
-                ["say"] = "Read readBack to the caller word for word, then ask if it is all correct. If they change anything, update it and call review_order again.",
+                ["say"] = ReviewSay,
             }.ToJsonString());
     }
 }
@@ -204,14 +220,19 @@ public sealed class PlaceOrderTool(OrderingService ordering, CallAlertTrigger al
 
     public async Task<ToolOutcome> ExecuteAsync(JsonElement arguments, ToolCallContext context, CancellationToken cancellationToken)
     {
-        var agreed = arguments.ValueKind == JsonValueKind.Object && arguments.TryGetProperty("callerAgreed", out var a) && a.ValueKind == JsonValueKind.True;
+        static bool True(JsonElement arguments, string name) =>
+            arguments.ValueKind == JsonValueKind.Object && arguments.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
+
         var result = await ordering.PlaceAsync(
             context.Conversation,
-            ToolArguments.CallerName(arguments),
-            ToolArguments.GivenPhone(arguments) ?? context.CallerNumber,
-            OrderArguments.Text(arguments, "pickup", 20),
-            agreed,
-            ToolArguments.TextConsent(arguments),
+            new PlaceRequest(
+                ToolArguments.CallerName(arguments),
+                ToolArguments.GivenPhone(arguments),
+                context.CallerNumber,
+                True(arguments, "callbackConfirmed"),
+                OrderArguments.Text(arguments, "pickup", 20),
+                True(arguments, "callerAgreed"),
+                ToolArguments.TextAnswer(arguments)),
             cancellationToken);
         if (result is PlaceResult.Placed)
         {
@@ -230,7 +251,13 @@ public sealed class PlaceOrderTool(OrderingService ordering, CallAlertTrigger al
                 ["say"] = $"Tell the caller the order number, said as \"{OrderNumbers.Spoken(placed.Order.Number)}\", the total {OrderPricing.Money(placed.Order.Totals.TotalCents)}, "
                     + $"and that it will be ready about {placed.Order.PickupLocal.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture)}. Payment is at pickup. Never place it again.",
             },
-            PlaceResult.Refused refused => new JsonObject { ["action"] = "not_placed", ["reason"] = refused.Reason, ["say"] = refused.Say },
+            PlaceResult.Refused refused => new JsonObject
+            {
+                ["action"] = "not_placed",
+                ["reason"] = refused.Reason,
+                ["missing"] = refused.Missing is { } missing ? new JsonArray([.. missing.Select(m => (JsonNode)m)]) : null,
+                ["say"] = refused.Say,
+            },
             _ => throw new InvalidOperationException("Unknown place result."),
         }).ToJsonString());
     }

@@ -480,6 +480,21 @@ public sealed class AssistantBuilderTests
 
         throw new InvalidOperationException("Repository root (DispatchAi.slnx) not found.");
     }
+
+    // order-call-steps task 1.2 (S1): place_order needs the caller's answers, and says so in its schema.
+    [Fact]
+    public void Place_order_requires_the_pickup_and_text_answers_and_offers_the_callback_confirmation()
+    {
+        var restaurantTools = new HashSet<string>(StringComparer.Ordinal) { "place_order" };
+        var tools = VapiAssistantBuilder.Build(Build(Profile(), Effective("plumbing")), new VapiAssistantOptions(), ToolServer, Secret, KeyTerms, restaurantTools)["assistant"]!["model"]!["tools"]!.AsArray();
+        var place = tools.Single(t => t!["type"]!.GetValue<string>() == "function")!;
+        var properties = place["function"]!["parameters"]!["properties"]!.AsObject();
+
+        Assert.Equal(["name", "pickup", "callerAgreed", "textConfirmation"], Required(place));
+        Assert.Equal("boolean", properties["callbackConfirmed"]!["type"]!.GetValue<string>());
+        Assert.Equal("boolean", properties["textConfirmation"]!["type"]!.GetValue<string>());
+        Assert.Contains("false for no", properties["textConfirmation"]!["description"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
 }
 
 internal static class JsonNodeListExtensions

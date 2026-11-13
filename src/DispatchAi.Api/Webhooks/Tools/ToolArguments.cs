@@ -132,6 +132,20 @@ public static class ToolArguments
         && consent.ValueKind == JsonValueKind.True;
 
     /// <summary>
+    /// The caller's answer about a text for <c>place_order</c> (order-call-steps S1): <c>true</c>, <c>false</c>, or null
+    /// when missing or not a boolean, so that a question never asked is not taken for a no.
+    /// </summary>
+    public static bool? TextAnswer(JsonElement arguments) =>
+        arguments.ValueKind == JsonValueKind.Object && arguments.TryGetProperty("textConfirmation", out var answer)
+            ? answer.ValueKind switch
+            {
+                JsonValueKind.True => true,
+                JsonValueKind.False => false,
+                _ => null,
+            }
+            : null;
+
+    /// <summary>
     /// Words the model uses when it has no name (found on a real test call: a booking for "Caller"). Treated as no name,
     /// so the tool asks for it.
     /// </summary>

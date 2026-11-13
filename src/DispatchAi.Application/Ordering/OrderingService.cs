@@ -56,12 +56,30 @@ public sealed record CallMenu(Menu Menu, long Version, IReadOnlySet<string> Sold
     public OrderingSettings Ordering => Profile.Ordering ?? OrderingSettings.Defaults;
 }
 
+/// <summary>
+/// What the assistant sends to place an order (order-call-steps S1). The caller's answers are kept apart from what is
+/// known anyway, so a skipped question is never taken for an answer.
+/// </summary>
+/// <param name="GivenPhone">A number the caller gave, or null.</param>
+/// <param name="CallerNumber">The call's caller ID, used when the caller confirmed it.</param>
+/// <param name="CallbackConfirmed">The caller said the number they are calling from is the best one.</param>
+/// <param name="Pickup">"asap", or a time today such as "18:40" or "6:40 PM"; null when not asked.</param>
+/// <param name="TextConsent">The caller's yes or no to a text; null when not asked.</param>
+public sealed record PlaceRequest(
+    string? Name, string? GivenPhone, string? CallerNumber, bool CallbackConfirmed, string? Pickup, bool CallerAgreed, bool? TextConsent)
+{
+    public const string Callback = "callback";
+    public const string PickupAnswer = "pickup";
+    public const string Text = "text";
+}
+
 public abstract record PlaceResult
 {
     public sealed record Placed(PlacedOrder Order, bool AlreadyPlaced) : PlaceResult;
 
     /// <summary>Not placed; <see cref="Reason"/> is a short code, <see cref="Say"/> what to tell the caller.</summary>
-    public sealed record Refused(string Reason, string Say) : PlaceResult;
+    /// <param name="Missing">For <c>missing_answers</c>: <c>callback</c>, <c>pickup</c>, <c>text</c>, in the order to ask.</param>
+    public sealed record Refused(string Reason, string Say, IReadOnlyList<string>? Missing = null) : PlaceResult;
 }
 
 public abstract record OrderStep
@@ -234,11 +252,11 @@ public sealed class OrderingService(
     /// Places the order (design P5) after every check, each with its own words for the caller. A call places one order:
     /// the session is claimed before the order is created, so a second attempt gets the same order back.
     /// </summary>
-    /// <param name="pickup">"asap", or a time today such as "18:40" or "6:40 PM".</param>
-    public async Task<PlaceResult> PlaceAsync(
-        Conversation conversation, string? name, string? phone, string? pickup, bool callerAgreed, bool textConsent, CancellationToken cancellationToken = default)
+    public async Task<PlaceResult> PlaceAsync(Conversation conversation, PlaceRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(conversation);
+        ArgumentNullException.ThrowIfNull(request);
+        var name = request.Name;
         if (await MenuForCallAsync(conversation, cancellationToken) is not { } menu || !menu.Ordering.AcceptingOrders)
         {
             return Refuse("not_taking_orders", "Say orders cannot be taken by phone right now, give the opening hours, and offer transfer_to_person.");
@@ -261,7 +279,7 @@ public sealed class OrderingService(
             return Refuse("not_reviewed", "The order changed since it was read back, or was never read back. Call review_order, read it to the caller, and ask if it is correct.");
         }
 
-        if (!callerAgreed)
+        if (!request.CallerAgreed)
         {
             return Refuse("not_agreed", "Ask the caller to confirm the order as read back before placing it.");
         }
@@ -271,6 +289,14 @@ public sealed class OrderingService(
             return Refuse("name", "Ask for the name for the order.");
         }
 
+        // The caller's answers, never assumed (order-call-steps S1, S2): all missing ones are named at once.
+        if (MissingAnswers(request) is { Count: > 0 } missing)
+        {
+            return new PlaceResult.Refused("missing_answers", "Before placing the order, ask the caller: " + string.Join("; ", missing.Select(Question)) + ". Then call place_order again with their answers.", missing);
+        }
+
+        var phone = request.GivenPhone ?? request.CallerNumber;
+        var pickup = request.Pickup;
         if (string.IsNullOrWhiteSpace(phone))
         {
             return Refuse("phone", "Ask for a callback number for the order.");
@@ -326,7 +352,7 @@ public sealed class OrderingService(
 
         var localDate = DateOnly.FromDateTime(menu.LocalNow.DateTime);
         var number = OrderNumbers.For(localDate, await orders.NextSequenceAsync(localDate, cancellationToken));
-        var order = new PlacedOrder(orderId, number, session.Lines, totals, name.Trim(), callback, pickupLocal, time.GetUtcNow(), conversation.Id, menu.Version, textConsent);
+        var order = new PlacedOrder(orderId, number, session.Lines, totals, name.Trim(), callback, pickupLocal, time.GetUtcNow(), conversation.Id, menu.Version, request.TextConsent == true);
         if (!await orders.SaveAsync(order, cancellationToken))
         {
             return await orders.GetAsync(orderId, cancellationToken) is { } other
@@ -387,6 +413,36 @@ public sealed class OrderingService(
     }
 
     private static PlaceResult.Refused Refuse(string reason, string say) => new(reason, say);
+
+    /// <summary>The questions the caller has not answered, in the order to ask them (order-call-steps S2).</summary>
+    public static IReadOnlyList<string> MissingAnswers(PlaceRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var missing = new List<string>();
+        if (request.GivenPhone is null && !request.CallbackConfirmed)
+        {
+            missing.Add(PlaceRequest.Callback);
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Pickup))
+        {
+            missing.Add(PlaceRequest.PickupAnswer);
+        }
+
+        if (request.TextConsent is null)
+        {
+            missing.Add(PlaceRequest.Text);
+        }
+
+        return missing;
+    }
+
+    private static string Question(string missing) => missing switch
+    {
+        PlaceRequest.Callback => "whether the number they are calling from is the best callback number (callbackConfirmed true, or the number they give as phone)",
+        PlaceRequest.PickupAnswer => "when they would like to pick it up, as soon as possible or a time today (pickup)",
+        _ => "whether they would like a text confirmation (textConfirmation true or false)",
+    };
 
     /// <summary>Applies a change with the session's version check, retrying once on a concurrent change. A change clears the review.</summary>
     private async Task<OrderStep> UpdateAsync(string conversationId, CallMenu menu, Func<OrderSession, (OrderSession Session, OrderLine? Line)> change, CancellationToken cancellationToken, bool keepReview = false)

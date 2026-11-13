@@ -13,13 +13,19 @@ are **paid at pickup**: no delivery, and no payment over the phone.
    The whole call orders from that version, even if a new one is published during the call.
 2. **The caller orders.** For each dish the assistant calls `add_item`. The server finds the dish by name, checks it
    is on the menu, available now and not sold out, and asks for any required choice ("Portion is required: Single,
-   Family +$12.00"). A dish not on the menu is refused, with similar dishes offered.
+   Family +$12.00"). A dish not on the menu is refused, with similar dishes offered. Asked what there is, the
+   assistant names at most four dishes with their prices, then offers more (`search_menu` returns four and says how
+   many more match).
 3. **Changes.** `change_item` and `remove_item` work on a line (L1, L2…).
 4. **The read-back.** `review_order` returns the whole order with its subtotal, tax and total. The assistant reads it
-   word for word and asks if it is right. Every price comes from the server; the assistant never adds up.
-5. **Placing.** With the name, the callback number, the pickup time and the caller's yes, `place_order` places the
-   order once. It answers with the number, the total and the pickup time, which the assistant tells the caller.
-6. **After placing.** The kitchen email and the caller's text are sent at once, and the call is stored as
+   word for word and asks if it is right. Every price comes from the server; the assistant never adds up. The answer
+   also lists the questions that come next.
+5. **The questions.** Once the caller agrees, the assistant asks the name, whether the number they are calling from
+   is the best callback number, when they will pick it up (as soon as possible or a time today), and whether they
+   would like a text.
+6. **Placing.** With the caller's yes and their answers, `place_order` places the order once. It answers with the
+   number, the total and the pickup time, which the assistant tells the caller.
+7. **After placing.** The kitchen email and the caller's text are sent at once, and the call is stored as
    **Order placed**.
 
 A caller can ask for a person at any time: `transfer_to_person`, as for every business ([live-transfer.md](live-transfer.md)).
@@ -35,7 +41,8 @@ The prompt asks the assistant to follow these rules; the server enforces them, w
 | **Server prices** | Item price plus choice prices, in whole cents. Tax is the restaurant's rate on the subtotal, rounded half up to the cent. |
 | **Read back before placing** | Placing is refused before `review_order`, and again after any change since. |
 | **The caller agreed** | `callerAgreed` must be true. |
-| **Name and callback number** | Both are needed. The number is stored in full form (+12175550142); one that is not a valid number is asked again. The caller ID is used if no other number is given. |
+| **The caller's answers** | Never assumed (found on a real call, 2026-11-12): the pickup time (`pickup`), the callback number (`callbackConfirmed: true` for the calling number, or another `phone`) and a text (`textConfirmation` true or false). Any missing: refused with `missing_answers`, naming all of them at once. |
+| **Name and callback number** | Both are needed. The number is stored in full form (+12175550142); one that is not a valid number is asked again. |
 | **Pickup time** | "As soon as possible" is now plus the preparation time, rounded up to 5 minutes. A requested time must be today, at least the preparation time away, and within opening hours. Orders stop the "last orders" minutes before closing. |
 | **Limits** | More items or a higher total than the restaurant allows: offered a transfer instead. |
 | **Sold out during the call** | Checked again when placing: the caller is told, and nothing is placed. |

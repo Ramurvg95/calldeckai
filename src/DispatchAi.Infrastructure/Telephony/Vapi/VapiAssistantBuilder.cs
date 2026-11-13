@@ -419,12 +419,14 @@ public static class VapiAssistantBuilder
                             new JsonObject
                             {
                                 ["name"] = Text("The name for the order."),
-                                ["phone"] = Text("Optional callback number; the caller's own number is used if omitted."),
-                                ["pickup"] = Text("'asap', or a time today such as '6:40 PM'."),
+                                ["callbackConfirmed"] = new JsonObject { ["type"] = "boolean", ["description"] = "True only if the caller said the number they are calling from is the best callback number." },
+                                ["phone"] = Text("The callback number the caller gave, if not the number they are calling from."),
+                                ["pickup"] = Text("When the caller said they will pick it up: 'asap', or a time today such as '6:40 PM'."),
                                 ["callerAgreed"] = new JsonObject { ["type"] = "boolean", ["description"] = "True only if the caller said yes to the read-back." },
-                                ["textConfirmation"] = TextConsent(),
+                                // order-call-steps S1: the caller's answer either way; never left out.
+                                ["textConfirmation"] = new JsonObject { ["type"] = "boolean", ["description"] = "The caller's answer to a text confirmation: true for yes, false for no." },
                             },
-                            "name", "pickup", "callerAgreed"),
+                            "name", "pickup", "callerAgreed", "textConfirmation"),
                         new JsonObject { ["type"] = "endCall" })),
                 },
                 ["serverMessages"] = new JsonArray([.. ServerMessages.Select(m => (JsonNode)m)]),

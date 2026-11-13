@@ -166,6 +166,14 @@ public sealed class RestaurantPromptTests
         Assert.Contains("call `review_order`, read its `readBack` to them word for word", prompt, StringComparison.Ordinal);
         Assert.Contains("Never say a price, subtotal, tax or total that did not come from a tool", prompt, StringComparison.Ordinal);
         Assert.Contains("Call `place_order` once, only after the caller said yes to the read-back", prompt, StringComparison.Ordinal);
+
+        // order-call-steps task 2.1: short menu answers.
+        Assert.Matches(@"When the caller asks what you have, name at most four dishes with their prices, without descriptions", prompt);
+
+        // order-call-steps task 1.2: all four questions, every time, with the arguments they fill.
+        Assert.Matches(@"always ask all four, even if the caller seems in a hurry", prompt);
+        Assert.Matches(@"\(set `callbackConfirmed` to true if yes, or pass the\s+number they give as `phone`\)", prompt);
+        Assert.Matches(@"`textConfirmation` true for yes, false for no\)\. Never assume an\s+answer", prompt);
         Assert.Contains("Never say a dish is safe, free from an allergen, or suitable for an", prompt, StringComparison.Ordinal);
         Assert.Contains("call 911 now", prompt, StringComparison.Ordinal);
     }
