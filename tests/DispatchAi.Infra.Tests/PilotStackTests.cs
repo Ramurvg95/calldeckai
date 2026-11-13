@@ -11,10 +11,12 @@ public sealed class PilotStackTests
     private static readonly Lazy<Template> Pilot = new(() =>
     {
         // A stand-in for the published API: the template only needs a folder to hash.
-        var asset = Directory.CreateTempSubdirectory("pilot-api-").FullName;
-        File.WriteAllText(Path.Combine(asset, "DispatchAi.Api.dll"), "stand-in");
+        var api = Directory.CreateTempSubdirectory("pilot-api-").FullName;
+        File.WriteAllText(Path.Combine(api, "DispatchAi.Api.dll"), "stand-in");
+        var web = Directory.CreateTempSubdirectory("pilot-web-").FullName;
+        File.WriteAllText(Path.Combine(web, "index.html"), "<!doctype html>");
         var app = new App();
-        return Template.FromStack(new PilotStack(app, PilotStack.Name, new PilotSettings(asset), new StackProps { Env = new Amazon.CDK.Environment { Region = PilotStack.PilotRegion } }));
+        return Template.FromStack(new PilotStack(app, PilotStack.Name, new PilotSettings(api, web), new StackProps { Env = new Amazon.CDK.Environment { Region = PilotStack.PilotRegion } }));
     });
 
     private static System.Text.Json.JsonElement Json() =>
@@ -124,15 +126,23 @@ public sealed class PilotStackTests
         Synth().HasResourceProperties("AWS::Logs::LogGroup", new Dictionary<string, object> { ["RetentionInDays"] = 14 });
     }
 
+    /// <summary>The app's function (the others are CDK's own deploy-time helpers).</summary>
+    private static System.Text.Json.JsonElement AppFunction() =>
+        Resources("AWS::Lambda::Function").Single(f => f.GetProperty("Properties").TryGetProperty("Handler", out var h) && h.GetString() == "DispatchAi.Api");
+
     // spec "Looking at the template": the environment names settings, never secret values.
     [Fact]
     public void The_function_environment_holds_only_non_secret_settings()
     {
-        var variables = Resources("AWS::Lambda::Function").Single().GetProperty("Properties").GetProperty("Environment").GetProperty("Variables");
+        var variables = AppFunction().GetProperty("Properties").GetProperty("Environment").GetProperty("Variables");
 
-        Assert.Equal(["ASPNETCORE_ENVIRONMENT", "DynamoDb__TableName", "Ssm__Path", "Vapi__PublicBaseUrl"], variables.EnumerateObject().Select(v => v.Name).Order());
-        Assert.Equal(("Pilot", PilotStack.ParameterPath), (variables.GetProperty("ASPNETCORE_ENVIRONMENT").GetString(), variables.GetProperty("Ssm__Path").GetString()));
-        Assert.DoesNotMatch("(?i)secret|token|password|apikey", Json().GetProperty("Resources").GetRawText().Replace("checkSecretUsage", "", StringComparison.Ordinal));
+        Assert.Equal(
+            ["ASPNETCORE_ENVIRONMENT", "Authentication__Schemes__Bearer__Authority", "Authentication__Schemes__Bearer__ValidAudiences__0", "DynamoDb__TableName",
+             "Notifications__DashboardBaseUrl", "Notifications__FromAddress", "Notifications__Sender", "Ssm__Path", "Vapi__PublicBaseUrl"],
+            variables.EnumerateObject().Select(v => v.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(("Pilot", PilotStack.ParameterPath, "ses"),
+            (variables.GetProperty("ASPNETCORE_ENVIRONMENT").GetString(), variables.GetProperty("Ssm__Path").GetString(), variables.GetProperty("Notifications__Sender").GetString()));
+        Assert.DoesNotMatch("(?i)secret|password|apikey|authtoken", variables.GetRawText());
     }
 
     // spec "A bug tries another table": the table and its index only, and the pilot's own parameters only.
@@ -160,9 +170,127 @@ public sealed class PilotStackTests
     {
         var routes = Resources("AWS::ApiGatewayV2::Route").Select(r => r.GetProperty("Properties").GetProperty("RouteKey").GetString()).Order();
 
-        Assert.Equal(["ANY /api/{proxy+}", "GET /health", "POST /webhooks/vapi"], routes);
+        Assert.Equal(["ANY /api/{proxy+}", "GET /api/calendar/callback", "GET /health", "POST /webhooks/vapi"], routes);
         Synth().HasResourceProperties("AWS::ApiGatewayV2::Api", new Dictionary<string, object> { ["ProtocolType"] = "HTTP" });
         Synth().HasOutput("WebhookUrl", Match.ObjectLike(new Dictionary<string, object> { ["Description"] = "Vapi: the phone number's Server URL" }));
+    }
+
+    // ---------- task 1.3: sign-in, the gateway's token check, email and the website (design H4–H6) ----------
+
+    private static System.Text.Json.JsonElement Properties(string type) => Resources(type).Single().GetProperty("Properties");
+
+    [Fact]
+    public void The_sign_in_pool_is_lite_with_verified_email_optional_mfa_and_kept()
+    {
+        Synth().HasResource("AWS::Cognito::UserPool", new Dictionary<string, object>
+        {
+            ["DeletionPolicy"] = "Retain",
+            ["Properties"] = Match.ObjectLike(new Dictionary<string, object>
+            {
+                ["UserPoolTier"] = "LITE",
+                ["UsernameAttributes"] = new[] { "email" },
+                ["AutoVerifiedAttributes"] = new[] { "email" },
+                ["MfaConfiguration"] = "OPTIONAL",
+                ["EnabledMfas"] = new[] { "SOFTWARE_TOKEN_MFA" },
+                ["DeletionProtection"] = "ACTIVE",
+                ["AdminCreateUserConfig"] = new Dictionary<string, object> { ["AllowAdminCreateUserOnly"] = false },
+            }),
+        });
+        Synth().ResourceCountIs("AWS::Cognito::ManagedLoginBranding", 1);
+    }
+
+    // spec "Signing in": the code grant with PKCE, a public client, no password flows of its own.
+    [Fact]
+    public void The_dashboard_client_has_no_secret_and_only_the_code_grant()
+    {
+        var client = Properties("AWS::Cognito::UserPoolClient");
+
+        Assert.False(client.GetProperty("GenerateSecret").GetBoolean());
+        Assert.Equal(["code"], client.GetProperty("AllowedOAuthFlows").EnumerateArray().Select(f => f.GetString()));
+        Assert.Equal(["ALLOW_REFRESH_TOKEN_AUTH"], client.GetProperty("ExplicitAuthFlows").EnumerateArray().Select(f => f.GetString()));
+        Assert.Equal(["openid", "email", "profile"], client.GetProperty("AllowedOAuthScopes").EnumerateArray().Select(f => f.GetString()));
+        Assert.Contains("/auth/callback", client.GetProperty("CallbackURLs").GetRawText(), StringComparison.Ordinal);
+        Assert.Equal("ENABLED", client.GetProperty("PreventUserExistenceErrors").GetString());
+    }
+
+    // spec "A token from elsewhere": the gateway checks the issuer and the dashboard client before the function runs.
+    [Fact]
+    public void The_gateway_checks_cognito_tokens_on_the_api_except_the_calendar_redirect()
+    {
+        var authorizer = Properties("AWS::ApiGatewayV2::Authorizer");
+        Assert.Equal("JWT", authorizer.GetProperty("AuthorizerType").GetString());
+        Assert.Contains("https://cognito-idp.", authorizer.GetProperty("JwtConfiguration").GetProperty("Issuer").GetRawText(), StringComparison.Ordinal);
+        Assert.Contains("UsersDashboard", authorizer.GetProperty("JwtConfiguration").GetProperty("Audience").GetRawText(), StringComparison.Ordinal);
+
+        var routes = Resources("AWS::ApiGatewayV2::Route").Select(r => r.GetProperty("Properties"))
+            .ToDictionary(r => r.GetProperty("RouteKey").GetString()!, r => r.TryGetProperty("AuthorizationType", out var t) ? t.GetString() : "NONE");
+        Assert.Equal("JWT", routes["ANY /api/{proxy+}"]);
+        Assert.Equal("NONE", routes["GET /api/calendar/callback"]);
+        Assert.Equal("NONE", routes["POST /webhooks/vapi"]); // checked by its own secret
+        Assert.Equal("NONE", routes["GET /health"]);
+    }
+
+    [Fact]
+    public void The_website_bucket_is_private_and_read_only_by_cloudfront()
+    {
+        Synth().HasResourceProperties("AWS::S3::Bucket", new Dictionary<string, object>
+        {
+            ["PublicAccessBlockConfiguration"] = new Dictionary<string, object>
+            {
+                ["BlockPublicAcls"] = true, ["BlockPublicPolicy"] = true, ["IgnorePublicAcls"] = true, ["RestrictPublicBuckets"] = true,
+            },
+        });
+        Synth().ResourceCountIs("AWS::CloudFront::OriginAccessControl", 1);
+        var policy = Properties("AWS::S3::BucketPolicy").GetProperty("PolicyDocument").GetProperty("Statement").EnumerateArray().ToList();
+        var reads = policy.Where(st => st.GetProperty("Effect").GetString() == "Allow" && st.GetRawText().Contains("s3:GetObject", StringComparison.Ordinal)).ToList();
+        Assert.Contains(reads, st => st.GetProperty("Principal").GetRawText().Contains("cloudfront.amazonaws.com", StringComparison.Ordinal));
+        Assert.DoesNotContain(policy, st => st.GetProperty("Effect").GetString() == "Allow" && st.GetProperty("Principal").GetRawText() is "\"*\"" or "{\"AWS\":\"*\"}");
+        Assert.DoesNotContain("WebsiteConfiguration", Properties("AWS::S3::Bucket").GetRawText(), StringComparison.Ordinal);
+    }
+
+    // design H4: the API through the dashboard's own address, never cached, with the token passed on.
+    [Fact]
+    public void Api_calls_through_cloudfront_are_never_cached_and_keep_the_token()
+    {
+        const string cachingDisabled = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"; // AWS managed policy ids
+        const string allViewerExceptHost = "b689b0a8-53d0-40ab-baf2-68738e2966ac";
+        var config = Properties("AWS::CloudFront::Distribution").GetProperty("DistributionConfig");
+
+        var api = Assert.Single(config.GetProperty("CacheBehaviors").EnumerateArray());
+        Assert.Equal(("/api/*", cachingDisabled, allViewerExceptHost, "https-only"),
+            (api.GetProperty("PathPattern").GetString(), api.GetProperty("CachePolicyId").GetString(), api.GetProperty("OriginRequestPolicyId").GetString(), api.GetProperty("ViewerProtocolPolicy").GetString()));
+        Assert.Contains("POST", api.GetProperty("AllowedMethods").EnumerateArray().Select(m => m.GetString()));
+
+        var site = config.GetProperty("DefaultCacheBehavior");
+        Assert.Equal("redirect-to-https", site.GetProperty("ViewerProtocolPolicy").GetString());
+        Assert.Equal("viewer-request", Assert.Single(site.GetProperty("FunctionAssociations").EnumerateArray()).GetProperty("EventType").GetString());
+        Assert.False(config.TryGetProperty("CustomErrorResponses", out _)); // they would hide the API's real 403 and 404
+    }
+
+    // design H5, spec "A bug tries another table" for email: the function sends only from the verified sender.
+    [Fact]
+    public void Email_goes_only_from_the_verified_sender()
+    {
+        Synth().HasResourceProperties("AWS::SES::EmailIdentity", new Dictionary<string, object> { ["EmailIdentity"] = new Dictionary<string, object> { ["Ref"] = "SenderEmail" } });
+        var send = Assert.Single(Statements(), s => s.Actions.Contains("ses:SendEmail"));
+        Assert.Equal(["ses:SendEmail"], send.Actions);
+        var statement = Resources("AWS::IAM::Policy")
+            .SelectMany(p => p.GetProperty("Properties").GetProperty("PolicyDocument").GetProperty("Statement").EnumerateArray())
+            .Single(st => st.GetRawText().Contains("ses:SendEmail", StringComparison.Ordinal));
+        Assert.Equal("{\"Ref\":\"SenderEmail\"}", statement.GetProperty("Condition").GetProperty("StringEquals").GetProperty("ses:FromAddress").GetRawText());
+    }
+
+    // spec "Looking at the template": /config.json holds public sign-in values only.
+    [Fact]
+    public void The_dashboard_config_has_only_public_sign_in_values()
+    {
+        var deployment = Properties("Custom::CDKBucketDeployment");
+        var markers = deployment.GetProperty("SourceMarkers").GetRawText();
+
+        Assert.Contains("UsersDashboard", markers, StringComparison.Ordinal); // the client id
+        Assert.DoesNotMatch("(?i)secret|password|BudgetEmail|SenderEmail", markers);
+        Synth().HasOutput("DashboardUrl", Match.AnyValue());
+        Synth().HasOutput("UserPoolId", Match.AnyValue());
     }
 
     // design H9: nothing that costs money while idle.

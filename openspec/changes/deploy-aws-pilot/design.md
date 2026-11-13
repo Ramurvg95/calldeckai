@@ -118,6 +118,19 @@ See proposal.md for why. What exists today, from the code:
 - **Runtime settings:** the web app reads `/config.json` (Cognito domain, client id, redirect URLs), which the stack
   writes into the bucket at deploy. The same web build works for any stack, with no rebuild per environment.
 
+*Built in task 1.3 (H4, H5, H6):*
+- **Page routes:** the dashboard's own pages (`/menu`, `/join`) get `index.html` from a CloudFront Function on the
+  website behaviour only. Distribution-wide error pages would also turn the API's real 403 and 404 into 200s, and a
+  test forbids them.
+- **One upload:** the web build and `config.json` go up together, so a new build's pruning never removes the
+  config.
+- **Deploy-time helpers:** CDK adds two Lambda functions of its own, one for the upload and one to empty the bucket
+  on teardown. They run only during a deploy.
+- **Deploy-time parameters:** `BudgetEmail`, `MonthlyBudgetUsd`, `SenderEmail` and `AuthDomainPrefix`. None is in
+  the repository.
+- **To verify on the first deploy (task 5.1):** that CloudFront's `AllViewerExceptHostHeader` origin request policy
+  passes `Authorization` to the API. The template is right, but only a real request proves it.
+
 ### H5. Email: SES with one verified sender
 
 - **The sender:** the stack creates an SES email identity for the owner's chosen sender address, and SES sends it a
@@ -125,6 +138,9 @@ See proposal.md for why. What exists today, from the code:
 - **The function's access:** it may `ses:SendEmail` only from that identity.
 - **The sandbox:** SES starts in the sandbox, so recipients must be verified too. For the demo, the kitchen address
   is an inbox the owner verifies. Production access is an owner request to AWS, outside this change.
+- **Permission (task 1.3):** `ses:SendEmail` on `identity/*` with the condition `ses:FromAddress` = the sender. In
+  the sandbox, SES also authorizes against the recipients' identities, so the resource cannot be only the sender's
+  identity. The condition keeps the From address fixed.
 
 ### H6. Sign-in: Cognito Lite with the hosted page, ID token as bearer
 
@@ -135,7 +151,9 @@ See proposal.md for why. What exists today, from the code:
     account sees nothing (ADR 0012);
   - optional TOTP MFA;
   - a Cognito domain prefix, free, for the hosted page.
-- **The app client:** public (no secret), with the authorization code grant and PKCE. Its callback is
+- **The app client:** public (no secret), with the authorization code grant and PKCE. `ExplicitAuthFlows` is only
+  `ALLOW_REFRESH_TOKEN_AUTH` (task 1.3): left unset, Cognito would still allow password (SRP) and custom sign-in
+  through its API with the public client id. Its callback is
   `https://<distribution>/auth/callback`, its sign-out URL `https://<distribution>/`, and its scopes `openid`,
   `email` and `profile`.
 - **Why the ID token:**

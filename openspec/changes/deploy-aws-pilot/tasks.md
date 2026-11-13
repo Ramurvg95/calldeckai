@@ -28,7 +28,7 @@ is shown to fail with the code broken on purpose, then the code restored.
   callback) and sending from the SES identity.* Verify: template tests for each
   permission and for nothing wider (no `*` resource on DynamoDB or SSM), the authorizer only on `/api/*`, the
   environment holding no secret values; break proofs.
-- [ ] 1.3 Add Cognito, the SES identity, and the website (H4, H5, H6): the user pool and the PKCE app client with the
+- [x] 1.3 Add Cognito, the SES identity, and the website (H4, H5, H6): the user pool and the PKCE app client with the
   CloudFront callback URLs, the JWT authorizer on `/api/*` except `GET /api/calendar/callback`, the function's
   permission to send from the SES identity only, the private bucket with OAC, the distribution with `/api/*` to the API uncached, and
   `/config.json` written at deploy. Verify: template tests for the public client with no secret, the code grant
