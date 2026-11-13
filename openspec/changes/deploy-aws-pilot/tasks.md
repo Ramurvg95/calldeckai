@@ -1,0 +1,79 @@
+# Tasks
+
+Nothing here creates, changes or exposes anything in AWS except the tasks marked **AWS (owner-approved)**. Groups 1–4
+run offline: `dotnet build` (0 warnings), `dotnet test`, the web gate and `npx --no-install cdk synth` with no AWS
+credentials. New packages are pinned to versions at least two weeks old, recorded in design.md. Each behaviour's test
+is shown to fail with the code broken on purpose, then the code restored.
+
+## 0. Owner prerequisites (can run alongside groups 1–4)
+
+- [ ] 0.1 **Owner:** review the 7 safety rules (`docs/safety-policy.md`), ideally with a licensed professional, and
+  give each `review.reviewedBy` and `review.reviewedOn` in `workflows/safety-rules.v1.json`. Verify: the API starts
+  with `ASPNETCORE_ENVIRONMENT=Pilot` locally; the existing "unreviewed rules block startup" test still passes.
+- [ ] 0.2 **Owner:** AWS account basics: root user with MFA and no access keys; an IAM Identity Center user for
+  yourself; the AWS CLI v2 installed and `aws configure sso` done; region `us-east-1`; the sender email address
+  chosen for SES. Verify: `aws sts get-caller-identity` shows your user (run by you; the account id is not pasted in
+  chat).
+
+## 1. Infrastructure as code (offline)
+
+- [ ] 1.1 Create `infra/DispatchAi.Infra` and `infra/DispatchAi.Infra.Tests` (H1) with `aws-cdk` pinned in
+  `infra/package.json`: the stack `DispatchAiPilot`, the table (same keys, `GSI1` and TTL as `init-table`,
+  on-demand, retained, deletion protection, point-in-time recovery) and the budget alarm (H9). Verify: template tests
+  for the table schema and its retention, the budget, and the absence of a VPC, NAT gateway and load balancer;
+  `cdk synth` with no credentials; break proof (the retention removed).
+- [ ] 1.2 Add the function and the HTTP API (H2): the publish step, the runtime choice recorded in design.md, the
+  settings, logs kept 14 days, routes (the JWT authorizer on `/api/*` only), and least-privilege IAM (the one table
+  and index, the `/dispatch-ai/pilot/` parameters, SES from the one identity, logs). Verify: template tests for each
+  permission and for nothing wider (no `*` resource on DynamoDB or SSM), the authorizer only on `/api/*`, the
+  environment holding no secret values; break proofs.
+- [ ] 1.3 Add Cognito, the SES identity, and the website (H4, H5, H6): the user pool and the PKCE app client with the
+  CloudFront callback URLs, the private bucket with OAC, the distribution with `/api/*` to the API uncached, and
+  `/config.json` written at deploy. Verify: template tests for the public client with no secret, the code grant
+  only, the bucket not public, `/api/*` uncached with `Authorization` forwarded, `config.json` holding no secret;
+  break proofs.
+
+## 2. The API in the pilot (offline)
+
+- [ ] 2.1 Add the `Pilot` environment (H2, H3): `appsettings.Pilot.json` (SES sender, Cognito authority and audience
+  from the environment, no development settings), loading `/dispatch-ai/pilot/` from SSM when `Ssm:Path` is set.
+  Verify: tests that local runs and tests do not call SSM; that SSM names map to configuration keys (with a fake
+  provider); that in Pilot a `user-jwts` token is refused (401) and a token with the configured issuer and audience
+  is accepted; the Lambda tests pass with `Pilot`; break proofs.
+
+## 3. The dashboard's hosted sign-in (offline)
+
+- [ ] 3.1 Add the Cognito sign-in (H6): `/config.json` read at start, the PKCE redirect and code exchange on
+  `/auth/callback`, the ID token in `sessionStorage`, a 401 sending the person back through sign-in (returning to the
+  page they were on, the join link included), sign-out through Cognito's `/logout`. The development sign-in page is
+  unchanged in `npm run dev`. Verify: Vitest tests for each step (with a fake token endpoint), the state and
+  verifier checked on return, a mismatched state refused, the accessibility test for the callback and sign-in
+  pages; the web gate; break proofs.
+
+## 4. Docs and the offline gate
+
+- [ ] 4.1 Write `docs/aws-pilot.md`: what is created and what it costs, the owner steps in order, the SSM parameter
+  names, deploy, the first admin (H7), the Vapi set-up, the Logs Insights queries for the cold start (H8), switching
+  texts on (H10), and teardown with what it keeps. Update ADR 0011's consequences and `docs/local-development.md`.
+  Verify: the full gate (`dotnet build`, `dotnet test`, the web gate, `cdk synth`, `openspec validate
+  deploy-aws-pilot`) passes, with results recorded here.
+
+## 5. Going live (AWS, owner-approved)
+
+- [ ] 5.1 **Owner:** create the SSM SecureString parameters (the Vapi webhook secret, the Twilio credentials for
+  later). **AWS (owner-approved):** `cdk bootstrap` and the first `cdk deploy`. Verify: the stack outputs (the
+  `execute-api` webhook address, the dashboard address); `/health` answers 200 through both; a webhook without the
+  secret gets 401; a `user-jwts` token gets 401 at `/api/me`.
+- [ ] 5.2 **Owner:** confirm the SES verification email, verify the test kitchen inbox, sign in once on the hosted
+  page, then run `grant-admin <sub>` against the pilot table (H7). Verify: the admin page opens in the hosted
+  dashboard; an invitation email arrives at a verified inbox and its link signs the invited person in to the join
+  page; sign-out asks for the password again.
+- [ ] 5.3 **Owner:** set up Hyderabadi House in the hosted admin page (menu import, ordering settings, the Vapi
+  number), set the Vapi Server URL to the `execute-api` webhook address, and make two real order calls, one after at
+  least an hour without calls. Verify, recorded here: both calls complete with the order email; the assistant
+  request's cold and warm times (p50/p95) against Vapi's 7.5 s; the AWS cost after a week.
+
+## Workflow follow-up
+
+- Archive this change after task 5.3. A custom domain, SES production access and SnapStart (if the measurements need
+  it) are separate changes.
