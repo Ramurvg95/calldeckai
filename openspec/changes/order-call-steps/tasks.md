@@ -32,9 +32,33 @@ purpose, then the code restored.
   - Recorded 2026-11-13: 1523 .NET tests (0 warnings), lint, 231 Vitest tests, the web build and its secret scan,
     and `openspec validate` pass. Real API run on a scratch table: placing without the answers was refused with
     `missing_answers` [callback, pickup, text]; with them it was placed (E-101, $21.65).
-- [ ] 3.2 **Owner:** one real order call in which nothing is volunteered: say only the dishes and "yes" to the
+- [x] 3.2 **Owner:** one real order call in which nothing is volunteered: say only the dishes and "yes" to the
   read-back. Verify, recorded here: the assistant asked the callback number, the pickup time and the text before the
   order number; any menu question was answered with at most four dishes.
+  - Recorded 2026-11-13 (call E-103, 113 s): "What biryanis do you have?" got four names with prices and an offer of
+    more. After the read-back the assistant asked the name, the callback number, the pickup time and a text **in one
+    long turn**; the caller answered three, and while starting the fourth the assistant placed the order with
+    `textConfirmation` false (the text was not answered: the risk named in design.md). The caller asked for pickup
+    "in about an hour": the server stored 9:33 PM, the assistant said 9:30 PM. Tools 13–83 ms; turns 2.0 s average.
+    Follow-ups: tasks 4.1 and 4.2.
+
+## 4. From the owner's call (task 3.2)
+
+- [x] 4.1 One question at a time (S6): `review_order`'s answer and the prompt ask the four questions in order, one per
+  turn, waiting for each answer; `place_order`'s refusal keeps naming every missing one. Verify: the read-back
+  answer's test and a prompt test for the wording; break proofs.
+- [x] 4.2 A requested pickup time rounded up to 5 minutes, and said as the server gives it (S7): `PickupTime` rounds
+  a time such as 9:33 PM up to 9:35 PM (still checked against opening hours and last orders); the placed answer's
+  `say` tells the assistant to say that time exactly. Verify: tests for 9:33 → 9:35, an exact 9:30 kept, rounding past
+  the last-order time refused; the owner's next call, recorded here.
+  - Recorded 2026-11-13 (call E-104, 166 s, after 4.1 and 4.2): after the read-back the assistant asked the name, the
+    callback number, the pickup time and a text **one at a time**, waiting for each answer; the caller's yes to a text
+    was sent (the text went out); "as soon as possible" became 10:55 PM and was said as "10:55 PM", as stored. "What
+    are the options?" got four dishes with prices and an offer of more. The caller did not ask for an odd time, so the
+    9:33 → 9:35 rounding was shown by the tests only. Tools 7–95 ms; turns 2.05 s average.
+  - Seen, not fixed here: the callback question was asked twice in a row; the assistant began a menu answer with "I
+    don't have the full menu list right now" (untrue); for the mutton biryani, "I need only 1" was taken as the
+    "Single" portion without the caller naming it. These are prompt matters for a later change.
 
 ## Workflow follow-up
 

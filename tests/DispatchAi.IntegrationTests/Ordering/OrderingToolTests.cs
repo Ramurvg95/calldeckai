@@ -475,7 +475,8 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
     [Theory]
     [InlineData("17:00", "too_late")] // before now + preparation
     [InlineData("18:10", "too_late")] // only 10 minutes away
-    [InlineData("23:59", "placed")]
+    [InlineData("23:55", "placed")] // the last 5-minute step of a day open until 23:59
+    [InlineData("23:59", "too_late")] // rounds up to midnight: tomorrow (order-call-steps S7)
     [InlineData("7:30 PM", "placed")]
     [InlineData("tomorrow", "too_late")]
     public async Task A_chosen_pickup_time_must_be_possible_today(string pickup, string expected)
@@ -662,10 +663,41 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
         Assert.Equal("review", review["action"]!.GetValue<string>());
         Assert.Equal(
             "Read readBack to the caller word for word, then ask if it is all correct. If they change anything, update it and call review_order again. "
-            + "When they agree, ask: the name for the order; whether the number they are calling from is the best callback number; "
-            + "when they would like to pick it up, as soon as possible or a time today; and whether they would like a text confirmation. "
-            + "Then call place_order with callerAgreed true and their answers.",
+            + "When they agree, ask these one at a time, waiting for each answer before the next: "
+            + "1. the name for the order; 2. whether the number they are calling from is the best callback number; "
+            + "3. when they would like to pick it up, as soon as possible or a time today; 4. whether they would like a text confirmation. "
+            + "Only after all four answers, call place_order with callerAgreed true and their answers.",
             Say(review));
+    }
+
+    // order-call-steps task 4.2 (S7): a requested time is rounded up to 5 minutes, as "asap" is.
+    [Theory]
+    [InlineData("7:03 PM", "7:05 PM")]
+    [InlineData("19:03", "7:05 PM")]
+    [InlineData("7:30 PM", "7:30 PM")]
+    [InlineData("7:56 PM", "8:00 PM")]
+    public async Task A_requested_pickup_time_is_rounded_up_to_five_minutes(string requested, string expected)
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+
+        var answer = await ToolAsync(number, call, "place_order", Place(pickup: requested));
+
+        Assert.Equal(("placed", expected), (answer["action"]!.GetValue<string>(), answer["pickup"]!.GetValue<string>()));
+        Assert.Contains($"ready at {expected} (say this time exactly)", Say(answer), StringComparison.Ordinal);
+        Assert.Equal(expected, (await OrderOfAsync(tenant, call))!.PickupLocal.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public async Task A_time_that_rounds_past_closing_is_refused()
+    {
+        // Tuesday, open until 6:58 PM; 6:56 PM fits as asked, but rounds up to 7:00 PM, after closing.
+        var (_, number, call) = await RestaurantCallAsync(hours: [new BusinessHours(DayOfWeek.Tuesday, new(11, 0), new(18, 58))]);
+        await ReadyAsync(number, call);
+
+        var answer = await ToolAsync(number, call, "place_order", Place(pickup: "6:56 PM"));
+
+        Assert.Equal("not_placed", answer["action"]!.GetValue<string>());
     }
 
     // spec: "All answered"

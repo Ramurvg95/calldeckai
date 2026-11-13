@@ -20,9 +20,9 @@ are **paid at pickup**: no delivery, and no payment over the phone.
 4. **The read-back.** `review_order` returns the whole order with its subtotal, tax and total. The assistant reads it
    word for word and asks if it is right. Every price comes from the server; the assistant never adds up. The answer
    also lists the questions that come next.
-5. **The questions.** Once the caller agrees, the assistant asks the name, whether the number they are calling from
-   is the best callback number, when they will pick it up (as soon as possible or a time today), and whether they
-   would like a text.
+5. **The questions.** Once the caller agrees, the assistant asks, one at a time and waiting for each answer: the
+   name, whether the number they are calling from is the best callback number, when they will pick it up (as soon as
+   possible or a time today), and whether they would like a text.
 6. **Placing.** With the caller's yes and their answers, `place_order` places the order once. It answers with the
    number, the total and the pickup time, which the assistant tells the caller.
 7. **After placing.** The kitchen email and the caller's text are sent at once, and the call is stored as
@@ -43,7 +43,7 @@ The prompt asks the assistant to follow these rules; the server enforces them, w
 | **The caller agreed** | `callerAgreed` must be true. |
 | **The caller's answers** | Never assumed (found on a real call, 2026-11-12): the pickup time (`pickup`), the callback number (`callbackConfirmed: true` for the calling number, or another `phone`) and a text (`textConfirmation` true or false). Any missing: refused with `missing_answers`, naming all of them at once. |
 | **Name and callback number** | Both are needed. The number is stored in full form (+12175550142); one that is not a valid number is asked again. |
-| **Pickup time** | "As soon as possible" is now plus the preparation time, rounded up to 5 minutes. A requested time must be today, at least the preparation time away, and within opening hours. Orders stop the "last orders" minutes before closing. |
+| **Pickup time** | "As soon as possible" is now plus the preparation time, rounded up to 5 minutes. A requested time is rounded up to 5 minutes too (9:33 PM becomes 9:35 PM), and the assistant says it exactly as given. It must be today, at least the preparation time away, and within opening hours. Orders stop the "last orders" minutes before closing. |
 | **Limits** | More items or a higher total than the restaurant allows: offered a transfer instead. |
 | **Sold out during the call** | Checked again when placing: the caller is told, and nothing is placed. |
 | **One order per call** | Placing again, or several attempts at once, return the same order. An attempt cut off mid-way is finished by the next one. A number may be skipped (C-102), but an order is never doubled. |

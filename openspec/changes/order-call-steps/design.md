@@ -91,6 +91,20 @@ callerAgreed true and their answers."
 - *Alternative considered:* remove descriptions from the prompt listing. Rejected: the assistant needs them for "what
   is in the meetha?", and the rule is what matters.
 
+### S6. One question at a time (added after the owner's call, task 3.2)
+
+On the real call the four questions asked in one turn were too much. The caller answered three, and the assistant
+placed the order while they started the fourth, filling the text answer itself. The read-back answer and the prompt
+now ask them **in order, one per turn, waiting for each answer**: name, callback number, pickup time, text. S2 is
+unchanged: a refusal still names every missing answer, so a skipped one is still caught. Only the asking changes.
+
+### S7. Requested pickup times rounded up to 5 minutes
+
+"In about an hour" became 9:33 PM on the server, and the assistant rounded it to "9:30" when speaking. A kitchen
+quotes times in 5-minute steps, and "as soon as possible" is already rounded up to 5 minutes. A requested time is now
+rounded up the same way (9:33 → 9:35), then checked against opening hours and last orders as before. The placed
+answer's `say` asks the assistant to say the time exactly as given.
+
 ## Risks / Trade-offs
 
 - **[The assistant fills the answers without asking]** It could pass `callbackConfirmed: true` or "asap" without

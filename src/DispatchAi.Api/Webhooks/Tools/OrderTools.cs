@@ -180,12 +180,13 @@ public sealed class RemoveItemTool(OrderingService ordering) : IVapiTool
 
 public sealed class ReviewOrderTool(OrderingService ordering) : IVapiTool
 {
-    /// <summary>The read-back, then the questions place_order needs (order-call-steps S4).</summary>
+    /// <summary>The read-back, then the questions place_order needs, one per turn (order-call-steps S4, S6).</summary>
     public const string ReviewSay =
         "Read readBack to the caller word for word, then ask if it is all correct. If they change anything, update it and call review_order again. "
-        + "When they agree, ask: the name for the order; whether the number they are calling from is the best callback number; "
-        + "when they would like to pick it up, as soon as possible or a time today; and whether they would like a text confirmation. "
-        + "Then call place_order with callerAgreed true and their answers.";
+        + "When they agree, ask these one at a time, waiting for each answer before the next: "
+        + "1. the name for the order; 2. whether the number they are calling from is the best callback number; "
+        + "3. when they would like to pick it up, as soon as possible or a time today; 4. whether they would like a text confirmation. "
+        + "Only after all four answers, call place_order with callerAgreed true and their answers.";
 
     public string Name => AssistantTools.ReviewOrder;
 
@@ -249,7 +250,7 @@ public sealed class PlaceOrderTool(OrderingService ordering, CallAlertTrigger al
                 ["total"] = OrderPricing.Money(placed.Order.Totals.TotalCents),
                 ["pickup"] = placed.Order.PickupLocal.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture),
                 ["say"] = $"Tell the caller the order number, said as \"{OrderNumbers.Spoken(placed.Order.Number)}\", the total {OrderPricing.Money(placed.Order.Totals.TotalCents)}, "
-                    + $"and that it will be ready about {placed.Order.PickupLocal.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture)}. Payment is at pickup. Never place it again.",
+                    + $"and that it will be ready at {placed.Order.PickupLocal.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture)} (say this time exactly). Payment is at pickup. Never place it again.",
             },
             PlaceResult.Refused refused => new JsonObject
             {

@@ -369,9 +369,9 @@ public sealed class OrderingService(
     }
 
     /// <summary>
-    /// When the order can be picked up today: asap is now plus the preparation time, rounded up to 5 minutes. It must be
-    /// at least the preparation time away, in an opening interval of today, and no later than its closing time minus
-    /// the last-order margin. Null when not possible.
+    /// When the order can be picked up today: asap is now plus the preparation time, and a requested time is as given;
+    /// both are rounded up to 5 minutes. It must be at least the preparation time away and in an opening interval of
+    /// today, and now must be no later than closing minus the last-order margin. Null when not possible.
     /// </summary>
     public static DateTimeOffset? PickupTime(CallMenu menu, string? requested)
     {
@@ -386,7 +386,9 @@ public sealed class OrderingService(
         }
         else if (TimeOnly.TryParseExact(requested.Trim(), ["HH:mm", "H:mm", "h:mm tt", "h:mmtt", "h tt", "htt"], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at))
         {
-            pickup = new DateTimeOffset(now.Date, now.Offset).Add(at.ToTimeSpan());
+            // Rounded up to 5 minutes, as kitchens quote times and as "asap" is (order-call-steps S7): 9:33 is 9:35.
+            var minutes = (int)Math.Ceiling(at.ToTimeSpan().TotalMinutes / 5) * 5;
+            pickup = new DateTimeOffset(now.Date, now.Offset).AddMinutes(minutes);
             if (pickup < earliest)
             {
                 return null;
