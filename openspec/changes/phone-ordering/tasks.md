@@ -53,6 +53,21 @@ test is shown to fail with the code broken on purpose, then the code restored.
   - Recorded 2026-11-12: 1511 .NET tests (0 warnings), lint, 231 Vitest tests, the web build and its secret scan, and
     `openspec validate` pass. Prompt sizes are in `docs/phone-ordering.md` (example menu 6,105 characters; 150 items
     10,114 for the menu, about 15,200 in all).
-- [ ] 6.2 **Owner:** with the tunnel, give Hyderabadi House a phone number, publish its menu, and make two real order
+- [x] 6.2 **Owner:** with the tunnel, give Hyderabadi House a phone number, publish its menu, and make two real order
   calls (one simple, one with a missing size and a change). Record what happened, the turn timing and any mistakes.
   Verify: the owner's results are recorded.
+  - Recorded 2026-11-12 (Hyderabadi House on +1 401 684 6065, tunnel, local API; 17-item menu, 8.25% tax):
+    - **Call A (52 s, info only):** asked the biryani options; the caller hung up before ordering. The assistant listed
+      all four biryanis with descriptions in one 20-second answer: too long for the phone.
+    - **Call B (61 s, E-101, $23.82):** 1 medium butter chicken, 2 garlic naan; read back with the right total; placed.
+      Kitchen email sent. The assistant did **not** ask to confirm the callback number, the pickup time or a text
+      (it placed "asap" with the caller ID, and the text was correctly not sent: no consent).
+    - **Call C (139 s, E-102, $66.03):** the portion and spice level were asked; the peanut allergy was noted on both
+      dishes; "make it 2 lassis" changed the line; read back word for word; number, pickup and text asked; placed.
+      The email has both ALLERGY lines first; the text was written with the number, total and pickup time.
+    - **Server:** every tool answered in 6–104 ms; no refusals; the caller ID was used as the callback number.
+    - **Turn timing:** average 1.9–2.1 s per turn (worst 3.5 s); the model is the largest part (0.9–1.3 s).
+    - **Heard as transcribed:** "Hyderabadi" came out as "Hydro Body", "dum" as "dumb"; how it sounded is the owner's
+      call.
+    - **Follow-ups proposed:** keep menu answers short (names only, a few at a time); make `place_order` require
+      the pickup time, the callback confirmation and the text answer, so the steps cannot be skipped.

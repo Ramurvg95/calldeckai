@@ -407,11 +407,31 @@ A fixed address needs a named tunnel, which needs a Cloudflare account and a dom
 
 ### Pointing Vapi at the tunnel
 
-In the Vapi dashboard, open **Phone Numbers**, select +1 (401) 684-6065, and set its server URL to
-`https://<random-words>.trycloudflare.com/webhooks/vapi`, with the custom header `X-Vapi-Secret` set to the webhook
-secret. To see the secret, run `dotnet user-secrets list --project src/DispatchAi.Api` and copy it from your own
-terminal. The exact place Vapi keeps that header is confirmed with the first real call (task 6.3) and recorded in
-design.md D2.
+The webhook secret reaches the API as the `X-Vapi-Secret` header through a Vapi **credential** attached to the
+phone number (confirmed on real calls, 2026-10 and 2026-11-12):
+
+1. **The credential, once:** in the Vapi dashboard, **Integrations → Server Configuration**, a **Bearer Token**
+   credential (for example `dispatch-local-webhook`):
+   - **Header Name:** `X-Vapi-Secret`;
+   - **Include Bearer Prefix:** off;
+   - **Token:** the webhook secret, and nothing else (44 characters: no `Vapi:WebhookSecret =`, no quotes, no
+     spaces). Print it in your own terminal with
+     `dotnet user-secrets list --project src/DispatchAi.Api | sed -n 's/^Vapi:WebhookSecret = //p'`.
+   After the secret is rotated, update this token too.
+2. **Each session:** **Phone Numbers → +1 (401) 684-6065**, in the **Server URL** panel:
+   - **Server URL:** `https://<random-words>.trycloudflare.com/webhooks/vapi`;
+   - **Authorization Credential:** the credential above;
+   - **Assistant:** empty, so that Vapi asks the API for the assistant on every call.
+
+The assistant's tools, whose URLs come from the per-call assistant, get no credential: the API puts the secret in each
+tool's `server.headers` itself.
+
+**If calls are rejected (401):** the API logs what arrived without showing it, for example "Presented value: 302
+characters (configured: 44); starts with 'Bearer ': False…". A different length means the credential's token holds the
+wrong text.
+
+**If the tunnel never answers:** `cloudflared` may log `Register tunnel error … Tunnel not found` instead of
+`Registered tunnel connection`. Stop it and start a new one; the address will change.
 
 When you finish, stop the tunnel (Ctrl+C) and, ideally, clear the server URL in Vapi.
 
