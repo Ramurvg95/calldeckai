@@ -103,6 +103,11 @@ See proposal.md for why. What exists today, from the code:
   configuration (`/dispatch-ai/pilot/Vapi/WebhookSecret` → `Vapi:WebhookSecret`).
   - It runs only when `Ssm:Path` is set, so local runs and tests are unchanged.
   - About one API call per cold start.
+- *Built in task 2.1:* a small loader of our own (`ParameterStoreConfiguration`) on the SSM client
+  (`AWSSDK.SimpleSystemsManagement` 4.0.104.3, published 2026-10-12, on the `AWSSDK.Core` already in use) replaces
+  `Amazon.Extensions.Configuration.SystemsManager`. That package calls AWS as soon as it is added, so it could not be
+  tested offline. The loader reads every page with decryption and fails the start if SSM cannot be read. It logs only
+  the count. `appsettings.Development.json` is left out of the published package.
 - *Alternative considered:* Lambda environment variables. They are visible in the console and the template, so they
   were rejected for secrets. Secrets Manager costs $0.40 per secret a month, for no benefit here.
 

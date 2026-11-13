@@ -8,6 +8,7 @@ using DispatchAi.Api.Webhooks.Tools;
 using DispatchAi.Application.BusinessTypes;
 using DispatchAi.Application.Tenancy;
 using DispatchAi.Infrastructure;
+using DispatchAi.Infrastructure.Configuration;
 using DispatchAi.Infrastructure.Telephony.Vapi;
 using Microsoft.AspNetCore.HttpLogging;
 using Microsoft.Extensions.Options;
@@ -27,6 +28,9 @@ public static class DispatchAiApp
     public static WebApplication Build(string[] args, Action<WebApplicationBuilder>? configureBuilder = null)
     {
         var builder = WebApplication.CreateBuilder(args);
+
+        // The pilot's secrets from SSM Parameter Store, only when Ssm:Path is set (deploy-aws-pilot H3).
+        builder.Configuration.AddParameterStore();
 
         // Runs the app inside AWS Lambda behind API Gateway HTTP API (payload format 2.0).
         // This is a no-op unless AWS_LAMBDA_FUNCTION_NAME is set, so local runs keep using Kestrel.

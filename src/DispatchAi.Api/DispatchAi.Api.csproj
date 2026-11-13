@@ -12,6 +12,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Development settings stay on the developer's machine: never in the published (Lambda) package. -->
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\DispatchAi.Application\DispatchAi.Application.csproj" />
     <ProjectReference Include="..\DispatchAi.Infrastructure\DispatchAi.Infrastructure.csproj" />
   </ItemGroup>

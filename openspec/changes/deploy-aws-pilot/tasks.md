@@ -37,7 +37,7 @@ is shown to fail with the code broken on purpose, then the code restored.
 
 ## 2. The API in the pilot (offline)
 
-- [ ] 2.1 Add the `Pilot` environment (H2, H3): `appsettings.Pilot.json` (SES sender, Cognito authority and audience
+- [x] 2.1 Add the `Pilot` environment (H2, H3): `appsettings.Pilot.json` (SES sender, Cognito authority and audience
   from the environment, no development settings), loading `/dispatch-ai/pilot/` from SSM when `Ssm:Path` is set.
   Verify: tests that local runs and tests do not call SSM; that SSM names map to configuration keys (with a fake
   provider); that in Pilot a `user-jwts` token is refused (401) and a token with the configured issuer and audience

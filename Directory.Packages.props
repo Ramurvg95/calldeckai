@@ -19,6 +19,10 @@
     <!-- Business alert emails in Stage 2 (urgent-lead-notifications design N1); published 2026-10-12. -->
     <PackageVersion Include="AWSSDK.SimpleEmailV2" Version="4.0.106.3" />
   </ItemGroup>
+  <ItemGroup Label="Configuration">
+    <!-- Secrets from SSM Parameter Store in the AWS pilot (deploy-aws-pilot H3); published 2026-10-12, same AWSSDK.Core. -->
+    <PackageVersion Include="AWSSDK.SimpleSystemsManagement" Version="4.0.104.3" />
+  </ItemGroup>
   <ItemGroup Label="Infrastructure">
     <!-- The AWS pilot as code (deploy-aws-pilot H1); published 2026-10-26 and 2026-08-03. -->
     <PackageVersion Include="Amazon.CDK.Lib" Version="2.275.0" />
