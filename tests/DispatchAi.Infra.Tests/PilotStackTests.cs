@@ -10,9 +10,28 @@ public sealed class PilotStackTests
 {
     private static readonly Lazy<Template> Pilot = new(() =>
     {
+        // A stand-in for the published API: the template only needs a folder to hash.
+        var asset = Directory.CreateTempSubdirectory("pilot-api-").FullName;
+        File.WriteAllText(Path.Combine(asset, "DispatchAi.Api.dll"), "stand-in");
         var app = new App();
-        return Template.FromStack(new PilotStack(app, PilotStack.Name, new StackProps { Env = new Amazon.CDK.Environment { Region = PilotStack.PilotRegion } }));
+        return Template.FromStack(new PilotStack(app, PilotStack.Name, new PilotSettings(asset), new StackProps { Env = new Amazon.CDK.Environment { Region = PilotStack.PilotRegion } }));
     });
+
+    private static System.Text.Json.JsonElement Json() =>
+        System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(Synth().ToJSON())).RootElement;
+
+    private static IEnumerable<System.Text.Json.JsonElement> Resources(string type) =>
+        Json().GetProperty("Resources").EnumerateObject().Select(r => r.Value).Where(r => r.GetProperty("Type").GetString() == type);
+
+    /// <summary>Every IAM policy statement in the template, as (actions, resources as raw JSON).</summary>
+    private static List<(string[] Actions, string Resources)> Statements() =>
+        [.. Resources("AWS::IAM::Policy")
+            .SelectMany(p => p.GetProperty("Properties").GetProperty("PolicyDocument").GetProperty("Statement").EnumerateArray())
+            .Select(st => (
+                st.GetProperty("Action").ValueKind == System.Text.Json.JsonValueKind.Array
+                    ? st.GetProperty("Action").EnumerateArray().Select(a => a.GetString()!).ToArray()
+                    : [st.GetProperty("Action").GetString()!],
+                st.GetProperty("Resource").GetRawText()))];
 
     private static Template Synth() => Pilot.Value;
 
@@ -88,6 +107,64 @@ public sealed class PilotStackTests
         });
     }
 
+    // ---------- task 1.2: the function and the HTTP API (design H2) ----------
+
+    [Fact]
+    public void The_function_is_dotnet_10_on_arm64_with_the_pilot_limits()
+    {
+        Synth().HasResourceProperties("AWS::Lambda::Function", new Dictionary<string, object>
+        {
+            ["Runtime"] = "dotnet10",
+            ["Architectures"] = new[] { "arm64" },
+            ["Handler"] = "DispatchAi.Api",
+            ["MemorySize"] = 1024,
+            ["Timeout"] = 10,
+            ["ReservedConcurrentExecutions"] = 20,
+        });
+        Synth().HasResourceProperties("AWS::Logs::LogGroup", new Dictionary<string, object> { ["RetentionInDays"] = 14 });
+    }
+
+    // spec "Looking at the template": the environment names settings, never secret values.
+    [Fact]
+    public void The_function_environment_holds_only_non_secret_settings()
+    {
+        var variables = Resources("AWS::Lambda::Function").Single().GetProperty("Properties").GetProperty("Environment").GetProperty("Variables");
+
+        Assert.Equal(["ASPNETCORE_ENVIRONMENT", "DynamoDb__TableName", "Ssm__Path", "Vapi__PublicBaseUrl"], variables.EnumerateObject().Select(v => v.Name).Order());
+        Assert.Equal(("Pilot", PilotStack.ParameterPath), (variables.GetProperty("ASPNETCORE_ENVIRONMENT").GetString(), variables.GetProperty("Ssm__Path").GetString()));
+        Assert.DoesNotMatch("(?i)secret|token|password|apikey", Json().GetProperty("Resources").GetRawText().Replace("checkSecretUsage", "", StringComparison.Ordinal));
+    }
+
+    // spec "A bug tries another table": the table and its index only, and the pilot's own parameters only.
+    [Fact]
+    public void The_function_may_use_only_its_table_and_its_parameters()
+    {
+        var statements = Statements();
+
+        var data = Assert.Single(statements, s => s.Actions.Any(a => a.StartsWith("dynamodb:", StringComparison.Ordinal)));
+        Assert.DoesNotContain("\"*\"", data.Resources, StringComparison.Ordinal);
+        Assert.Contains("/index/*", data.Resources, StringComparison.Ordinal);
+        Assert.Equal(["dynamodb:ConditionCheckItem", "dynamodb:DeleteItem", "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query", "dynamodb:UpdateItem"], data.Actions.Order());
+
+        var parameters = Assert.Single(statements, s => s.Actions.Any(a => a.StartsWith("ssm:", StringComparison.Ordinal)));
+        Assert.Equal(["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"], parameters.Actions.Order());
+        Assert.Contains(":parameter/dispatch-ai/pilot", parameters.Resources, StringComparison.Ordinal);
+        Assert.Contains(":parameter/dispatch-ai/pilot/*", parameters.Resources, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"*\"", parameters.Resources, StringComparison.Ordinal);
+
+        Assert.DoesNotContain(statements, s => s.Actions.Any(a => a == "*" || a.EndsWith(":*", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void The_api_has_only_the_apps_own_routes_and_names_the_webhook_address()
+    {
+        var routes = Resources("AWS::ApiGatewayV2::Route").Select(r => r.GetProperty("Properties").GetProperty("RouteKey").GetString()).Order();
+
+        Assert.Equal(["ANY /api/{proxy+}", "GET /health", "POST /webhooks/vapi"], routes);
+        Synth().HasResourceProperties("AWS::ApiGatewayV2::Api", new Dictionary<string, object> { ["ProtocolType"] = "HTTP" });
+        Synth().HasOutput("WebhookUrl", Match.ObjectLike(new Dictionary<string, object> { ["Description"] = "Vapi: the phone number's Server URL" }));
+    }
+
     // design H9: nothing that costs money while idle.
     [Theory]
     [InlineData("AWS::EC2::VPC")]
@@ -95,5 +172,7 @@ public sealed class PilotStackTests
     [InlineData("AWS::EC2::Instance")]
     [InlineData("AWS::ElasticLoadBalancingV2::LoadBalancer")]
     [InlineData("AWS::ECS::Service")]
+    [InlineData("AWS::Lambda::Alias")] // provisioned concurrency is set on an alias or a version
+    [InlineData("AWS::Lambda::EventInvokeConfig")]
     public void There_is_no_always_on_resource(string type) => Synth().ResourceCountIs(type, 0);
 }

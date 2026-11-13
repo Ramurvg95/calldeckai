@@ -1,4 +1,5 @@
 {
+  "build": "dotnet publish ../src/DispatchAi.Api -c Release -r linux-arm64 --self-contained false -p:PublishReadyToRun=true -o artifacts/api",
   "app": "dotnet run --project DispatchAi.Infra",
   "context": {
     "@aws-cdk/core:checkSecretUsage": true,

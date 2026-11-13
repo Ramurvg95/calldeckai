@@ -22,13 +22,15 @@ is shown to fail with the code broken on purpose, then the code restored.
   on-demand, retained, deletion protection, point-in-time recovery) and the budget alarm (H9). Verify: template tests
   for the table schema and its retention, the budget, and the absence of a VPC, NAT gateway and load balancer;
   `cdk synth` with no credentials; break proof (the retention removed).
-- [ ] 1.2 Add the function and the HTTP API (H2): the publish step, the runtime choice recorded in design.md, the
-  settings, logs kept 14 days, routes (the JWT authorizer on `/api/*` only), and least-privilege IAM (the one table
-  and index, the `/dispatch-ai/pilot/` parameters, SES from the one identity, logs). Verify: template tests for each
+- [x] 1.2 Add the function and the HTTP API (H2): the publish step, the runtime choice recorded in design.md, the
+  settings, logs kept 14 days, routes, and least-privilege IAM (the one table and index, the `/dispatch-ai/pilot/`
+  parameters, logs). *Moved to 1.3, as they need its resources: the JWT authorizer on `/api/*` (except the calendar
+  callback) and sending from the SES identity.* Verify: template tests for each
   permission and for nothing wider (no `*` resource on DynamoDB or SSM), the authorizer only on `/api/*`, the
   environment holding no secret values; break proofs.
 - [ ] 1.3 Add Cognito, the SES identity, and the website (H4, H5, H6): the user pool and the PKCE app client with the
-  CloudFront callback URLs, the private bucket with OAC, the distribution with `/api/*` to the API uncached, and
+  CloudFront callback URLs, the JWT authorizer on `/api/*` except `GET /api/calendar/callback`, the function's
+  permission to send from the SES identity only, the private bucket with OAC, the distribution with `/api/*` to the API uncached, and
   `/config.json` written at deploy. Verify: template tests for the public client with no secret, the code grant
   only, the bucket not public, `/api/*` uncached with `Authorization` forwarded, `config.json` holding no secret;
   break proofs.

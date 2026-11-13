@@ -75,6 +75,19 @@ See proposal.md for why. What exists today, from the code:
   - API Gateway HTTP API, with a `$default` route to the function;
   - `/api/*` routes carry the JWT authorizer (H6);
   - `/webhooks/vapi` and `/health` are open at the gateway, and the webhook keeps its own secret check.
+- *Built in task 1.2:*
+  - **Runtime:** the managed `dotnet10` runtime. `Amazon.CDK.Lib` 2.275.0 has `Runtime.DOTNET_10`, so the
+    `provided.al2023` fallback is not needed.
+  - **Publish:** `cdk.json`'s `build` step publishes the API for linux-arm64 with ReadyToRun into
+    `infra/artifacts/api`, which is git-ignored (about 20 MB).
+  - **Data permissions:** exactly `GetItem`, `PutItem`, `UpdateItem`, `DeleteItem`, `Query` and
+    `ConditionCheckItem` on the table and `index/*`. CDK's `GrantReadWriteData` also allowed `Scan`, batch calls
+    and stream reads, which the app never uses. `TransactWriteItems` is authorized through the item actions it
+    holds.
+  - **The webhook address:** the function's `Vapi__PublicBaseUrl` is the API's own endpoint. There is no cycle:
+    the API resource does not refer to the function, only its integration does.
+  - **Calendar exception:** the gateway authorizer (task 1.3) leaves out `GET /api/calendar/callback`, Google's
+    redirect after consent, which is anonymous by design (`CalendarApi`). It is checked by the app's own state.
 - **Configuration:**
   - non-secrets in `appsettings.Pilot.json`, committed and holding no secrets;
   - the table name, Cognito issuer, client id and public URL come from environment variables set by the stack.
