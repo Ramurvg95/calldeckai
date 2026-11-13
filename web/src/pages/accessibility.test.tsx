@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
-import { call, demoBusiness, detail, memberHandlers, overview, overviewHandler, placedOrder, restaurantBusiness } from '../test/fixtures.ts'
+import { call, demoBusiness, detail, memberHandlers, overview, overviewHandler, placedOrder, restaurantBusiness, pilotAuth } from '../test/fixtures.ts'
 import { renderApp } from '../test/renderApp.tsx'
 import { server } from '../test/server.ts'
 
@@ -169,6 +169,19 @@ describe('accessibility', () => {
     )
     renderApp('/settings', signedIn)
     await screen.findByRole('region', { name: 'Phone orders' })
+    expectAccessible()
+  })
+
+  // deploy-aws-pilot task 3.1: the hosted sign-in, and a return it cannot use.
+  it('hosted sign-in', async () => {
+    renderApp('/sign-in', undefined, { config: pilotAuth, redirect: () => {} })
+    await screen.findByRole('button', { name: 'Sign in' })
+    expectAccessible()
+  })
+
+  it('sign-in callback error', async () => {
+    renderApp('/auth/callback?code=c&state=unknown', undefined, { config: pilotAuth, redirect: () => {} })
+    await screen.findByRole('button', { name: 'Sign in again' })
     expectAccessible()
   })
 

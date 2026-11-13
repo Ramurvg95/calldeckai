@@ -4,13 +4,59 @@ import { ApiError, UnauthorizedError } from '../api/client.ts'
 import { useApi, type SignInRedirectState } from '../api/context.ts'
 import { Button } from '../components/Button.tsx'
 import { Icon, type IconName } from '../components/Icon.tsx'
+import { useAuth } from '../auth/context.ts'
+import { beginSignIn, type AuthConfig } from '../auth/hostedSignIn.ts'
 import { useSession } from '../session/context.ts'
 
 /**
- * Development sign-in: paste a token from `dotnet user-jwts`. It is checked against /api/me before it is saved.
- * Production sign-in (Cognito) arrives with the AWS pilot; until then a production build cannot sign in.
+ * Sign-in. Hosted (the AWS pilot, /config.json present): one button to Cognito's sign-in page (deploy-aws-pilot H6).
+ * Development: paste a token from `dotnet user-jwts`, checked against the API before it is saved.
  */
 export function SignInPage() {
+  const { config } = useAuth()
+  return config ? <HostedSignIn config={config} /> : <DevelopmentSignIn />
+}
+
+/** The pilot's sign-in: Cognito's own page, then back to where the person was (a join link included). */
+function HostedSignIn({ config }: { config: AuthConfig }) {
+  const { redirect } = useAuth()
+  const { ended } = useSession()
+  const state = (useLocation().state ?? {}) as SignInRedirectState
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function start() {
+    setBusy(true)
+    setError(null)
+    try {
+      redirect(await beginSignIn(config, state.from))
+    } catch {
+      setError('Sign-in could not be started. Check your connection and try again.')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <SignInFrame>
+      {ended === 'expired' && (
+        <p role="status" className="mb-5 rounded-lg border border-urgent-border bg-urgent-bg px-3 py-2 text-sm text-urgent-fg">
+          Your session has ended. Please sign in again.
+        </p>
+      )}
+      <p className="text-sm text-slate-600">You sign in on our secure sign-in page, then come straight back here.</p>
+      {error && (
+        <p role="alert" className="mt-4 rounded-lg border border-safety-border bg-safety-bg px-3 py-2 text-sm text-safety-fg">
+          {error}
+        </p>
+      )}
+      <Button variant="primary" className="mt-6 w-full" disabled={busy} onClick={() => void start()}>
+        {busy ? 'Opening sign-in…' : 'Sign in'}
+      </Button>
+    </SignInFrame>
+  )
+}
+
+function DevelopmentSignIn() {
   const api = useApi()
   const { signIn, ended } = useSession()
   const navigate = useNavigate()

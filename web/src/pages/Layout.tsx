@@ -2,6 +2,8 @@ import { useCallback, useEffect, useId, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useNavigate } from 'react-router'
 import { UnauthorizedError } from '../api/client.ts'
 import { useApi } from '../api/context.ts'
+import { useAuth } from '../auth/context.ts'
+import { signOutUrl } from '../auth/hostedSignIn.ts'
 import type { Me, SessionInfo } from '../api/types.ts'
 import { BusinessContext, RefreshBusinessContext, ShellContext, useShell } from '../business/context.ts'
 import { Button } from '../components/Button.tsx'
@@ -32,6 +34,7 @@ const navigation: NavItem[] = [
 export function Layout() {
   const api = useApi()
   const { session, signOut, selectBusiness } = useSession()
+  const auth = useAuth()
   const navigate = useNavigate()
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<ShellState>({ status: 'loading' })
@@ -77,6 +80,10 @@ export function Layout() {
 
   function doSignOut() {
     signOut()
+    if (auth.config) {
+      auth.redirect(signOutUrl(auth.config)) // ends the hosted session too: the next visit asks for the password
+      return
+    }
     void navigate('/sign-in', { replace: true })
   }
 

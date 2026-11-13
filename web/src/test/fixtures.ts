@@ -1,4 +1,5 @@
 import { http, HttpResponse } from 'msw'
+import type { AuthConfig } from '../auth/hostedSignIn.ts'
 import type { ConversationDetail, ConversationListItem, LinkedOrder, Me, Overview, OverviewFigures, SessionInfo } from '../api/types.ts'
 
 export const demoBusiness: Me = {
@@ -129,3 +130,11 @@ export function placedOrder(overrides: Partial<LinkedOrder> = {}): LinkedOrder {
 }
 
 export const restaurantBusiness: Me = { ...demoBusiness, tenantId: 'hyderabadi-house', businessName: 'Hyderabadi House', businessType: 'restaurant' }
+
+/** A hosted sign-in config as the pilot stack writes it to /config.json (deploy-aws-pilot H4). */
+export const pilotAuth: AuthConfig = {
+  domain: 'https://dispatch-pilot.auth.us-east-1.amazoncognito.com',
+  clientId: 'client-123',
+  redirectUri: 'https://d111.cloudfront.net/auth/callback',
+  logoutUri: 'https://d111.cloudfront.net/',
+}

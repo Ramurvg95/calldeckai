@@ -2,6 +2,7 @@ import { Navigate, type RouteObject } from 'react-router'
 import { ApiProvider } from './api/ApiProvider.tsx'
 import { AdminBusinessPage } from './pages/AdminBusinessPage.tsx'
 import { AdminPage } from './pages/AdminPage.tsx'
+import { AuthCallbackPage } from './pages/AuthCallbackPage.tsx'
 import { CalendarPage } from './pages/CalendarPage.tsx'
 import { ConversationDetailPage } from './pages/ConversationDetailPage.tsx'
 import { ConversationsPage } from './pages/ConversationsPage.tsx'
@@ -20,6 +21,7 @@ export const routes: RouteObject[] = [
     element: <ApiProvider />,
     children: [
       { path: '/sign-in', element: <SignInPage /> },
+      { path: '/auth/callback', element: <AuthCallbackPage /> },
       {
         element: <RequireSession />,
         children: [

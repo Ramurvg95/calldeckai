@@ -45,7 +45,7 @@ is shown to fail with the code broken on purpose, then the code restored.
 
 ## 3. The dashboard's hosted sign-in (offline)
 
-- [ ] 3.1 Add the Cognito sign-in (H6): `/config.json` read at start, the PKCE redirect and code exchange on
+- [x] 3.1 Add the Cognito sign-in (H6): `/config.json` read at start, the PKCE redirect and code exchange on
   `/auth/callback`, the ID token in `sessionStorage`, a 401 sending the person back through sign-in (returning to the
   page they were on, the join link included), sign-out through Cognito's `/logout`. The development sign-in page is
   unchanged in `npm run dev`. Verify: Vitest tests for each step (with a fake token endpoint), the state and

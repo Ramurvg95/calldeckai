@@ -18,6 +18,9 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
+    // At most 6 test files at once: with one per core (19 here), WSL ran out of time slices and timing-based checks
+    // missed their deadlines at random (seen 2026-11-13, also without any change). The .NET suite has the same cap.
+    maxWorkers: 6,
     // Only the theme file is processed, so the contrast test can read the tokens (dashboard-redesign task 1.1).
     css: { include: [/index\.css/] },
     restoreMocks: true,

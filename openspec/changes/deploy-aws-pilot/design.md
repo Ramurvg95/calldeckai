@@ -182,6 +182,14 @@ See proposal.md for why. What exists today, from the code:
   No refresh token is stored, so there is no long-lived token in the browser.
 - **Choosing the flow:** the development sign-in page stays for `import.meta.env.DEV`; a hosted build uses Cognito
   when `/config.json` names it.
+- *Built in task 3.1:*
+  - **The code:** `web/src/auth/hostedSignIn.ts` (config, PKCE, state, exchange, sign-out), `AuthCallbackPage` on
+    `/auth/callback`, and the sign-in page's hosted variant.
+  - **The return address:** it must be a path on the dashboard itself, so a sign-in never sends anyone to another
+    site.
+  - **One use only:** the pending sign-in is removed whatever happens, so a returned code cannot be used twice.
+  - **Vitest at most 6 files at once:** found while verifying 3.1. With one per core (19 here), WSL starved the test
+    workers and random timing checks failed, without this change as well.
 
 ### H7. The first admin and other owner steps
 
