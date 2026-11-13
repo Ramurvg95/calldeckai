@@ -3,9 +3,10 @@
 How the AI receptionist handles calls that may involve danger to life. The rules are owned by the platform. **No
 tenant setting, instruction or workflow change can disable, reorder or alter them** (call-safety spec, ADR 0016).
 
-> **Status: NOT YET REVIEWED.** The scripts below are drafts. They must be reviewed by the owner, ideally together
-> with a licensed professional, before any pilot customer goes live (task 3.6). Until every rule has review
-> metadata, the application refuses to start in any environment other than Development.
+> **Status: reviewed 2026-11-13** by the owner together with a licensed professional; all seven scripts were approved
+> as written (deploy-aws-pilot task 0.1). Each rule records the review in `workflows/safety-rules.v1.json`
+> (`review.reviewedBy`, `review.reviewedOn`). Any later change to a script or trigger needs a new review before it is
+> deployed: outside Development the application refuses to start while a rule lacks review metadata.
 
 ## What the assistant does and does not do
 

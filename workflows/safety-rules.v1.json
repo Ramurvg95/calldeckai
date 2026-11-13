@@ -50,7 +50,7 @@
         ] }
       },
       "scriptId": "gas_leave_now",
-      "review": { "reviewedBy": null, "reviewedOn": null }
+      "review": { "reviewedBy": "owner + licensed professional", "reviewedOn": "2026-11-13" }
     },
     {
       "id": "carbon_monoxide",
@@ -69,7 +69,7 @@
         ] }
       },
       "scriptId": "co_get_outside",
-      "review": { "reviewedBy": null, "reviewedOn": null }
+      "review": { "reviewedBy": "owner + licensed professional", "reviewedOn": "2026-11-13" }
     },
     {
       "id": "fire_smoke",
@@ -78,7 +78,7 @@
         "phrases": ["fire", "on fire", "flames", "smoke", "smoking"]
       },
       "scriptId": "fire_get_out",
-      "review": { "reviewedBy": null, "reviewedOn": null }
+      "review": { "reviewedBy": "owner + licensed professional", "reviewedOn": "2026-11-13" }
     },
     {
       "id": "electric_shock",
@@ -87,7 +87,7 @@
         "phrases": ["shocked", "electric shock", "got a shock", "got shocked", "electrocuted", "zapped"]
       },
       "scriptId": "shock_call_911",
-      "review": { "reviewedBy": null, "reviewedOn": null }
+      "review": { "reviewedBy": "owner + licensed professional", "reviewedOn": "2026-11-13" }
     },
     {
       "id": "exposed_live_wiring",
@@ -101,7 +101,7 @@
         ] }
       },
       "scriptId": "live_wiring_stay_away",
-      "review": { "reviewedBy": null, "reviewedOn": null }
+      "review": { "reviewedBy": "owner + licensed professional", "reviewedOn": "2026-11-13" }
     },
     {
       "id": "electrical_arcing",
@@ -122,7 +122,7 @@
         ] }
       },
       "scriptId": "arcing_stay_away",
-      "review": { "reviewedBy": null, "reviewedOn": null }
+      "review": { "reviewedBy": "owner + licensed professional", "reviewedOn": "2026-11-13" }
     },
     {
       "id": "water_electrical_contact",
@@ -136,7 +136,7 @@
         ] }
       },
       "scriptId": "water_electrical_stay_away",
-      "review": { "reviewedBy": null, "reviewedOn": null }
+      "review": { "reviewedBy": "owner + licensed professional", "reviewedOn": "2026-11-13" }
     }
   ]
 }

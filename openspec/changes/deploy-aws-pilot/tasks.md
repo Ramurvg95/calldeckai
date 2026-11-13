@@ -7,9 +7,19 @@ is shown to fail with the code broken on purpose, then the code restored.
 
 ## 0. Owner prerequisites (can run alongside groups 1–4)
 
-- [ ] 0.1 **Owner:** review the 7 safety rules (`docs/safety-policy.md`), ideally with a licensed professional, and
+- [x] 0.1 **Owner:** review the 7 safety rules (`docs/safety-policy.md`), ideally with a licensed professional, and
   give each `review.reviewedBy` and `review.reviewedOn` in `workflows/safety-rules.v1.json`. Verify: the API starts
   with `ASPNETCORE_ENVIRONMENT=Pilot` locally; the existing "unreviewed rules block startup" test still passes.
+  - Recorded 2026-11-13: the owner reviewed all seven scripts with a licensed professional; they were approved as
+    written. Each rule has `reviewedBy` "owner + licensed professional" (a role, as the repository is public) and
+    `reviewedOn` 2026-11-13. `docs/safety-policy.md` is updated.
+
+    The tests that used the shipped file as their unreviewed example now make an unreviewed copy. The block is still
+    proven for Staging, Production and Pilot. New tests: "all shipped rules reviewed", and "the reviewed rules start
+    in Production and Pilot".
+
+    Break proof: one rule's review removed fails both. The published app starts in Pilot with the shipped rules
+    (`/health` 200).
 - [ ] 0.2 **Owner:** AWS account basics: root user with MFA and no access keys; an IAM Identity Center user for
   yourself; the AWS CLI v2 installed and `aws configure sso` done; region `us-east-1`; the sender email address
   chosen for SES. Verify: `aws sts get-caller-identity` shows your user (run by you; the account id is not pasted in

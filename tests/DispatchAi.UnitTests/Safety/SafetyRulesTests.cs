@@ -76,16 +76,32 @@ public sealed class SafetyRulesTests
         Assert.Contains("gas utility", script);
     }
 
+    // deploy-aws-pilot task 0.1: reviewed by the owner with a licensed professional on 2026-11-13 (docs/safety-policy.md).
     [Fact]
-    public void Shipped_rules_are_not_reviewed_yet() =>
-        Assert.Equal(7, SafetyRuleSetValidator.UnreviewedRules(Shipped()).Count);
+    public void Shipped_rules_are_all_reviewed()
+    {
+        Assert.Empty(SafetyRuleSetValidator.UnreviewedRules(Shipped()));
+        Assert.All(JsonNode.Parse(File.ReadAllText(ShippedRulesFile))!["rules"]!.AsArray(), rule =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace((string?)rule!["review"]!["reviewedBy"]));
+            Assert.True(DateOnly.TryParseExact((string?)rule["review"]!["reviewedOn"], "yyyy-MM-dd", out _));
+        });
+    }
 
     // --- call-safety spec: "Unreviewed rules block non-development startup" ---
 
     [Fact]
     public void Unreviewed_rules_fail_when_review_is_required_and_name_the_rules()
     {
-        var ex = Assert.Throws<SafetyRulesLoadException>(() => SafetyRulesLoader.Load(ShippedRulesFile, Questions, requireReview: true));
+        var unreviewed = WriteTemp(ShippedJson(root =>
+        {
+            foreach (var rule in root["rules"]!.AsArray())
+            {
+                rule!["review"] = new JsonObject { ["reviewedBy"] = null, ["reviewedOn"] = null };
+            }
+        }));
+
+        var ex = Assert.Throws<SafetyRulesLoadException>(() => SafetyRulesLoader.Load(unreviewed, Questions, requireReview: true));
 
         Assert.Contains("have not been reviewed", ex.Message);
         Assert.Contains("gas_odor", ex.Message);
