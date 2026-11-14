@@ -39,6 +39,15 @@ public interface IOrderStore
     Task<bool> SaveAsync(PlacedOrder order, CancellationToken cancellationToken = default);
 
     Task<PlacedOrder?> GetAsync(string orderId, CancellationToken cancellationToken = default);
+
+    /// <summary>Orders placed from <paramref name="fromUtc"/> (included) to <paramref name="toUtc"/> (excluded), oldest first (kitchen-orders K2).</summary>
+    Task<IReadOnlyList<PlacedOrder>> ListAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Saves a status change as the next version, if the stored order is still at <paramref name="expectedVersion"/>.
+    /// Returns the saved order, or null when another change got there first.
+    /// </summary>
+    Task<PlacedOrder?> UpdateAsync(PlacedOrder order, long expectedVersion, CancellationToken cancellationToken = default);
 }
 
 /// <summary>One order session per call, for the current tenant; versioned like the intake session.</summary>

@@ -5,10 +5,10 @@ behaviour's test is shown to fail with the code broken on purpose, then the code
 
 ## 1. Statuses and the store
 
-- [ ] 1.1 Add the statuses (K1): `OrderStatuses` (`CanMove`, the reasons), `PlacedOrder`'s version, step times and
+- [x] 1.1 Add the statuses (K1): `OrderStatuses` (`CanMove`, the reasons), `PlacedOrder`'s version, step times and
   cancel reason, read with defaults for old orders. Verify: unit tests for every allowed and refused move, the
   reasons, and an old order's JSON read as version 1, status placed; break proofs.
-- [ ] 1.2 Add the day query and the versioned update to `DynamoOrderStore` (K2). Verify: integration tests: a day's
+- [x] 1.2 Add the day query and the versioned update to `DynamoOrderStore` (K2). Verify: integration tests: a day's
   orders in order, another tenant's never included, the day's edges, a versioned update, a stale version refused, an
   old order (no `Version`) updated from 1; break proofs.
 

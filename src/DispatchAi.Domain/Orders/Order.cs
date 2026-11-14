@@ -68,7 +68,23 @@ public sealed record PlacedOrder(
     long MenuVersion,
     bool TextConsent)
 {
-    public string Status { get; init; } = "placed";
+    /// <summary>One of <see cref="OrderStatuses"/>; a new order is <c>placed</c> (shown as New).</summary>
+    public string Status { get; init; } = OrderStatuses.Placed;
+
+    /// <summary>Raised by each status change, so two screens cannot overwrite each other (kitchen-orders K1). Orders saved
+    /// before statuses existed read as 1.</summary>
+    public long Version { get; init; } = 1;
+
+    public DateTimeOffset? AcceptedAtUtc { get; init; }
+
+    public DateTimeOffset? ReadyAtUtc { get; init; }
+
+    public DateTimeOffset? PickedUpAtUtc { get; init; }
+
+    public DateTimeOffset? CancelledAtUtc { get; init; }
+
+    /// <summary>One of <see cref="OrderStatuses.CancelReasons"/> when cancelled.</summary>
+    public string? CancelReason { get; init; }
 }
 
 /// <summary>Confirmation numbers (design P5): a letter that changes every day and a count from 101.</summary>
