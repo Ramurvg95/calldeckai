@@ -23,7 +23,9 @@ public static class OrderReplies
             ["subtotal"] = OrderPricing.Money(u.Totals.SubtotalCents),
             ["say"] = "Confirm briefly and ask if they would like anything else. When they are done, call review_order.",
         },
-        OrderStep.NeedsChoice n => Ask($"{n.Group.Name} is required for {n.Item.Name}: {Options(n.Group)}. Ask which, then call add_item again with it."),
+        // call-polish: only an option the caller names; "just one" is a quantity, not a choice (found on call E-104).
+        OrderStep.NeedsChoice n => Ask($"{n.Group.Name} is required for {n.Item.Name}: {Options(n.Group)}. Ask which, then call add_item again with it. "
+            + "Pass only an option the caller names; if their answer does not name one (\"just one\" is a quantity), ask again with the options."),
         OrderStep.Ambiguous a => Ask($"Ask which one: {string.Join(", or ", a.Items.Select(i => $"{i.Name} ({OrderPricing.Money(i.PriceCents)})"))}."),
         OrderStep.NotOnMenu m => new JsonObject
         {
@@ -114,6 +116,20 @@ public sealed class SearchMenuTool(OrderingService ordering) : IVapiTool
 
         var all = MenuMatcher.Search(menu.Menu, OrderArguments.Text(arguments, "query"), int.MaxValue);
         var found = all.Take(MenuSearchLimit).ToList();
+        if (found.Count == 0)
+        {
+            // A broad question ("what are the options?") matches no dish: the categories, never "no menu" (call-polish S1).
+            var categories = menu.Menu.Categories.Where(c => c.Items.Count > 0).Select(c => c.Name).ToList();
+            return ToolOutcome.Ok(new JsonObject
+            {
+                ["action"] = "results",
+                ["items"] = new JsonArray(),
+                ["categories"] = new JsonArray([.. categories.Select(c => (JsonNode)c)]),
+                ["more"] = 0,
+                ["say"] = "No dish is called that. The full menu is in your instructions: name these categories and ask which they would like to hear about. Never say the menu is unavailable.",
+            }.ToJsonString());
+        }
+
         return ToolOutcome.Ok(new JsonObject
         {
             ["action"] = "results",
@@ -126,11 +142,9 @@ public sealed class SearchMenuTool(OrderingService ordering) : IVapiTool
                 ["soldOut"] = menu.SoldOut.Contains(f.Item.Id),
             })]),
             ["more"] = all.Count - found.Count,
-            ["say"] = found.Count == 0
-                ? "Nothing on the menu matches. Ask what else they would like."
-                : "Name these dishes with their prices only, no descriptions or choices"
-                    + (all.Count > found.Count ? $", say there are {all.Count - found.Count} more and offer them" : "")
-                    + ". Describe a dish or its choices only when the caller asks. Never invent others.",
+            ["say"] = "Name these dishes with their prices only, no descriptions or choices"
+                + (all.Count > found.Count ? $", say there are {all.Count - found.Count} more and offer them" : "")
+                + ". Describe a dish or its choices only when the caller asks. Never invent others.",
         }.ToJsonString());
     }
 }
@@ -183,7 +197,7 @@ public sealed class ReviewOrderTool(OrderingService ordering) : IVapiTool
     /// <summary>The read-back, then the questions place_order needs, one per turn (order-call-steps S4, S6).</summary>
     public const string ReviewSay =
         "Read readBack to the caller word for word, then ask if it is all correct. If they change anything, update it and call review_order again. "
-        + "When they agree, ask these one at a time, waiting for each answer before the next: "
+        + "When they agree, ask these one at a time, waiting for each answer before the next, and each only once: "
         + "1. the name for the order; 2. whether the number they are calling from is the best callback number; "
         + "3. when they would like to pick it up, as soon as possible or a time today; 4. whether they would like a text confirmation. "
         + "Only after all four answers, call place_order with callerAgreed true and their answers.";

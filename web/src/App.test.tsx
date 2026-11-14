@@ -11,6 +11,15 @@ import { server } from './test/server.ts'
 const session = (businesses: SessionInfo['businesses'], platformAdmin = false): SessionInfo => ({ userId: 'u', platformAdmin, businesses })
 
 describe('sign-in and sessions', () => {
+  // call-polish task 2.1: the side panel speaks to every kind of business, restaurants included.
+  it('describes the product for any business, without a trade list', async () => {
+    renderApp('/sign-in')
+
+    expect(await screen.findByText('Your AI receptionist, answering every call.')).toBeInTheDocument()
+    expect(screen.getByText('Bookings and orders taken for you')).toBeInTheDocument()
+    expect(screen.queryByText(/plumbing|HVAC|electrical|trades/i)).not.toBeInTheDocument()
+  })
+
   // dashboard-web spec: "Expired session"
   it('redirects to sign-in when the API responds with 401', async () => {
     server.use(...memberHandlers(), http.get('/api/overview', () => new HttpResponse(null, { status: 401 })))

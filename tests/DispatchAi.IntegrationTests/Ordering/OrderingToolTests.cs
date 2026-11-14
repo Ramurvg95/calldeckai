@@ -141,8 +141,28 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
         var review = await ToolAsync(number, call, "review_order");
 
         Assert.Equal("ask", answer["action"]!.GetValue<string>());
-        Assert.Equal("Portion is required for Chicken biryani: Single, Family (+$12.00). Ask which, then call add_item again with it.", Say(answer));
+        Assert.Equal(
+            "Portion is required for Chicken biryani: Single, Family (+$12.00). Ask which, then call add_item again with it. "
+            + "Pass only an option the caller names; if their answer does not name one (\"just one\" is a quantity), ask again with the options.",
+            Say(answer));
         Assert.Equal("empty", review["action"]!.GetValue<string>());
+    }
+
+    // call-polish task 1.2, spec "A quantity is not a portion" (call E-104: "only 1 mutton biryani" became Single).
+    [Fact]
+    public async Task A_quantity_is_not_taken_for_a_portion()
+    {
+        var (_, number, call) = await RestaurantCallAsync();
+
+        // The caller says "I need only 1": the assistant passes the quantity and no portion.
+        var answer = await ToolAsync(number, call, "add_item", new { item = "veg biryani", quantity = 1 });
+        var review = await ToolAsync(number, call, "review_order");
+
+        Assert.Equal("ask", answer["action"]!.GetValue<string>());
+        Assert.Contains("Single, Family (+$10.00)", Say(answer), StringComparison.Ordinal);
+        Assert.Contains("Pass only an option the caller names", Say(answer), StringComparison.Ordinal);
+        Assert.Contains("\"just one\" is a quantity", Say(answer), StringComparison.Ordinal);
+        Assert.Equal("empty", review["action"]!.GetValue<string>()); // nothing recorded until a portion is named
     }
 
     [Fact]
@@ -311,6 +331,19 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
         Assert.Equal(2, answer["items"]!.AsArray().Count);
         Assert.Equal(0, answer["more"]!.GetValue<int>());
         Assert.Equal("Name these dishes with their prices only, no descriptions or choices. Describe a dish or its choices only when the caller asks. Never invent others.", Say(answer));
+    }
+
+    // call-polish task 1.1, spec "What are the options": a search that matches no dish gives the categories.
+    [Fact]
+    public async Task A_broad_question_gets_the_categories_never_no_menu()
+    {
+        var (_, number, call) = await RestaurantCallAsync();
+
+        var answer = await ToolAsync(number, call, "search_menu", new { query = "what are the options you have" });
+
+        Assert.Equal(("results", 0), (answer["action"]!.GetValue<string>(), answer["items"]!.AsArray().Count));
+        Assert.Equal(["Biryanis", "Desserts", "Drinks"], answer["categories"]!.AsArray().Select(c => c!.GetValue<string>()));
+        Assert.Equal("No dish is called that. The full menu is in your instructions: name these categories and ask which they would like to hear about. Never say the menu is unavailable.", Say(answer));
     }
 
     // order-call-steps task 2.1, spec "What biryanis do you have": at most four, and how many more.
@@ -663,7 +696,7 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
         Assert.Equal("review", review["action"]!.GetValue<string>());
         Assert.Equal(
             "Read readBack to the caller word for word, then ask if it is all correct. If they change anything, update it and call review_order again. "
-            + "When they agree, ask these one at a time, waiting for each answer before the next: "
+            + "When they agree, ask these one at a time, waiting for each answer before the next, and each only once: "
             + "1. the name for the order; 2. whether the number they are calling from is the best callback number; "
             + "3. when they would like to pick it up, as soon as possible or a time today; 4. whether they would like a text confirmation. "
             + "Only after all four answers, call place_order with callerAgreed true and their answers.",

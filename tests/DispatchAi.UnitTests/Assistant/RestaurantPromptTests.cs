@@ -168,7 +168,16 @@ public sealed class RestaurantPromptTests
         Assert.Contains("Call `place_order` once, only after the caller said yes to the read-back", prompt, StringComparison.Ordinal);
 
         // order-call-steps task 2.1: short menu answers.
-        Assert.Matches(@"When the caller asks what you have, name at most four dishes with their prices, without descriptions", prompt);
+        Assert.Matches(@"name at most\s+four dishes with their prices, without descriptions", prompt);
+
+        // call-polish task 1.2: no choice made for the caller; each question once.
+        Assert.Contains("Pass only the choices the caller named; never pick one for them.", prompt, StringComparison.Ordinal);
+        Assert.Contains("\"Just one\" or \"only one\" is a quantity, not a", prompt, StringComparison.Ordinal);
+        Assert.Matches(@"Ask each only once: when it is answered, go to the next", prompt);
+
+        // call-polish task 1.1: categories for a broad question, never "no menu".
+        Assert.Contains("You have the whole menu below. Never say the menu, or part of it, is unavailable.", prompt, StringComparison.Ordinal);
+        Assert.Matches(@"without naming a dish \(""what are the options\?""\), name the menu's categories and\s+ask which", prompt);
 
         // order-call-steps task 1.2: all four questions, every time, with the arguments they fill.
         Assert.Matches(@"always ask all four, even if the caller seems in a hurry", prompt);

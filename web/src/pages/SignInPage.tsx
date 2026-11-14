@@ -142,10 +142,11 @@ function DevelopmentSignIn() {
   )
 }
 
+// For every kind of business on the platform: trades and restaurants (call-polish task 2.1).
 const highlights: { icon: IconName; text: string }[] = [
   { icon: 'phone', text: 'Every call answered, day and night' },
-  { icon: 'calendar', text: 'Jobs booked straight into your schedule' },
-  { icon: 'alert', text: 'Emergencies flagged and escalated at once' },
+  { icon: 'calendar', text: 'Bookings and orders taken for you' },
+  { icon: 'alert', text: 'Urgent calls flagged at once' },
 ]
 
 /** The sign-in look, shared with the join page. */
@@ -168,7 +169,7 @@ export function SignInFrame({
           Dispatch AI
         </p>
         <div>
-          <p className="text-3xl leading-tight font-semibold">Your AI receptionist for plumbing, HVAC and electrical work.</p>
+          <p className="text-3xl leading-tight font-semibold">Your AI receptionist, answering every call.</p>
           <ul className="mt-8 space-y-4">
             {highlights.map((h) => (
               <li key={h.text} className="flex items-center gap-3 text-brand-100">
@@ -180,7 +181,7 @@ export function SignInFrame({
             ))}
           </ul>
         </div>
-        <p className="text-sm text-brand-200">Built for local trades businesses</p>
+        <p className="text-sm text-brand-200">Built for local businesses</p>
       </aside>
       <main className="flex flex-1 items-center justify-center px-4 py-12">
         <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
