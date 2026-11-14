@@ -14,11 +14,11 @@ behaviour's test is shown to fail with the code broken on purpose, then the code
 
 ## 2. The service and the API
 
-- [ ] 2.1 Add `OrderBoardService` and `/api/orders` (K3): the day's orders and summary in the restaurant's time zone,
+- [x] 2.1 Add `OrderBoardService` and `/api/orders` (K3): the day's orders and summary in the restaurant's time zone,
   status changes with the version and the reason, logging, members only, home services 404. Verify: integration
   tests for the scenarios "Another restaurant", "Two tablets at once", "Cancelled", "A step skipped" and "A day with
   a cancellation"; owner and staff can both change; logs without name or phone; break proofs.
-- [ ] 2.2 Add the ready text (K4): `NotificationKind.OrderReady`, its wording, consent and recipient, and the send
+- [x] 2.2 Add the ready text (K4): `NotificationKind.OrderReady`, its wording, consent and recipient, and the send
   after a change to `ready`. Verify: the scenarios "Agreed to texts" (once, even when marked Ready on two tablets)
   and "Did not agree" (no consent recorded); GSM-7 and 2 segments; a send failure does not fail the change; break
   proofs.

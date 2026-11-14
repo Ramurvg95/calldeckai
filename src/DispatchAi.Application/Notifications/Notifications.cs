@@ -3,7 +3,8 @@ namespace DispatchAi.Application.Notifications;
 /// <summary>
 /// What a call sends (design N3). Alerts to the business: <c>safety</c>, <c>urgent_booking</c>, <c>urgent_callback</c>,
 /// <c>transfer_requested</c> (live-transfer design X3), <c>order_placed</c> (phone-ordering P6). Texts to the caller:
-/// <c>booking_confirmation</c> and <c>callback_confirmation</c> (caller-confirmations), <c>order_confirmation</c>.
+/// <c>booking_confirmation</c> and <c>callback_confirmation</c> (caller-confirmations), <c>order_confirmation</c>,
+/// <c>order_ready</c> (kitchen-orders).
 /// </summary>
 public enum NotificationKind
 {
@@ -19,6 +20,9 @@ public enum NotificationKind
 
     /// <summary>The caller's order text, with consent.</summary>
     OrderConfirmation,
+
+    /// <summary>The caller's "ready for pickup" text, with consent, when the kitchen marks the order ready (kitchen-orders K4).</summary>
+    OrderReady,
 }
 
 public enum NotificationStatus

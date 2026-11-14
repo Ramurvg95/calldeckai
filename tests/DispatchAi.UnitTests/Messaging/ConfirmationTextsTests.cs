@@ -117,4 +117,26 @@ public sealed class ConfirmationTextsTests
         Assert.StartsWith("Café \"Saffron\" - Biryani & Kebab House xxx", text, StringComparison.Ordinal); // é is GSM-7; the emoji is dropped
         Assert.EndsWith(" Reply STOP to opt out.", text, StringComparison.Ordinal);
     }
+
+    // kitchen-orders task 2.2 (design K4)
+    [Fact]
+    public void Order_ready_names_the_number_only()
+    {
+        var text = ConfirmationTexts.OrderReady("Hyderabadi House", "C-101", null);
+
+        Assert.Equal("Hyderabadi House: your order C-101 is ready for pickup. Reply STOP to opt out.", text);
+        Assert.True(ConfirmationTexts.IsGsm7(text));
+        Assert.Equal(1, ConfirmationTexts.Segments(text));
+        Assert.DoesNotMatch(@"\$|\d{1,2}:\d\d", text); // no prices or times
+    }
+
+    [Fact]
+    public void Order_ready_stays_gsm7_and_in_two_segments_and_keeps_the_number()
+    {
+        var text = ConfirmationTexts.OrderReady("Café “Saffron” 🍛 " + new string('x', 300), "C-101", "+14016846065");
+
+        Assert.True(ConfirmationTexts.IsGsm7(text));
+        Assert.True(ConfirmationTexts.Segments(text) <= ConfirmationTexts.MaxSegments, text);
+        Assert.Contains(": your order C-101 is ready for pickup. Questions? Call +1 401 684 6065. Reply STOP to opt out.", text, StringComparison.Ordinal);
+    }
 }

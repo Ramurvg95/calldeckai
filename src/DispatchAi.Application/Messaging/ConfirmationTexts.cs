@@ -59,6 +59,22 @@ public static class ConfirmationTexts
         return text;
     }
 
+    /// <summary>The kitchen marked the order ready (kitchen-orders K4): its number only, no prices or times.</summary>
+    public static string OrderReady(string businessName, string number, string? businessNumber)
+    {
+        string Compose(string name) => $"{name}: your order {Clean(number)} is ready for pickup.{Questions(businessNumber)} Reply STOP to opt out.";
+
+        var name = Clean(businessName);
+        var text = Compose(name);
+        while (Segments(text) > MaxSegments && name.Length > 10)
+        {
+            name = name[..^4].TrimEnd() + "...";
+            text = Compose(name);
+        }
+
+        return text;
+    }
+
     /// <summary>For example <c>+14016846065</c> → "+1 401 684 6065"; other countries as given.</summary>
     public static string Readable(string e164) =>
         e164.Length == 12 && e164.StartsWith("+1", StringComparison.Ordinal)

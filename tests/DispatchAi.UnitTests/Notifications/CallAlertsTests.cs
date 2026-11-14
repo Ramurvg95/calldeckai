@@ -237,4 +237,20 @@ public sealed class CallAlertsTests
         Assert.Equal(["owner@example.com", "office@example.com"], message.To);
         Assert.Contains("Open the call: https://dash.example.com/conversations/call-1", lines);
     }
+
+    // kitchen-orders task 2.2 (design K4): the ready text is expected once the kitchen marks the order ready.
+    [Theory]
+    [InlineData(Domain.Orders.OrderStatuses.Placed, false)]
+    [InlineData(Domain.Orders.OrderStatuses.Accepted, false)]
+    [InlineData(Domain.Orders.OrderStatuses.Ready, true)]
+    [InlineData(Domain.Orders.OrderStatuses.PickedUp, true)]
+    [InlineData(Domain.Orders.OrderStatuses.Cancelled, false)]
+    public void The_ready_text_is_expected_once_the_order_is_ready(string status, bool expected)
+    {
+        var facts = Facts(Summary(null)) with { Order = Order() with { Status = status } };
+
+        Assert.Equal(expected, CallAlerts.Expected(facts).Contains(NotificationKind.OrderReady));
+        Assert.True(CallAlerts.IsText(NotificationKind.OrderReady));
+        Assert.Equal("+12175550142", CallAlerts.TextRecipient(NotificationKind.OrderReady, facts));
+    }
 }

@@ -163,10 +163,11 @@ const alertNames: Record<ConversationNotification['kind'], string> = {
   callback_confirmation: 'Callback confirmation',
   order_placed: 'Order email',
   order_confirmation: 'Order confirmation',
+  order_ready: 'Ready text',
 }
 
 function isText(n: ConversationNotification): boolean {
-  return n.kind === 'booking_confirmation' || n.kind === 'callback_confirmation' || n.kind === 'order_confirmation'
+  return n.kind === 'booking_confirmation' || n.kind === 'callback_confirmation' || n.kind === 'order_confirmation' || n.kind === 'order_ready'
 }
 
 const textReasons: Record<string, string> = {

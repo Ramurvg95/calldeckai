@@ -117,6 +117,8 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IOrderSessionStore, DynamoOrderSessionStore>();
         services.AddScoped<IOrderStore, DynamoOrderStore>();
         services.AddScoped<OrderingService>();
+        services.AddScoped<OrderBoardService>(); // the kitchen screen (kitchen-orders K3)
+        services.AddScoped<OrderReadyText, NotifierOrderReadyText>(); // its ready text (K4)
         services.AddScoped<IPhoneNumberStore, DynamoPhoneNumberStore>();
         services.AddScoped<IToolResultStore, DynamoToolResultStore>();
         services.AddScoped<PhoneNumberService>();

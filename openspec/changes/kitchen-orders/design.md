@@ -71,6 +71,12 @@ See proposal.md for why. From the code today:
 - **Sending:** after a successful change to `ready`, the service calls `CallNotifier.NotifyAsync(conversationId, …)`
   with the restaurant's own number for the "Questions? Call …" line, when one is assigned. The claim makes it
   at-most-once. A failure is recorded and retried at the next event, and never fails the status change.
+- *Built in task 2.2:*
+  - **Only the ready text:** the send goes through `CallNotifier.NotifyOneAsync(conversationId, OrderReady)`. The
+    first version used the call's full alert pass, and a test showed that it also sent a confirmation the call still
+    owed, late, at the moment of the ready tap.
+  - **No "Questions? Call" line for now:** the restaurant's own number is not known outside a call. The tenant's
+    data does not hold it yet; the Overview's `businessNumber` has the same gap.
 
 ### K5. Polling, the new-order highlight and the sound
 

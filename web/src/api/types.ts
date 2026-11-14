@@ -162,6 +162,7 @@ export type NotificationKind =
   | 'callback_confirmation'
   | 'order_placed'
   | 'order_confirmation'
+  | 'order_ready'
 
 /** An alert email to the business, or a confirmation text to the caller, for this call. */
 export interface ConversationNotification {

@@ -61,7 +61,13 @@ public static class CallAlerts
     public static IReadOnlyList<NotificationKind> Expected(CallAlertFacts facts)
     {
         ArgumentNullException.ThrowIfNull(facts);
-        IReadOnlyList<NotificationKind> order = facts.Order is null ? [] : [NotificationKind.OrderPlaced, NotificationKind.OrderConfirmation];
+        IReadOnlyList<NotificationKind> order = facts.Order switch
+        {
+            null => [],
+            // Once the kitchen marks it ready (or later picked up), the caller's ready text too (kitchen-orders K4).
+            { Status: OrderStatuses.Ready or OrderStatuses.PickedUp } => [NotificationKind.OrderPlaced, NotificationKind.OrderConfirmation, NotificationKind.OrderReady],
+            _ => [NotificationKind.OrderPlaced, NotificationKind.OrderConfirmation],
+        };
         if (facts.Summary.EscalatedRuleId is not null)
         {
             return [NotificationKind.Safety, .. order];
@@ -234,13 +240,13 @@ public static class CallAlerts
     }
 
     public static bool IsText(NotificationKind kind) =>
-        kind is NotificationKind.BookingConfirmation or NotificationKind.CallbackConfirmation or NotificationKind.OrderConfirmation;
+        kind is NotificationKind.BookingConfirmation or NotificationKind.CallbackConfirmation or NotificationKind.OrderConfirmation or NotificationKind.OrderReady;
 
     public static bool HasTextConsent(NotificationKind kind, CallAlertFacts facts) => kind switch
     {
         NotificationKind.BookingConfirmation => facts.BookingTextConsent,
         NotificationKind.CallbackConfirmation => facts.CallbackTextConsent,
-        NotificationKind.OrderConfirmation => facts.Order?.TextConsent ?? false,
+        NotificationKind.OrderConfirmation or NotificationKind.OrderReady => facts.Order?.TextConsent ?? false,
         _ => false,
     };
 
@@ -249,7 +255,7 @@ public static class CallAlerts
     {
         NotificationKind.BookingConfirmation => facts.Appointment?.CustomerPhone,
         NotificationKind.CallbackConfirmation => facts.Lead?.Phone,
-        NotificationKind.OrderConfirmation => facts.Order?.CustomerPhone,
+        NotificationKind.OrderConfirmation or NotificationKind.OrderReady => facts.Order?.CustomerPhone,
         _ => null,
     };
 
@@ -270,6 +276,8 @@ public static class CallAlerts
             NotificationKind.CallbackConfirmation => new TextMessage(facts.Lead?.Phone ?? "", ConfirmationTexts.Callback(business, facts.BusinessNumber)),
             NotificationKind.OrderConfirmation when facts.Order is { } order => new TextMessage(
                 order.CustomerPhone, ConfirmationTexts.Order(business, order.Number, order.Totals.TotalCents, order.PickupLocal, facts.BusinessNumber)),
+            NotificationKind.OrderReady when facts.Order is { } ready => new TextMessage(
+                ready.CustomerPhone, ConfirmationTexts.OrderReady(business, ready.Number, facts.BusinessNumber)),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
     }

@@ -141,6 +141,7 @@ public static class DispatchAiApp
         app.MapAdminApi();
         app.MapTeamApi();
         app.MapMenuApi();
+        app.MapOrdersApi();
         app.MapInvitationsApi();
 
         return app;

@@ -34,6 +34,17 @@ public sealed class CallNotifier(
             : new Dictionary<NotificationKind, NotificationOutcome>();
     }
 
+    /// <summary>
+    /// Only one kind, if the call's facts expect it: for an event outside the call, such as the kitchen marking the order
+    /// ready (kitchen-orders K4), which must not also send whatever else the call still owes.
+    /// </summary>
+    public async Task<NotificationOutcome?> NotifyOneAsync(string conversationId, NotificationKind kind, CancellationToken cancellationToken = default)
+    {
+        return await ReadAsync(conversationId, callerNumber: null, businessNumber: null, cancellationToken) is { } facts && CallAlerts.Expected(facts).Contains(kind)
+            ? await notifications.NotifyAsync(kind, facts, cancellationToken)
+            : null;
+    }
+
     /// <summary>The cheap check for later tool calls: reads the call's facts only if one of its alerts needs a retry.</summary>
     public async Task RetryFailedAsync(string conversationId, string? callerNumber, CancellationToken cancellationToken = default, string? businessNumber = null)
     {
