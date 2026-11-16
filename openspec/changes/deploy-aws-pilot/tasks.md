@@ -85,10 +85,18 @@ is shown to fail with the code broken on purpose, then the code restored.
 
 ## 5. Going live (AWS, owner-approved)
 
-- [ ] 5.1 **Owner:** create the SSM SecureString parameters (the Vapi webhook secret, the Twilio credentials for
+- [x] 5.1 **Owner:** create the SSM SecureString parameters (the Vapi webhook secret, the Twilio credentials for
   later). **AWS (owner-approved):** `cdk bootstrap` and the first `cdk deploy`. Verify: the stack outputs (the
   `execute-api` webhook address, the dashboard address); `/health` answers 200 through both; a webhook without the
   secret gets 401; a `user-jwts` token gets 401 at `/api/me`.
+  - *2026-11-16, done in us-east-2:* `/dispatch-ai/pilot/Vapi/WebhookSecret` stored from User Secrets (44 characters,
+    read back equal; never printed). `cdk bootstrap` passed. The first deploy failed on the sign-in page (managed login
+    is not available on Lite) and rolled back; the empty retained table and user pool were deleted with the owner's
+    approval, the page changed to the classic one (design H6), and the second deploy completed in 251 s. Results:
+    `/health` on the `execute-api` address 200 "Healthy" (2.0 s cold, 0.17 s warm); the dashboard address serves the
+    app (`/`, `/orders` 200, `config.json` with `auth`) and forwards only `/api/*`, so `/health` there is the app's
+    page, as H4 intends; the webhook without the secret 401; a `user-jwts` token 401 at `/api/me` through both
+    addresses; SES identity pending verification; budget `dispatch-ai-pilot` at $10. The Twilio parameters wait for A2P.
 - [ ] 5.2 **Owner:** confirm the SES verification email, verify the test kitchen inbox, sign in once on the hosted
   page, then run `grant-admin <sub>` against the pilot table (H7). Verify: the admin page opens in the hosted
   dashboard; an invitation email arrives at a verified inbox and its link signs the invited person in to the join
