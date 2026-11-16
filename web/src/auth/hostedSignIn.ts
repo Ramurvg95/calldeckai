@@ -6,7 +6,7 @@
 
 /** The public sign-in settings the stack writes to /config.json. Nothing in it is secret. */
 export interface AuthConfig {
-  /** For example https://dispatch-ai-pilot.auth.us-east-1.amazoncognito.com */
+  /** For example https://dispatch-ai-pilot.auth.us-east-2.amazoncognito.com */
   domain: string
   clientId: string
   redirectUri: string

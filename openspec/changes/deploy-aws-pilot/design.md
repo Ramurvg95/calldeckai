@@ -46,7 +46,7 @@ See proposal.md for why. What exists today, from the code:
 - **Where:** `infra/DispatchAi.Infra` (a console project with `Amazon.CDK.Lib`), and `infra/DispatchAi.Infra.Tests`.
   The tests assert on the synthesized template with `Amazon.CDK.Assertions`: resources, IAM policies, no secret
   values, and the retained table.
-- **One stack, `DispatchAiPilot`,** in `us-east-1`.
+- **One stack, `DispatchAiPilot`,** in `us-east-2` (H11; first planned as `us-east-1`).
 - **The table** has `RemovalPolicy.RETAIN`, deletion protection and point-in-time recovery (a few cents a month at
   pilot size). `cdk destroy` therefore removes everything except the data. Deleting the table is a separate,
   documented owner step.
@@ -227,6 +227,20 @@ through the admin page as locally.
 
 No code or stack change is needed. *Changed in task 4.1:* it was planned as a stack parameter, but the SSM loader
 (task 2.1) already turns any parameter under the path into a setting, so a parameter does the same with less.
+
+### H11. The region: us-east-2, set by the account (2026-11-16)
+
+- **Found in task 0.2:** the pilot account is a member of an AWS Organization whose service control policy denies
+  CloudFormation, Lambda, DynamoDB, Cognito, API Gateway, SSM and SES in `us-east-1`, and allows them in `us-east-2`.
+  Checked with read-only calls in both regions. An organization policy is not worked around.
+- **So:** `PilotStack.PilotRegion` is `us-east-2`; the sign-in page is `https://<prefix>.auth.us-east-2.amazoncognito.com`.
+  Callers and the kitchen are not affected: Vapi calls the API over the internet, and CloudFront serves the
+  dashboard from the edge.
+- **The table's region is passed to the app** (`DynamoDb__Region` from the stack's region). The app's DynamoDB client
+  takes its region from `DynamoDbOptions.Region`, whose default is `us-east-1`, so without it the hosted API would
+  look for its table in the wrong region. SSM and SES clients use the function's own region (`AWS_REGION`).
+- **The CLI:** `aws login` (console credentials, temporary and refreshed) instead of IAM Identity Center, which would
+  need the organization's management account.
 
 ## Risks / Trade-offs
 

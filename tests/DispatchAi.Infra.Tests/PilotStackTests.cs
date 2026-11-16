@@ -137,11 +137,12 @@ public sealed class PilotStackTests
         var variables = AppFunction().GetProperty("Properties").GetProperty("Environment").GetProperty("Variables");
 
         Assert.Equal(
-            ["ASPNETCORE_ENVIRONMENT", "Authentication__Schemes__Bearer__Authority", "Authentication__Schemes__Bearer__ValidAudiences__0", "DynamoDb__TableName",
+            ["ASPNETCORE_ENVIRONMENT", "Authentication__Schemes__Bearer__Authority", "Authentication__Schemes__Bearer__ValidAudiences__0", "DynamoDb__Region", "DynamoDb__TableName",
              "Notifications__DashboardBaseUrl", "Notifications__FromAddress", "Notifications__Sender", "Ssm__Path", "Vapi__PublicBaseUrl"],
             variables.EnumerateObject().Select(v => v.Name).Order(StringComparer.Ordinal));
         Assert.Equal(("Pilot", PilotStack.ParameterPath, "ses"),
             (variables.GetProperty("ASPNETCORE_ENVIRONMENT").GetString(), variables.GetProperty("Ssm__Path").GetString(), variables.GetProperty("Notifications__Sender").GetString()));
+        Assert.Equal("us-east-2", variables.GetProperty("DynamoDb__Region").GetString()); // the app would otherwise look in us-east-1
         Assert.DoesNotMatch("(?i)secret|password|apikey|authtoken", variables.GetRawText());
     }
 

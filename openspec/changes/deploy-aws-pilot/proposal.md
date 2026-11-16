@@ -94,7 +94,7 @@ None. The existing behaviour (tenancy, calls, orders, alerts) is unchanged; only
   - ADR 0011 consequences updated;
   - `docs/local-development.md` points to it.
 - **AWS (owner-approved only):**
-  - creates the stack resources in one region (`us-east-1`), with an expected cost of about $0–3 a month in AWS
+  - creates the stack resources in one region (`us-east-2`, the region the account's organization allows; design H11), with an expected cost of about $0–3 a month in AWS
     while idle;
   - Vapi and Twilio usage are billed as today.
 - **Owner steps:**

@@ -24,6 +24,11 @@ is shown to fail with the code broken on purpose, then the code restored.
   yourself; the AWS CLI v2 installed and `aws configure sso` done; region `us-east-1`; the sender email address
   chosen for SES. Verify: `aws sts get-caller-identity` shows your user (run by you; the account id is not pasted in
   chat).
+  - *2026-11-16, as done:* AWS CLI 2.39.3 installed in `~/.local` (signature checked). `aws login --remote --profile
+    dispatch-pilot` instead of Identity Center (design H11); `get-caller-identity`: `assumed-role/AccountFullAccessRole/…`.
+    The account's organization allows only `us-east-2` (read-only calls: CloudFormation, Lambda, DynamoDB, Cognito,
+    API Gateway, SSM and SES denied in `us-east-1`, allowed in `us-east-2`), so the pilot moves there (H11). Still
+    open: root MFA (the owner chose later; before task 5.1), the root access key check, the sender email.
 
 ## 1. Infrastructure as code (offline)
 

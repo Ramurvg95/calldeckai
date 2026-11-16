@@ -1,7 +1,7 @@
 using Amazon.CDK;
 using DispatchAi.Infra;
 
-// The AWS pilot (deploy-aws-pilot). One stack in us-east-1; the account comes from the owner's credentials at deploy
+// The AWS pilot (deploy-aws-pilot). One stack in us-east-2; the account comes from the owner's credentials at deploy
 // time, so `cdk synth` needs none.
 var app = new App();
 var apiAsset = app.Node.TryGetContext("apiAsset") as string ?? "artifacts/api";

@@ -133,7 +133,7 @@ export const restaurantBusiness: Me = { ...demoBusiness, tenantId: 'hyderabadi-h
 
 /** A hosted sign-in config as the pilot stack writes it to /config.json (deploy-aws-pilot H4). */
 export const pilotAuth: AuthConfig = {
-  domain: 'https://dispatch-pilot.auth.us-east-1.amazoncognito.com',
+  domain: 'https://dispatch-pilot.auth.us-east-2.amazoncognito.com',
   clientId: 'client-123',
   redirectUri: 'https://d111.cloudfront.net/auth/callback',
   logoutUri: 'https://d111.cloudfront.net/',

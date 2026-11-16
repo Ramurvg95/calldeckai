@@ -9,7 +9,8 @@ November 2026.
 
 ## What it creates
 
-One CloudFormation stack, `DispatchAiPilot`, in `us-east-1`:
+One CloudFormation stack, `DispatchAiPilot`, in `us-east-2` (Ohio). The account's AWS Organization allows only that
+region, so keep the console's region menu on **US East (Ohio)**:
 
 | Part | What it is | Kept by `cdk destroy`? |
 |---|---|---|
@@ -40,9 +41,10 @@ estimate"). Vapi minutes and Twilio texts are billed as today.
    guide works until this is done.
 2. **The AWS account (task 0.2):**
    - **Root user:** MFA on, and no access keys.
-   - **Your own sign-in:** an IAM Identity Center user for yourself, as the root user is not for daily work.
-   - **The AWS CLI:** install the AWS CLI v2 in WSL, then run `aws configure sso` with the profile name
-     `dispatch-pilot` and region `us-east-1`.
+   - **Your own sign-in:** a console user that is not root (the pilot account has one, through the organization).
+   - **The AWS CLI:** install the AWS CLI v2 in WSL, sign in to the console in your browser, then run
+     `aws login --remote --profile dispatch-pilot --region us-east-2` and paste the link and code across. It stores
+     temporary credentials that refresh themselves: no access keys. Run it again when they expire.
    - **Check it works:** `aws sts get-caller-identity --profile dispatch-pilot` should show your user. Keep the
      account id to yourself.
    - **Free tier:** note the account's free-tier plan under **Billing → Free Tier**
@@ -50,7 +52,7 @@ estimate"). Vapi minutes and Twilio texts are billed as today.
 3. **Choose three values,** passed to `cdk deploy`:
    - **Budget email:** where the budget alarm goes.
    - **Sender email:** the address kitchen emails and invitations come from. SES emails it a verification link.
-   - **Sign-in page prefix:** your sign-in page becomes `https://<prefix>.auth.us-east-1.amazoncognito.com`. It must
+   - **Sign-in page prefix:** your sign-in page becomes `https://<prefix>.auth.us-east-2.amazoncognito.com`. It must
      be unique across AWS, in lower case, for example `dispatch-ai-pilot-<your initials>`.
 
 ## The secrets (SSM Parameter Store)
@@ -70,7 +72,7 @@ the setting `Vapi:WebhookSecret`.
 
 ```bash
 read -rs -p "Value: " VALUE && echo
-aws ssm put-parameter --profile dispatch-pilot --region us-east-1 \
+aws ssm put-parameter --profile dispatch-pilot --region us-east-2 \
   --name /dispatch-ai/pilot/Vapi/WebhookSecret --type SecureString --value "$VALUE" --overwrite
 unset VALUE
 ```
@@ -88,7 +90,7 @@ cold start.
 cd infra
 npm ci                                   # the pinned CDK CLI
 npx --no-install cdk synth               # offline: builds the API and the web app, writes the template
-npx --no-install cdk bootstrap --profile dispatch-pilot aws://<account-id>/us-east-1   # once per account
+npx --no-install cdk bootstrap --profile dispatch-pilot aws://<account-id>/us-east-2   # once per account
 npx --no-install cdk deploy --profile dispatch-pilot \
   --parameters BudgetEmail=<you@example.com> \
   --parameters SenderEmail=<orders@example.com> \
@@ -110,7 +112,7 @@ npx --no-install cdk deploy --profile dispatch-pilot \
 **First checks** (task 5.1), from any terminal:
 
 ```bash
-curl -s https://<api-id>.execute-api.us-east-1.amazonaws.com/health                 # Healthy
+curl -s https://<api-id>.execute-api.us-east-2.amazonaws.com/health                 # Healthy
 curl -s -o /dev/null -w "%{http_code}\n" -X POST <WebhookUrl> -d '{}'               # 401: no secret
 curl -s -o /dev/null -w "%{http_code}\n" <DashboardUrl>/api/me                      # 401: no token
 ```
@@ -129,8 +131,8 @@ curl -s -o /dev/null -w "%{http_code}\n" <DashboardUrl>/api/me                  
    locally, pointed at the pilot table (an empty `ServiceUrl` means real DynamoDB, not DynamoDB Local):
 
    ```bash
-   AWS_PROFILE=dispatch-pilot AWS_REGION=us-east-1 dotnet run --project src/DispatchAi.Api -- \
-     grant-admin <sub> --DynamoDb:ServiceUrl= --DynamoDb:TableName=<TableName>
+   AWS_PROFILE=dispatch-pilot dotnet run --project src/DispatchAi.Api -- \
+     grant-admin <sub> --DynamoDb:ServiceUrl= --DynamoDb:Region=us-east-2 --DynamoDb:TableName=<TableName>
    ```
 
 5. **Check:** reload the dashboard. **Admin** appears, and from there you create businesses, numbers, menus and

@@ -36,7 +36,7 @@ public sealed record PilotSettings(string ApiAssetPath, string WebAssetPath);
 public sealed class PilotStack : Stack
 {
     public const string Name = "DispatchAiPilot";
-    public const string PilotRegion = "us-east-1";
+    public const string PilotRegion = "us-east-2"; // the organization allows only us-east-2 (design H11)
 
     /// <summary>The SSM path the function may read, and nothing else (design H3).</summary>
     public const string ParameterPath = "/dispatch-ai/pilot/";
@@ -105,6 +105,7 @@ public sealed class PilotStack : Stack
             {
                 ["ASPNETCORE_ENVIRONMENT"] = "Pilot",
                 ["DynamoDb__TableName"] = Table.TableName,
+                ["DynamoDb__Region"] = Region, // the table's region: the app's default is us-east-1
                 ["Ssm__Path"] = ParameterPath,
             },
         });
@@ -233,7 +234,7 @@ public sealed class PilotStack : Stack
         var domainPrefix = new CfnParameter(this, "AuthDomainPrefix", new CfnParameterProps
         {
             Type = "String",
-            Description = "The sign-in page's prefix: https://<prefix>.auth.us-east-1.amazoncognito.com (globally unique).",
+            Description = "The sign-in page's prefix: https://<prefix>.auth.us-east-2.amazoncognito.com (globally unique).",
             AllowedPattern = "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
         });
 

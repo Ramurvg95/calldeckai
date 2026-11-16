@@ -31,7 +31,7 @@ describe('hosted sign-in pages', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 
     await waitFor(() => expect(auth.visited).toHaveLength(1))
-    expect(auth.visited[0]).toMatch(/^https:\/\/dispatch-pilot\.auth\.us-east-1\.amazoncognito\.com\/oauth2\/authorize\?/)
+    expect(auth.visited[0]).toMatch(/^https:\/\/dispatch-pilot\.auth\.us-east-2\.amazoncognito\.com\/oauth2\/authorize\?/)
     expect(JSON.parse(sessionStorage.getItem('dispatch.signin')!)).toMatchObject({ returnTo: '/menu' })
   })
 
