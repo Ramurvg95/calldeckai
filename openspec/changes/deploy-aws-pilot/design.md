@@ -155,7 +155,11 @@ See proposal.md for why. What exists today, from the code:
   - self sign-up on, so an invited person can create an account from the join link. Without a membership an
     account sees nothing (ADR 0012);
   - optional TOTP MFA;
-  - a Cognito domain prefix, free, for the hosted page.
+  - a Cognito domain prefix, free, for the hosted page;
+  - **the classic hosted page** (`ManagedLoginVersion` 1). *Changed 2026-11-16:* the first plan used managed login
+    (version 2) with Cognito's default branding, and the first deploy failed: Cognito refuses it for Lite ("not
+    available for the LITE pricing tier"). Managed login needs Essentials, which costs per user beyond its free
+    allowance; the classic page signs in the same way (the same `/oauth2/authorize` with PKCE), only plainer.
 - **The app client:** public (no secret), with the authorization code grant and PKCE. `ExplicitAuthFlows` is only
   `ALLOW_REFRESH_TOKEN_AUTH` (task 1.3): left unset, Cognito would still allow password (SRP) and custom sign-in
   through its API with the public client id. Its callback is

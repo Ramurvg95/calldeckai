@@ -226,7 +226,7 @@ public sealed class PilotStack : Stack
     }
 
     /// <summary>
-    /// Sign-in (design H6): a Cognito Lite pool with the managed sign-in page, and a public client for the dashboard
+    /// Sign-in (design H6): a Cognito Lite pool with the classic hosted sign-in page, and a public client for the dashboard
     /// with the code grant and PKCE only. Kept when the stack is removed: members are linked by its user ids (sub).
     /// </summary>
     private UserPool SignIn(out UserPoolClient client, out string signInPage)
@@ -276,13 +276,9 @@ public sealed class PilotStack : Stack
         var domain = pool.AddDomain("SignInPage", new UserPoolDomainOptions
         {
             CognitoDomain = new CognitoDomainOptions { DomainPrefix = domainPrefix.ValueAsString },
-            ManagedLoginVersion = ManagedLoginVersion.NEWER_MANAGED_LOGIN,
-        });
-        _ = new CfnManagedLoginBranding(this, "SignInBranding", new CfnManagedLoginBrandingProps
-        {
-            UserPoolId = pool.UserPoolId,
-            ClientId = client.UserPoolClientId,
-            UseCognitoProvidedValues = true,
+            // Lite offers only the classic hosted page: Cognito refused managed login version 2 on the first deploy
+            // ("not available for the LITE pricing tier"), design H6.
+            ManagedLoginVersion = ManagedLoginVersion.CLASSIC_HOSTED_UI,
         });
 
         signInPage = "https://" + domain.DomainName + ".auth." + Aws.REGION + ".amazoncognito.com";

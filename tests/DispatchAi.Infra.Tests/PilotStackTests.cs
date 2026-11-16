@@ -197,7 +197,9 @@ public sealed class PilotStackTests
                 ["AdminCreateUserConfig"] = new Dictionary<string, object> { ["AllowAdminCreateUserOnly"] = false },
             }),
         });
-        Synth().ResourceCountIs("AWS::Cognito::ManagedLoginBranding", 1);
+        // Lite has only the classic hosted page; managed login (version 2) is refused for Lite at deploy time.
+        Synth().HasResourceProperties("AWS::Cognito::UserPoolDomain", new Dictionary<string, object> { ["ManagedLoginVersion"] = 1 });
+        Synth().ResourceCountIs("AWS::Cognito::ManagedLoginBranding", 0);
     }
 
     // spec "Signing in": the code grant with PKCE, a public client, no password flows of its own.
