@@ -19,6 +19,7 @@ type NavItem = { to: string; label: string; icon: IconName; end?: boolean; show:
 const navigation: NavItem[] = [
   { to: '/', label: 'Overview', icon: 'home', end: true, show: (_, me) => me !== null },
   { to: '/calls', label: 'Calls', icon: 'phone', show: (_, me) => me !== null },
+  { to: '/orders', label: 'Orders', icon: 'check', show: (_, me) => me?.businessType === 'restaurant' },
   { to: '/menu', label: 'Menu', icon: 'message', show: (_, me) => me?.businessType === 'restaurant' },
   { to: '/calendar', label: 'Calendar', icon: 'calendar', show: (_, me) => me !== null },
   { to: '/settings', label: 'Settings', icon: 'cog', show: (_, me) => me !== null },

@@ -6,9 +6,11 @@ import type {
   CalendarInfo,
   CalendarStatus,
   CallFilters,
+  CancelReason,
   ConversationDetail,
   ConversationListPage,
   InvitationPreview,
+  KitchenOrder,
   LiveMenu,
   Me,
   MemberRole,
@@ -17,6 +19,8 @@ import type {
   MenuImportMode,
   MenuImportPreview,
   MenuVersion,
+  OrderBoard,
+  OrderStatus,
   Overview,
   SentInvitation,
   SessionInfo,
@@ -176,6 +180,14 @@ export function createApiClient(options: ApiClientOptions) {
       request<InvitationPreview>(`/api/invitations/preview?code=${encodeURIComponent(code)}`, opts),
     acceptInvitation: (code: string, opts?: RequestOptions) =>
       request<{ tenantId: string }>('/api/invitations/accept', { ...opts, method: 'POST', body: { code } }),
+
+    // The kitchen's orders (kitchen-orders K3). A change names the version it was based on: 409 if another screen changed it.
+    orders: {
+      day: (date?: string, opts?: RequestOptions) =>
+        request<OrderBoard>(date ? `/api/orders?date=${encodeURIComponent(date)}` : '/api/orders', opts),
+      changeStatus: (id: string, status: OrderStatus, version: number, reason?: CancelReason, opts?: RequestOptions) =>
+        request<KitchenOrder>(`/api/orders/${encodeURIComponent(id)}/status`, { ...opts, method: 'POST', body: { status, version, reason } }),
+    },
 
     // The restaurant's menu (restaurant-menu). Also under the admin area, through menuApi(prefix).
     menu: menuApi(request, '/api/menu'),

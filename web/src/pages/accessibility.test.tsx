@@ -89,6 +89,29 @@ describe('accessibility', () => {
     expectAccessible()
   })
 
+  // kitchen-orders task 3.1: the Orders page, with a card in each column and the done list.
+  it('orders', async () => {
+    const now = Date.now()
+    const card = (id: string, number: string, status: string, textConsent = false) => ({
+      id, number, status, version: 1, placedAtUtc: new Date(now - 300_000).toISOString(), pickupLocal: new Date(now + 900_000).toISOString(),
+      acceptedAtUtc: null, readyAtUtc: null, pickedUpAtUtc: null, cancelledAtUtc: null, cancelReason: status === 'cancelled' ? 'other' : null,
+      lines: [{ itemName: 'Mango lassi', quantity: 1, choices: [], note: 'peanut allergy', allergy: true, lineTotalCents: 450 }],
+      subtotalCents: 450, taxCents: 37, totalCents: 487, customerName: 'Priya', customerPhone: '+12175550142', textConsent, conversationId: 'conv-1',
+    })
+    server.use(
+      ...memberHandlers(restaurantBusiness),
+      http.get('/api/orders', () =>
+        HttpResponse.json({
+          date: '2026-11-13', timeZone: 'America/Chicago', summary: { orders: 3, revenueCents: 1461 },
+          orders: [card('o1', 'C-101', 'placed'), card('o2', 'C-102', 'accepted', true), card('o3', 'C-103', 'ready'), card('o4', 'C-104', 'cancelled')],
+        }),
+      ),
+    )
+    renderApp('/orders', signedIn)
+    await screen.findByRole('article', { name: /C-101/ })
+    expectAccessible()
+  })
+
   it('calendar', async () => {
     server.use(
       ...memberHandlers(),

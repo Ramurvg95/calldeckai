@@ -25,7 +25,7 @@ behaviour's test is shown to fail with the code broken on purpose, then the code
 
 ## 3. The Orders page
 
-- [ ] 3.1 Add the Orders page (K5, K6, K7): the columns and cards, the next-step and cancel buttons, the inline Ready
+- [x] 3.1 Add the Orders page (K5, K6, K7): the columns and cards, the next-step and cancel buttons, the inline Ready
   confirmation when a text would go, "Done today", the summary, the navigation entry for restaurants, polling every
   10 s (paused when hidden), the new highlight and the optional sound. Verify: Vitest tests for each (fake timers
   for polling, a fake audio context), a 409 shown as "Updated on another screen", home services without the entry;

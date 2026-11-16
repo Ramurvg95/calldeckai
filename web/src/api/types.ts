@@ -461,3 +461,42 @@ export interface MenuImportPreview {
 }
 
 export type MenuImportMode = 'replace' | 'add'
+
+/** An order's place in the kitchen (kitchen-orders K1): New (`placed`) → accepted → ready → picked up, or cancelled. */
+export type OrderStatus = 'placed' | 'accepted' | 'ready' | 'picked_up' | 'cancelled'
+
+export type CancelReason = 'caller_cancelled' | 'item_unavailable' | 'other'
+
+/** An order as the kitchen screen shows it (GET /api/orders). Money in cents. */
+export interface KitchenOrder {
+  id: string
+  number: string
+  status: OrderStatus
+  /** Sent back with a change: a change based on an older version is refused (409). */
+  version: number
+  placedAtUtc: string
+  /** In the restaurant's time zone, with its offset. */
+  pickupLocal: string
+  acceptedAtUtc: string | null
+  readyAtUtc: string | null
+  pickedUpAtUtc: string | null
+  cancelledAtUtc: string | null
+  cancelReason: CancelReason | null
+  lines: OrderLine[]
+  subtotalCents: number
+  taxCents: number
+  totalCents: number
+  customerName: string
+  customerPhone: string
+  /** The caller agreed to texts: marking it ready texts them. */
+  textConsent: boolean
+  conversationId: string
+}
+
+/** A local day's orders, newest first, and what was sold (cancelled left out). */
+export interface OrderBoard {
+  date: string
+  timeZone: string
+  summary: { orders: number; revenueCents: number }
+  orders: KitchenOrder[]
+}
