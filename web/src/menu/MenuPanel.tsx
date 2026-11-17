@@ -8,7 +8,7 @@ import { Icon } from '../components/Icon.tsx'
 import { Skeleton } from '../components/Skeleton.tsx'
 import { StatusPill } from '../components/StatusPill.tsx'
 import { formatLocalDateTime } from '../format.ts'
-import { emptyGroup, emptyItem, groupRule, itemCount, itemsOf, menuTags, money, newId, parsePrice, placeMenuErrors, priceText, sameMenu } from './menu.ts'
+import { emptyGroup, emptyItem, fileKind, groupRule, itemCount, itemsOf, menuTags, money, newId, parsePrice, placeMenuErrors, priceText, sameMenu } from './menu.ts'
 
 type Tab = 'live' | 'edit'
 
@@ -886,14 +886,46 @@ function VersionsPanel({ api, draftVersion, timeZone, onClose, onRestored }: { a
   )
 }
 
+const notReadable: Record<'excel' | 'photo' | 'other', string> = {
+  excel: 'Excel files cannot be read directly. In Excel choose File, then Save as, then CSV, and choose that file here.',
+  photo:
+    'Photos and PDFs of a menu cannot be read here yet. Send them to the person who set up your account, and they will turn them into your menu; or type the menu into a spreadsheet and save it as CSV.',
+  other: 'This file is not a CSV spreadsheet. Save the menu as CSV and choose that file.',
+}
+
 function ImportPanel({ api, draftVersion, onClose, onImported }: { api: MenuApi; draftVersion: number; onClose: () => void; onImported: (draft: MenuDraft) => void }) {
-  const ids = { file: useId(), text: useId() }
+  const ids = { file: useId(), text: useId(), hint: useId() }
   const [csv, setCsv] = useState('')
-  const [fileName, setFileName] = useState<string | null>(null)
+  const [file, setFile] = useState<{ name: string; size: number } | null>(null)
+  const [refused, setRefused] = useState<string | null>(null)
+  const [dragging, setDragging] = useState(false)
   const [mode, setMode] = useState<MenuImportMode>('replace')
   const [preview, setPreview] = useState<MenuImportPreview | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  async function choose(chosen: File | undefined) {
+    if (!chosen) return
+    setPreview(null)
+    setError(null)
+    const kind = fileKind(chosen)
+    if (kind !== 'csv') {
+      setRefused(notReadable[kind])
+      setFile(null)
+      setCsv('')
+      return
+    }
+    setRefused(null)
+    setFile({ name: chosen.name, size: chosen.size })
+    setCsv(await chosen.text())
+  }
+
+  function remove() {
+    setFile(null)
+    setCsv('')
+    setPreview(null)
+    setRefused(null)
+  }
 
   async function run(accept: boolean) {
     setBusy(true)
@@ -917,36 +949,69 @@ function ImportPanel({ api, draftVersion, onClose, onImported }: { api: MenuApi;
   return (
     <Card title="Upload a menu file" actions={<Button variant="ghost" onClick={onClose}>Close</Button>}>
       <div className="space-y-4 text-sm">
+        {file ? (
+          <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+            <Icon name="check" className="h-5 w-5 shrink-0 text-success-fg" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-medium text-slate-900">{file.name}</p>
+              <p className="text-xs text-slate-500">{file.size < 1024 ? `${file.size} bytes` : `${Math.round(file.size / 1024)} KB`}, ready to check</p>
+            </div>
+            <Button onClick={remove} aria-label={`Remove ${file.name}`}>
+              Remove
+            </Button>
+          </div>
+        ) : (
+          <label
+            htmlFor={ids.file}
+            onDragOver={(e) => {
+              e.preventDefault()
+              setDragging(true)
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault()
+              setDragging(false)
+              void choose(e.dataTransfer.files[0])
+            }}
+            className={`flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-center transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-600 ${
+              dragging ? 'border-brand-600 bg-brand-50' : 'border-slate-300 bg-white hover:border-brand-600 hover:bg-slate-50'
+            }`}
+          >
+            <Icon name="upload" className="h-8 w-8 text-brand-600" />
+            <span className="text-base font-semibold text-slate-900">Choose your menu file</span>
+            <span className="text-slate-600">or drag and drop it here</span>
+            <span id={ids.hint} className="text-xs text-slate-500">
+              A spreadsheet saved as CSV (Excel: Save as, CSV; Google Sheets: File, Download, CSV)
+            </span>
+            <input
+              id={ids.file}
+              type="file"
+              accept=".csv,text/csv"
+              aria-describedby={ids.hint}
+              className="sr-only"
+              onChange={(e) => {
+                void choose(e.target.files?.[0])
+                e.target.value = '' // choosing the same file again still reads it
+              }}
+            />
+          </label>
+        )}
+        {refused && (
+          <p role="alert" className="rounded-lg border border-urgent-border bg-urgent-bg px-3 py-2 text-urgent-fg">
+            {refused}
+          </p>
+        )}
         <p className="text-slate-600">
-          A spreadsheet saved as <strong>CSV</strong> (Excel: Save as → CSV; Google Sheets: File → Download → CSV), one row per item with the columns Category, Item,
-          Description, Price, Tags and Choices.{' '}
+          One row per item, with the columns Category, Item, Description, Price, Tags and Choices.{' '}
           <a href="/menu-example.csv" download className="font-medium text-brand-700 underline">
             Download an example
           </a>
-          . Nothing changes until you accept, and the result goes to the draft: callers see it only after you publish.
+          . Nothing changes until you accept, and the result goes to the draft: callers hear it only after you publish.
         </p>
-        <div className="flex flex-wrap items-center gap-3">
-          <label htmlFor={ids.file} className="font-medium text-slate-800">
-            Choose a CSV file
-          </label>
-          <input
-            id={ids.file}
-            type="file"
-            accept=".csv,text/csv"
-            onChange={async (e) => {
-              const file = e.target.files?.[0]
-              if (file) {
-                setFileName(file.name)
-                setCsv(await file.text())
-                setPreview(null)
-              }
-            }}
-            className="text-sm"
-          />
-        </div>
-        <div>
-          <label htmlFor={ids.text} className="block font-medium text-slate-800">
-            Or paste it here
+        <details className="rounded-lg border border-slate-200 px-3 py-2" open={csv !== '' && !file}>
+          <summary className="cursor-pointer font-medium text-slate-800">Paste a spreadsheet instead</summary>
+          <label htmlFor={ids.text} className="mt-2 block text-slate-700">
+            Paste the rows here, with the header row first
           </label>
           <textarea
             id={ids.text}
@@ -954,14 +1019,14 @@ function ImportPanel({ api, draftVersion, onClose, onImported }: { api: MenuApi;
             value={csv}
             onChange={(e) => {
               setCsv(e.target.value)
-              setFileName(null)
+              setFile(null)
               setPreview(null)
+              setRefused(null)
             }}
             placeholder={'Category,Item,Price,Choices\nBiryanis,Chicken biryani,14.00,"Portion*: Single, Family +12.00"'}
             className="mt-1 block w-full rounded-lg border border-slate-300 p-2 font-mono text-xs"
           />
-          {fileName && <p className="mt-1 text-xs text-slate-500">From {fileName}</p>}
-        </div>
+        </details>
         <fieldset>
           <legend className="font-medium text-slate-800">What to do with it</legend>
           <div className="mt-1 flex flex-wrap gap-4">
@@ -979,7 +1044,7 @@ function ImportPanel({ api, draftVersion, onClose, onImported }: { api: MenuApi;
           </div>
         </fieldset>
         <div className="flex flex-wrap gap-2">
-          <Button disabled={busy || csv.trim() === ''} onClick={() => void run(false)}>
+          <Button variant={preview && preview.errors.length === 0 ? 'secondary' : 'primary'} disabled={busy || csv.trim() === ''} onClick={() => void run(false)}>
             {busy && !preview ? 'Checking…' : 'Check the file'}
           </Button>
           {preview && preview.errors.length === 0 && (

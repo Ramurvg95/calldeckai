@@ -284,13 +284,15 @@ describe('menu page', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Upload menu file' }))
     const upload = within(screen.getByRole('region', { name: 'Upload a menu file' }))
 
-    fireEvent.change(upload.getByLabelText('Or paste it here'), { target: { value: 'Category,Item,Price\nPizzas,A,12\nPizzas,B,twelve\n' } })
+    await userEvent.click(upload.getByText('Paste a spreadsheet instead'))
+    fireEvent.change(upload.getByLabelText('Paste the rows here, with the header row first'), { target: { value: 'Category,Item,Price\nPizzas,A,12\nPizzas,B,twelve\n' } })
     await userEvent.click(upload.getByRole('button', { name: 'Check the file' }))
     expect(await upload.findByText("Line 3: Price 'twelve' is not an amount such as 12.50.")).toBeInTheDocument()
     expect(upload.queryByRole('button', { name: 'Accept into the draft' })).not.toBeInTheDocument()
 
     const file = new File(['Category,Item,Price\nPizzas,A,12\n'], 'menu.csv', { type: 'text/csv' })
-    await userEvent.upload(upload.getByLabelText('Choose a CSV file'), file)
+    await userEvent.upload(upload.getByLabelText(/Choose your menu file/), file)
+    expect(upload.getByText('menu.csv')).toBeInTheDocument()
     await userEvent.click(upload.getByRole('radio', { name: 'Add to the draft' }))
     await userEvent.click(upload.getByRole('button', { name: 'Check the file' }))
     expect(await upload.findByText('Ready: 3 items in 2 categories. Accept to put them in the draft.')).toBeInTheDocument()
@@ -299,6 +301,61 @@ describe('menu page', () => {
     expect(await screen.findByText(/Imported into the draft: 3 items/)).toBeInTheDocument()
     expect(accepted).toBe(true)
     expect(imports.at(-1)).toMatchObject({ csv: 'Category,Item,Price\nPizzas,A,12\n', mode: 'add', accept: true, draftVersion: 5 })
+  })
+
+  // menu-photo-import task 1.1: a drop-or-choose area, the chosen file shown with Remove, plain words for other files.
+  it('takes a dropped spreadsheet, shows it, and removes it', async () => {
+    const imports: unknown[] = []
+    menuApi()
+    server.use(
+      http.post('/api/menu/import', async ({ request }) => {
+        imports.push(await request.json())
+        return HttpResponse.json<MenuImportPreview>({ menu, categories: 1, items: 1, errors: [] })
+      }),
+    )
+    await openEditor()
+    await userEvent.click(screen.getByRole('button', { name: 'Upload menu file' }))
+    const upload = within(screen.getByRole('region', { name: 'Upload a menu file' }))
+    expect(upload.getByRole('button', { name: 'Check the file' })).toBeDisabled()
+
+    const file = new File(['Category,Item,Price\nPizzas,A,12\n'], 'dinner.csv', { type: 'text/csv' })
+    fireEvent.drop(upload.getByText('Choose your menu file').closest('label')!, { dataTransfer: { files: [file] } })
+
+    expect(await upload.findByText('dinner.csv')).toBeInTheDocument()
+    await userEvent.click(upload.getByRole('button', { name: 'Check the file' }))
+    expect(await upload.findByText('Ready: 1 items in 1 categories. Accept to put them in the draft.')).toBeInTheDocument()
+    expect(imports).toEqual([{ csv: 'Category,Item,Price\nPizzas,A,12\n', mode: 'replace', accept: false, draftVersion: 5 }])
+
+    await userEvent.click(upload.getByRole('button', { name: 'Remove dinner.csv' }))
+    expect(upload.queryByText('dinner.csv')).not.toBeInTheDocument()
+    expect(upload.getByText('Choose your menu file')).toBeInTheDocument()
+    expect(upload.getByRole('button', { name: 'Check the file' })).toBeDisabled()
+  })
+
+  it.each([
+    ['menu.jpg', 'image/jpeg', 'Photos and PDFs of a menu cannot be read here yet.'],
+    ['menu.pdf', 'application/pdf', 'Photos and PDFs of a menu cannot be read here yet.'],
+    ['menu.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Excel files cannot be read directly.'],
+    ['notes.txt', 'text/plain', 'This file is not a CSV spreadsheet.'],
+  ])('explains what to do with %s instead of reading it', async (name, type, message) => {
+    const imports: unknown[] = []
+    menuApi()
+    server.use(
+      http.post('/api/menu/import', async ({ request }) => {
+        imports.push(await request.json())
+        return HttpResponse.json<MenuImportPreview>({ menu, categories: 1, items: 1, errors: [] })
+      }),
+    )
+    await openEditor()
+    await userEvent.click(screen.getByRole('button', { name: 'Upload menu file' }))
+    const upload = within(screen.getByRole('region', { name: 'Upload a menu file' }))
+
+    fireEvent.drop(upload.getByText('Choose your menu file').closest('label')!, { dataTransfer: { files: [new File(['x'], name, { type })] } })
+
+    expect(await upload.findByRole('alert')).toHaveTextContent(message)
+    expect(upload.queryByText(name)).not.toBeInTheDocument()
+    expect(upload.getByRole('button', { name: 'Check the file' })).toBeDisabled()
+    expect(imports).toEqual([])
   })
 
   it('links to the menu from Settings for restaurants', async () => {

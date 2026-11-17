@@ -81,3 +81,12 @@ export function sameMenu(a: Menu, b: Menu): boolean {
 export function itemsOf(menu: Menu): (MenuItem & { categoryId: string })[] {
   return menu.categories.flatMap((c) => c.items.map((i) => ({ ...i, categoryId: c.id })))
 }
+
+/** What the chosen file is, from its name and type: only CSV can be read today (menu-photo-import task 1.1). */
+export function fileKind(file: { name: string; type: string }): 'csv' | 'excel' | 'photo' | 'other' {
+  const name = file.name.toLowerCase()
+  if (name.endsWith('.csv') || file.type === 'text/csv') return 'csv'
+  if (/\.(xlsx|xls|numbers|ods)$/.test(name)) return 'excel'
+  if (file.type.startsWith('image/') || /\.(jpe?g|png|heic|heif|webp|pdf)$/.test(name) || file.type === 'application/pdf') return 'photo'
+  return 'other'
+}
