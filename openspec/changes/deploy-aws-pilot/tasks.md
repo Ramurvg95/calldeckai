@@ -101,10 +101,22 @@ is shown to fail with the code broken on purpose, then the code restored.
   page, then run `grant-admin <sub>` against the pilot table (H7). Verify: the admin page opens in the hosted
   dashboard; an invitation email arrives at a verified inbox and its link signs the invited person in to the join
   page; sign-out asks for the password again.
+  - *2026-11-16/17, in progress:* the sender (agentsinfinite2@gmail.com) is verified (SES `SUCCESS`; account still in
+    the sandbox, 200/day, verified recipients only). The owner signed up on the classic hosted page; `grant-admin` ran
+    against the pilot table (the .NET SDK cannot read `aws login` credentials, so the CLI exports temporary ones:
+    `aws configure export-credentials`; guide updated). The admin page opened. An invitation (owner, to the verified
+    inbox) arrived and its link joined the business. Still open: sign-out asking for the password again.
 - [ ] 5.3 **Owner:** set up Hyderabadi House in the hosted admin page (menu import, ordering settings, the Vapi
   number), set the Vapi Server URL to the `execute-api` webhook address, and make two real order calls, one after at
   least an hour without calls. Verify, recorded here: both calls complete with the order email; the assistant
   request's cold and warm times (p50/p95) against Vapi's 7.5 s; the AWS cost after a week.
+  - *2026-11-16, first call:* Hyderabadi House set up in the hosted admin page (restaurant, America/Chicago, menu
+    imported and published as version 1, ordering on, 8.25% tax, the Vapi number). Vapi's Server URL now points at
+    the `execute-api` webhook. A real order call completed: order I-101 placed in 290 ms, the kitchen email sent, the
+    confirmation text skipped (`no_sender`, before A2P); no errors. 30 requests: one cold start, 1.1 s init + 0.9 s
+    handler = 2.0 s (Vapi allows 7.5 s); p50 66 ms, p95 313 ms, max 859 ms. Still open: the call after an hour
+    without calls, and the cost after a week. Hours and greeting were not saved in Settings (only ordering and
+    emails); to recheck.
 
 ## Workflow follow-up
 

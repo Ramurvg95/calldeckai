@@ -42,3 +42,6 @@ behaviour's test is shown to fail with the code broken on purpose, then the code
 - [ ] 4.2 **Owner:** in the demo, on the hosted pilot, call, order, and watch the order appear on the Orders page,
   then mark it ready. Verify, recorded here: the time from "placed" to appearing, and anything the kitchen view
   needs.
+  - *2026-11-16, on the hosted pilot:* order I-101 from a real call was moved New -> Accepted -> Ready -> Picked up on
+    the hosted Orders page (version 4). The owner first had to join the business by invitation: the platform admin is
+    not a member (by design). Still open: the time from "placed" to appearing, and the kitchen's feedback.

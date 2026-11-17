@@ -131,9 +131,15 @@ curl -s -o /dev/null -w "%{http_code}\n" <DashboardUrl>/api/me                  
    locally, pointed at the pilot table (an empty `ServiceUrl` means real DynamoDB, not DynamoDB Local):
 
    ```bash
-   AWS_PROFILE=dispatch-pilot dotnet run --project src/DispatchAi.Api -- \
+   cd ~/src/dispatch-ai     # the repository root, not infra/
+   eval "$(aws configure export-credentials --profile dispatch-pilot --format env)"
+   AWS_REGION=us-east-2 dotnet run --project src/DispatchAi.Api -- \
      grant-admin <sub> --DynamoDb:ServiceUrl= --DynamoDb:Region=us-east-2 --DynamoDb:TableName=<TableName>
+   unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_CREDENTIAL_EXPIRATION
    ```
+
+   The .NET SDK cannot read `aws login` credentials itself (that needs the `AWSSDK.Signin` package, which the app
+   does not include), so the CLI hands it temporary ones through the environment, without printing them.
 
 5. **Check:** reload the dashboard. **Admin** appears, and from there you create businesses, numbers, menus and
    invitations as locally.
