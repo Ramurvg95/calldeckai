@@ -20,6 +20,9 @@ public sealed class VapiAssistantOptions
 
     public VapiStartSpeakingOptions StartSpeaking { get; set; } = new();
 
+    /// <summary>The platform voice (assistant-voice); no voice id sends none, so Vapi's default voice is used.</summary>
+    public VapiVoiceOptions Voice { get; set; } = new();
+
     /// <summary>
     /// <c>livekit</c> adds Vapi's smart endpointing ("We strongly recommend using livekit endpointing when working in
     /// English"); unset (the default) keeps punctuation-based end-of-turn timing, so one change is measured at a time.
@@ -81,6 +84,26 @@ public sealed class VapiStartSpeakingOptions
 
     /// <summary>Wait after a transcript ending in a number, 0-3 s (the schema text says 0.4, its @default tag 0.5).</summary>
     public double OnNumberSeconds { get; set; } = 0.5;
+}
+
+/// <summary>
+/// The assistant's <c>voice</c> (assistant-voice), section <c>Vapi:Assistant:Voice</c>. Vapi's own voices only: other
+/// providers take other fields. Fields and limits from the Vapi API reference (<c>VapiVoice</c>, checked 2026-11-17).
+/// </summary>
+public sealed class VapiVoiceOptions
+{
+    public string Provider { get; set; } = "vapi";
+
+    /// <summary>A built-in Vapi voice name, for example <c>Naina</c>; unset sends no voice.</summary>
+    public string? VoiceId { get; set; }
+
+    /// <summary>The Vapi voice generation: <c>1</c>, <c>2</c> or <c>latest</c>. Pinned, so a voice never changes unannounced.</summary>
+    public string Version { get; set; } = "2";
+
+    /// <summary>0.25-2; Vapi's default is 1.</summary>
+    public double Speed { get; set; } = 1;
+
+    public static readonly IReadOnlyList<string> Versions = ["1", "2", "latest"];
 }
 
 /// <summary>
@@ -217,6 +240,28 @@ public static class VapiVoiceSettings
             problems.Add("Vapi:Assistant:StartSpeaking needs WaitSeconds 0-5 and the end-of-turn timings 0-3.");
         }
 
+        if (options.Voice is { VoiceId: var voiceId } voice && (voiceId is not null || voice.Provider != "vapi"))
+        {
+            if (voice.Provider != "vapi")
+            {
+                problems.Add($"Vapi:Assistant:Voice:Provider must be 'vapi'; only Vapi's own voices are supported (was '{voice.Provider}').");
+            }
+            else if (string.IsNullOrWhiteSpace(voiceId) || voiceId.Length > 100)
+            {
+                problems.Add("Vapi:Assistant:Voice:VoiceId must name a Vapi voice, for example 'Naina' (at most 100 characters).");
+            }
+
+            if (!VapiVoiceOptions.Versions.Contains(voice.Version))
+            {
+                problems.Add($"Vapi:Assistant:Voice:Version must be 1, 2 or latest (was '{voice.Version}').");
+            }
+
+            if (voice.Speed is < 0.25 or > 2)
+            {
+                problems.Add($"Vapi:Assistant:Voice:Speed must be 0.25-2 (was {voice.Speed.ToString(System.Globalization.CultureInfo.InvariantCulture)}).");
+            }
+        }
+
         if (options.SmartEndpointing is { Length: > 0 } smart && smart != "livekit")
         {
             problems.Add($"Vapi:Assistant:SmartEndpointing must be 'livekit' or unset (was '{smart}').");
@@ -323,134 +368,145 @@ public static class VapiAssistantBuilder
             ["messages"] = Messages(options.ToolMessages[name]),
         };
 
-        return new JsonObject
+        var assistant = new JsonObject
         {
-            ["assistant"] = new JsonObject
+            ["firstMessage"] = prompt.FirstMessage,
+            ["transcriber"] = new JsonObject
             {
-                ["firstMessage"] = prompt.FirstMessage,
-                ["transcriber"] = new JsonObject
-                {
-                    ["provider"] = "deepgram",
-                    ["model"] = options.Transcriber.Model,
-                    ["language"] = options.Transcriber.Language,
-                    ["endpointing"] = options.Transcriber.EndpointingMs,
-                    ["keyterm"] = new JsonArray([.. keyTerms.Terms.Select(t => (JsonNode)t)]),
-                },
-                ["model"] = new JsonObject
-                {
-                    ["provider"] = options.ModelProvider,
-                    ["model"] = options.Model,
-                    ["messages"] = new JsonArray(new JsonObject { ["role"] = "system", ["content"] = prompt.SystemPrompt }),
-                    ["tools"] = Only(tools, new JsonArray(
-                        Tool(IntakeUpdate,
-                            "Call after every caller turn about the problem. Returns the single next question to ask, or what to do next.",
-                            new JsonObject
-                            {
-                                ["statement"] = Text("The caller's latest words, as they said them."),
-                                ["answers"] = Answers("Answers the caller gave, using question ids from this tool's previous results."),
-                                ["tradeHint"] = Text("Optional: the trade the problem seems to belong to."),
-                                ["categoryHint"] = Text("Optional: the problem category, if clear."),
-                            },
-                            "statement"),
-                        Tool(CheckAvailability,
-                            "Returns up to three available appointment times, each with a slotId. Only after intake_update returned complete with offer_booking.",
-                            new JsonObject { ["date"] = Text("Optional preferred date, YYYY-MM-DD.") }),
-                        Tool(BookAppointment,
-                            "Books one of the times from check_availability. The booking exists only if this tool confirms it.",
-                            new JsonObject
-                            {
-                                ["slotId"] = Text("The slotId of the time the caller chose."),
-                                ["name"] = Text("The caller's name."),
-                                ["phone"] = Text("Optional callback number; the caller's own number is used if omitted."),
-                                ["address"] = Text("The service address, including the postal code."),
-                                ["answers"] = Answers("Answers to any booking questions the tools asked for."),
-                                ["textConfirmation"] = TextConsent(),
-                            },
-                            "slotId", "name", "address"),
-                        Tool(CaptureLead,
-                            "Takes a callback request. The team will call back; never promise when.",
-                            new JsonObject
-                            {
-                                ["name"] = Text("The caller's name."),
-                                ["phone"] = Text("Optional callback number; the caller's own number is used if omitted."),
-                                ["address"] = Text("Optional service address."),
-                                ["textConfirmation"] = TextConsent(),
-                            },
-                            "name"),
-                        // No destination parameter: the backend decides whether and where to transfer (live-transfer X1).
-                        Tool(TransferToPerson,
-                            "Asks to connect the caller to a person at the business. Only when the caller asks for a person; the backend decides whether that is possible now.",
-                            new JsonObject { ["reason"] = Text("Optional: why the caller wants a person, in a few words.") }),
-
-                        // Restaurants (phone-ordering design P3): the server matches names and prices everything.
-                        Tool(SearchMenu,
-                            "Finds dishes on the menu by name or category, with prices, choices and whether sold out today.",
-                            new JsonObject { ["query"] = Text("What the caller asked about, such as 'biryani' or 'desserts'.") },
-                            "query"),
-                        Tool(AddItem,
-                            "Adds a dish to the order. Answers 'ask' when a required choice is missing; then call again with it.",
-                            new JsonObject
-                            {
-                                ["item"] = Text("The dish as the caller named it."),
-                                ["quantity"] = new JsonObject { ["type"] = "integer", ["description"] = "How many; 1 if not said." },
-                                ["choices"] = Names("The choices the caller said, such as 'large' or 'extra spicy'."),
-                                ["note"] = Text("Optional: a note for the kitchen, such as 'no onions' or an allergy."),
-                            },
-                            "item"),
-                        Tool(ChangeItem,
-                            "Changes a line of the order: its quantity, its choices or its note.",
-                            new JsonObject
-                            {
-                                ["line"] = Text("The line id, such as L1, from the last answer."),
-                                ["quantity"] = new JsonObject { ["type"] = "integer", ["description"] = "Optional: the new quantity." },
-                                ["choices"] = Names("Optional: all the choices the line should now have."),
-                                ["note"] = Text("Optional: the new note."),
-                            },
-                            "line"),
-                        Tool(RemoveItem,
-                            "Removes a line from the order.",
-                            new JsonObject { ["line"] = Text("The line id, such as L1, from the last answer.") },
-                            "line"),
-                        Tool(ReviewOrder,
-                            "Returns the whole order with its total, as readBack, to read to the caller word for word before placing it.",
-                            new JsonObject()),
-                        Tool(PlaceOrder,
-                            "Places the order once the caller agreed to the read-back. The order exists only if this answers 'placed'.",
-                            new JsonObject
-                            {
-                                ["name"] = Text("The name for the order."),
-                                ["callbackConfirmed"] = new JsonObject { ["type"] = "boolean", ["description"] = "True only if the caller said the number they are calling from is the best callback number." },
-                                ["phone"] = Text("The callback number the caller gave, if not the number they are calling from."),
-                                ["pickup"] = Text("When the caller said they will pick it up: 'asap', or a time today such as '6:40 PM'."),
-                                ["callerAgreed"] = new JsonObject { ["type"] = "boolean", ["description"] = "True only if the caller said yes to the read-back." },
-                                // order-call-steps S1: the caller's answer either way; never left out.
-                                ["textConfirmation"] = new JsonObject { ["type"] = "boolean", ["description"] = "The caller's answer to a text confirmation: true for yes, false for no." },
-                            },
-                            "name", "pickup", "callerAgreed", "textConfirmation"),
-                        new JsonObject { ["type"] = "endCall" })),
-                },
-                ["serverMessages"] = new JsonArray([.. ServerMessages.Select(m => (JsonNode)m)]),
-                ["startSpeakingPlan"] = StartSpeakingPlan(options),
-
-                // Instead of silence that ends in a hang-up (design S4).
-                ["hooks"] = new JsonArray(new JsonObject
-                {
-                    ["on"] = "customer.speech.timeout",
-                    ["options"] = new JsonObject
-                    {
-                        ["timeoutSeconds"] = options.SilencePrompt.TimeoutSeconds,
-                        ["triggerMaxCount"] = options.SilencePrompt.MaxCount,
-                        ["triggerResetMode"] = "onUserSpeech",
-                    },
-                    ["do"] = new JsonArray(new JsonObject { ["type"] = "say", ["exact"] = options.SilencePrompt.Sentence }),
-                }),
-
-                // Vapi hangs up when the assistant itself says one of these (documented, checked 2026-11-02), so ending
-                // the call does not depend on the model remembering the endCall tool (it did not on a real test call).
-                ["endCallPhrases"] = new JsonArray([.. EndCallPhrases.Select(p => (JsonNode)p)]),
-                ["artifactPlan"] = new JsonObject { ["recordingEnabled"] = false }, // Vapi records by default
+                ["provider"] = "deepgram",
+                ["model"] = options.Transcriber.Model,
+                ["language"] = options.Transcriber.Language,
+                ["endpointing"] = options.Transcriber.EndpointingMs,
+                ["keyterm"] = new JsonArray([.. keyTerms.Terms.Select(t => (JsonNode)t)]),
             },
+            ["model"] = new JsonObject
+            {
+                ["provider"] = options.ModelProvider,
+                ["model"] = options.Model,
+                ["messages"] = new JsonArray(new JsonObject { ["role"] = "system", ["content"] = prompt.SystemPrompt }),
+                ["tools"] = Only(tools, new JsonArray(
+                    Tool(IntakeUpdate,
+                        "Call after every caller turn about the problem. Returns the single next question to ask, or what to do next.",
+                        new JsonObject
+                        {
+                            ["statement"] = Text("The caller's latest words, as they said them."),
+                            ["answers"] = Answers("Answers the caller gave, using question ids from this tool's previous results."),
+                            ["tradeHint"] = Text("Optional: the trade the problem seems to belong to."),
+                            ["categoryHint"] = Text("Optional: the problem category, if clear."),
+                        },
+                        "statement"),
+                    Tool(CheckAvailability,
+                        "Returns up to three available appointment times, each with a slotId. Only after intake_update returned complete with offer_booking.",
+                        new JsonObject { ["date"] = Text("Optional preferred date, YYYY-MM-DD.") }),
+                    Tool(BookAppointment,
+                        "Books one of the times from check_availability. The booking exists only if this tool confirms it.",
+                        new JsonObject
+                        {
+                            ["slotId"] = Text("The slotId of the time the caller chose."),
+                            ["name"] = Text("The caller's name."),
+                            ["phone"] = Text("Optional callback number; the caller's own number is used if omitted."),
+                            ["address"] = Text("The service address, including the postal code."),
+                            ["answers"] = Answers("Answers to any booking questions the tools asked for."),
+                            ["textConfirmation"] = TextConsent(),
+                        },
+                        "slotId", "name", "address"),
+                    Tool(CaptureLead,
+                        "Takes a callback request. The team will call back; never promise when.",
+                        new JsonObject
+                        {
+                            ["name"] = Text("The caller's name."),
+                            ["phone"] = Text("Optional callback number; the caller's own number is used if omitted."),
+                            ["address"] = Text("Optional service address."),
+                            ["textConfirmation"] = TextConsent(),
+                        },
+                        "name"),
+                    // No destination parameter: the backend decides whether and where to transfer (live-transfer X1).
+                    Tool(TransferToPerson,
+                        "Asks to connect the caller to a person at the business. Only when the caller asks for a person; the backend decides whether that is possible now.",
+                        new JsonObject { ["reason"] = Text("Optional: why the caller wants a person, in a few words.") }),
+
+                    // Restaurants (phone-ordering design P3): the server matches names and prices everything.
+                    Tool(SearchMenu,
+                        "Finds dishes on the menu by name or category, with prices, choices and whether sold out today.",
+                        new JsonObject { ["query"] = Text("What the caller asked about, such as 'biryani' or 'desserts'.") },
+                        "query"),
+                    Tool(AddItem,
+                        "Adds a dish to the order. Answers 'ask' when a required choice is missing; then call again with it.",
+                        new JsonObject
+                        {
+                            ["item"] = Text("The dish as the caller named it."),
+                            ["quantity"] = new JsonObject { ["type"] = "integer", ["description"] = "How many; 1 if not said." },
+                            ["choices"] = Names("The choices the caller said, such as 'large' or 'extra spicy'."),
+                            ["note"] = Text("Optional: a note for the kitchen, such as 'no onions' or an allergy."),
+                        },
+                        "item"),
+                    Tool(ChangeItem,
+                        "Changes a line of the order: its quantity, its choices or its note.",
+                        new JsonObject
+                        {
+                            ["line"] = Text("The line id, such as L1, from the last answer."),
+                            ["quantity"] = new JsonObject { ["type"] = "integer", ["description"] = "Optional: the new quantity." },
+                            ["choices"] = Names("Optional: all the choices the line should now have."),
+                            ["note"] = Text("Optional: the new note."),
+                        },
+                        "line"),
+                    Tool(RemoveItem,
+                        "Removes a line from the order.",
+                        new JsonObject { ["line"] = Text("The line id, such as L1, from the last answer.") },
+                        "line"),
+                    Tool(ReviewOrder,
+                        "Returns the whole order with its total, as readBack, to read to the caller word for word before placing it.",
+                        new JsonObject()),
+                    Tool(PlaceOrder,
+                        "Places the order once the caller agreed to the read-back. The order exists only if this answers 'placed'.",
+                        new JsonObject
+                        {
+                            ["name"] = Text("The name for the order."),
+                            ["callbackConfirmed"] = new JsonObject { ["type"] = "boolean", ["description"] = "True only if the caller said the number they are calling from is the best callback number." },
+                            ["phone"] = Text("The callback number the caller gave, if not the number they are calling from."),
+                            ["pickup"] = Text("When the caller said they will pick it up: 'asap', or a time today such as '6:40 PM'."),
+                            ["callerAgreed"] = new JsonObject { ["type"] = "boolean", ["description"] = "True only if the caller said yes to the read-back." },
+                            // order-call-steps S1: the caller's answer either way; never left out.
+                            ["textConfirmation"] = new JsonObject { ["type"] = "boolean", ["description"] = "The caller's answer to a text confirmation: true for yes, false for no." },
+                        },
+                        "name", "pickup", "callerAgreed", "textConfirmation"),
+                    new JsonObject { ["type"] = "endCall" })),
+            },
+            ["serverMessages"] = new JsonArray([.. ServerMessages.Select(m => (JsonNode)m)]),
+            ["startSpeakingPlan"] = StartSpeakingPlan(options),
+
+            // Instead of silence that ends in a hang-up (design S4).
+            ["hooks"] = new JsonArray(new JsonObject
+            {
+                ["on"] = "customer.speech.timeout",
+                ["options"] = new JsonObject
+                {
+                    ["timeoutSeconds"] = options.SilencePrompt.TimeoutSeconds,
+                    ["triggerMaxCount"] = options.SilencePrompt.MaxCount,
+                    ["triggerResetMode"] = "onUserSpeech",
+                },
+                ["do"] = new JsonArray(new JsonObject { ["type"] = "say", ["exact"] = options.SilencePrompt.Sentence }),
+            }),
+
+            // Vapi hangs up when the assistant itself says one of these (documented, checked 2026-11-02), so ending
+            // the call does not depend on the model remembering the endCall tool (it did not on a real test call).
+            ["endCallPhrases"] = new JsonArray([.. EndCallPhrases.Select(p => (JsonNode)p)]),
+            ["artifactPlan"] = new JsonObject { ["recordingEnabled"] = false }, // Vapi records by default
         };
+
+        // assistant-voice: the platform voice. A business's own voice, when added, takes precedence here.
+        if (options.Voice is { VoiceId: { Length: > 0 } voiceId } voice)
+        {
+            assistant["voice"] = new JsonObject
+            {
+                ["provider"] = voice.Provider,
+                ["voiceId"] = voiceId,
+                ["version"] = voice.Version,
+                ["speed"] = voice.Speed,
+            };
+        }
+
+        return new JsonObject { ["assistant"] = assistant };
     }
 
     private static JsonObject StartSpeakingPlan(VapiAssistantOptions options)

@@ -468,6 +468,54 @@ public sealed class AssistantBuilderTests
         return text[text.IndexOf("# 6. Safety", StringComparison.Ordinal)..];
     }
 
+    // --- assistant-voice ---
+
+    private static readonly IReadOnlySet<string> RestaurantTools = new Application.BusinessTypes.RestaurantPack(null!, null!, new ProfileLimits(), TimeProvider.System).Tools;
+
+    private const string Naina = """{"provider":"vapi","voiceId":"Naina","version":"2","speed":1.1}""";
+
+    private static VapiAssistantOptions WithVoice(string? voiceId) =>
+        new() { Voice = new VapiVoiceOptions { Provider = "vapi", VoiceId = voiceId, Version = "2", Speed = 1.1 } };
+
+    // spec "A voice is configured": the same voice for both business types.
+    [Fact]
+    public void A_configured_voice_is_sent_for_restaurants_and_home_services()
+    {
+        var prompt = Build(Profile(), Effective("plumbing"));
+        foreach (var tools in new[] { HomeTools, RestaurantTools })
+        {
+            var assistant = VapiAssistantBuilder.Build(prompt, WithVoice("Naina"), ToolServer, Secret, KeyTerms, tools)["assistant"]!;
+
+            Assert.Equal(Naina, assistant["voice"]!.ToJsonString());
+        }
+    }
+
+    // spec "No voice configured": Vapi's default, as before this change.
+    [Fact]
+    public void No_voice_id_sends_no_voice()
+    {
+        Assert.Null(Assistant(options: WithVoice(null))["voice"]);
+        Assert.Null(Assistant()["voice"]); // the class default
+    }
+
+    // The shipped platform default (appsettings.json) is Naina, as the owner chose on 2026-11-16.
+    [Fact]
+    public void The_shipped_settings_send_Naina()
+    {
+        // Read as the app would bind it (no JSON configuration package in this project): the Vapi:Assistant:Voice values.
+        var voice = JsonNode.Parse(File.ReadAllText(Path.Combine(Root, "src", "DispatchAi.Api", "appsettings.json")))!["Vapi"]!["Assistant"]!["Voice"]!;
+        var options = new VapiAssistantOptions
+        {
+            Voice = new VapiVoiceOptions
+            {
+                Provider = (string)voice["Provider"]!, VoiceId = (string?)voice["VoiceId"], Version = (string)voice["Version"]!, Speed = (double)voice["Speed"]!,
+            },
+        };
+
+        VapiVoiceSettings.Validate(options, 4000);
+        Assert.Equal(Naina, Assistant(options: options)["voice"]!.ToJsonString());
+    }
+
     private static string FindRoot()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)

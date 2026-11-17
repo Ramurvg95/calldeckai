@@ -40,6 +40,27 @@ public sealed class VoiceSettingsStartupTests
     public void Invalid_voice_settings_stop_startup(string key, string value, string expected) =>
         Assert.Contains(expected, Assert.Throws<InvalidOperationException>(() => Register(new() { [key] = value })).Message, StringComparison.Ordinal);
 
+    // assistant-voice: spec "Speed out of range", "Another provider", and the other limits.
+    [Theory]
+    [InlineData("Vapi:Assistant:Voice:Speed", "3", "Vapi:Assistant:Voice:Speed must be 0.25-2 (was 3)")]
+    [InlineData("Vapi:Assistant:Voice:Speed", "0.1", "Vapi:Assistant:Voice:Speed must be 0.25-2")]
+    [InlineData("Vapi:Assistant:Voice:Provider", "azure", "Vapi:Assistant:Voice:Provider must be 'vapi'")]
+    [InlineData("Vapi:Assistant:Voice:VoiceId", " ", "Vapi:Assistant:Voice:VoiceId must name a Vapi voice")]
+    [InlineData("Vapi:Assistant:Voice:Version", "3", "Vapi:Assistant:Voice:Version must be 1, 2 or latest (was '3')")]
+    public void An_invalid_voice_stops_startup(string key, string value, string expected)
+    {
+        var settings = new Dictionary<string, string?> { ["Vapi:Assistant:Voice:VoiceId"] = "Naina", [key] = value };
+
+        Assert.Contains(expected, Assert.Throws<InvalidOperationException>(() => Register(settings)).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("2")]
+    [InlineData("latest")]
+    public void A_valid_voice_starts(string version) =>
+        Register(new() { ["Vapi:Assistant:Voice:VoiceId"] = "Naina", ["Vapi:Assistant:Voice:Version"] = version, ["Vapi:Assistant:Voice:Speed"] = "0.25" }); // no throw
+
     [Fact]
     public void Too_many_key_terms_stop_startup()
     {
