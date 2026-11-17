@@ -18,5 +18,10 @@ code broken on purpose, then the code restored.
 
 ## 2. Pilot
 
-- [ ] 2.1 **AWS (owner-approved):** redeploy the pilot; a real call to Hyderabadi House. Verify, recorded here: the
+- [x] 2.1 **AWS (owner-approved):** redeploy the pilot; a real call to Hyderabadi House. Verify, recorded here: the
   call uses Naina, the order still completes, and the voice's latency as Vapi reports it.
+  - *2026-11-17, done:* `cdk diff` showed only the function's code package; `cdk deploy` took 17 s (stack update),
+    health 200, webhook without the secret 401. A real call to Hyderabadi House: the owner heard Naina; order placed
+    in 190 ms; 14 turns, average turn 1,646 ms (slowest 2,182), voice 269 ms per reply as Vapi reports it
+    (transcriber 570, endpointing 102, model 893). The kitchen email was skipped (`no_address`): the business's
+    alert emails had been emptied by a settings save the evening before, not by this change.
