@@ -115,6 +115,9 @@ public abstract record OrderStep
 
     /// <summary>No published menu, or the restaurant is not taking phone orders.</summary>
     public sealed record NotTakingOrders : OrderStep;
+
+    /// <summary>Phone ordering is closed now (ordering-hours); <paramref name="Say"/> names when it opens.</summary>
+    public sealed record OrderingClosed(string Say) : OrderStep;
 }
 
 /// <summary>
@@ -157,6 +160,13 @@ public sealed class OrderingService(
         if (await MenuForCallAsync(conversation, cancellationToken) is not { Ordering.AcceptingOrders: true } menu)
         {
             return new OrderStep.NotTakingOrders();
+        }
+
+        // ordering-hours: no items while ordering is closed, so a caller is never taken through an order that cannot be placed.
+        var window = OrderingWindow.At(menu.Profile.Hours, menu.Ordering, menu.LocalNow.DateTime);
+        if (!OrderingWindow.CanTakeItems(window, menu.Ordering))
+        {
+            return new OrderStep.OrderingClosed(OrderingWindow.Closed(window));
         }
 
         switch (MenuMatcher.FindItem(menu.Menu, itemName))
@@ -329,9 +339,15 @@ public sealed class OrderingService(
             return Refuse("sold_out", $"{string.Join(", ", unavailable.Select(l => l.ItemName))} sold out during the call. Apologise, remove it with remove_item, and read the order back again.");
         }
 
+        var window = OrderingWindow.At(menu.Profile.Hours, menu.Ordering, menu.LocalNow.DateTime);
+        if (!OrderingWindow.CanTakeItems(window, menu.Ordering))
+        {
+            return Refuse("ordering_closed", $"{OrderingWindow.Closed(window)} Say this, and that the order was not placed. Offer transfer_to_person only if they want a person.");
+        }
+
         if (PickupTime(menu, pickup) is not { } pickupLocal)
         {
-            return Refuse("too_late", "The kitchen has stopped taking orders for today, or that pickup time is not possible. Say so, give the opening hours, and offer transfer_to_person.");
+            return Refuse("too_late", "That pickup time is not possible today. Say so, and offer the earliest pickup (as soon as possible) or another time before closing.");
         }
 
         // One order per call. The session is claimed with an order id once; a claimed session is never claimed again,
@@ -378,15 +394,23 @@ public sealed class OrderingService(
     }
 
     /// <summary>
-    /// When the order can be picked up today: asap is now plus the preparation time, and a requested time is as given;
-    /// both are rounded up to 5 minutes. It must be at least the preparation time away and in an opening interval of
-    /// today, and now must be no later than closing minus the last-order margin. Null when not possible.
+    /// When the order can be picked up today: asap is the earliest, and a requested time is as given; both are rounded
+    /// up to 5 minutes. The earliest is now plus the preparation time, or, for an order ahead before a later opening
+    /// (ordering-hours), the opening time plus the preparation time. It must be in an opening interval of today, and now
+    /// must be no later than closing minus the last-order margin. Null when not possible, or while ordering is closed.
     /// </summary>
     public static DateTimeOffset? PickupTime(CallMenu menu, string? requested)
     {
         ArgumentNullException.ThrowIfNull(menu);
         var now = menu.LocalNow;
-        var earliest = now.AddMinutes(menu.Ordering.PrepMinutes);
+        var window = OrderingWindow.At(menu.Profile.Hours, menu.Ordering, now.DateTime);
+        if (!OrderingWindow.CanTakeItems(window, menu.Ordering))
+        {
+            return null;
+        }
+
+        var start = window is OrderingNow.OpensLaterToday later ? new DateTimeOffset(now.Date.Add(later.At.ToTimeSpan()), now.Offset) : now;
+        var earliest = start.AddMinutes(menu.Ordering.PrepMinutes);
         DateTimeOffset pickup;
         if (string.IsNullOrWhiteSpace(requested) || requested.Trim().Equals("asap", StringComparison.OrdinalIgnoreCase))
         {

@@ -64,6 +64,12 @@ public sealed record OrderingSettings
     public int MaxItems { get; init; } = 30;
 
     public long MaxTotalCents { get; init; } = 30_000;
+
+    /// <summary>
+    /// While ordering is closed but opens later the same day, take orders for pickup after opening (ordering-hours).
+    /// Off by default: no order while closed.
+    /// </summary>
+    public bool AcceptOrdersAhead { get; init; }
 }
 
 /// <summary>A kind of business: it decides the assistant, its tools and the settings that apply (business-types).</summary>

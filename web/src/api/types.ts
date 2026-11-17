@@ -279,6 +279,8 @@ export interface OrderingSettings {
   lastOrderMinutesBeforeClose: number
   maxItems: number
   maxTotalCents: number
+  /** ordering-hours: while closed but opening later today, take orders for pickup after opening. */
+  acceptOrdersAhead: boolean
 }
 
 /** A line of a placed order, as it was placed. */

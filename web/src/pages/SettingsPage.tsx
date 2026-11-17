@@ -581,6 +581,7 @@ function PhoneOrdersCard({
   onChange: (change: Partial<OrderingForm>) => void
 }) {
   const hintId = useId()
+  const aheadHintId = useId()
   return (
     <Card title="Phone orders">
       <div className="space-y-5">
@@ -598,6 +599,24 @@ function PhoneOrdersCard({
           </label>
           <p id={hintId} className="mt-1 text-sm text-slate-500">
             Orders are for pickup and paid at pickup. When this is off, the assistant gives your opening hours and offers to transfer callers.
+          </p>
+        </div>
+        <div>
+          <label className="flex items-center gap-2 text-sm font-medium text-slate-800">
+            <input
+              id={fieldId('ordering.acceptOrdersAhead')}
+              type="checkbox"
+              checked={ordering.acceptOrdersAhead}
+              disabled={!ordering.acceptingOrders}
+              onChange={(e) => onChange({ acceptOrdersAhead: e.target.checked })}
+              aria-describedby={aheadHintId}
+              className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600"
+            />
+            Accept orders ahead while closed
+          </label>
+          <p id={aheadHintId} className="mt-1 text-sm text-slate-500">
+            Before you open, callers can order for pickup later the same day; the earliest pickup is your opening time plus the preparation time. When this is
+            off, the assistant tells callers when phone orders open and takes no order until then.
           </p>
         </div>
         <div className="grid gap-5 sm:grid-cols-2">

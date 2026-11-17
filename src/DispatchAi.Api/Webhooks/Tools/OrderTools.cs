@@ -30,9 +30,11 @@ public static class OrderReplies
         OrderStep.NotOnMenu m => new JsonObject
         {
             ["action"] = "not_on_menu",
+            // ordering-hours: a real call added a similar dish without asking ("chicken biryani" became Hyderabadi Biryani).
             ["say"] = m.Similar.Count > 0
-                ? $"Say '{m.Asked}' is not on the menu. Offer: {string.Join(", ", m.Similar.Select(i => i.Name))}."
-                : $"Say '{m.Asked}' is not on the menu. Offer to help them choose; search_menu finds items.",
+                ? $"Say '{m.Asked}' is not on the menu, and ask which of these they would like: {string.Join(", ", m.Similar.Select(i => i.Name))}. "
+                    + "Add nothing until the caller names one."
+                : $"Say '{m.Asked}' is not on the menu. Offer to help them choose; search_menu finds items. Add nothing until the caller names a dish.",
         },
         OrderStep.NotAvailable n => new JsonObject
         {
@@ -42,6 +44,11 @@ public static class OrderReplies
         OrderStep.BadChoice b => Ask(b.Message),
         OrderStep.NoSuchLine l => new JsonObject { ["action"] = "error", ["say"] = $"There is no line '{l.LineId}'. Use the line ids from the last answer (L1, L2…)." },
         OrderStep.TooLarge t => new JsonObject { ["action"] = "too_large", ["say"] = t.Message },
+        OrderStep.OrderingClosed c => new JsonObject
+        {
+            ["action"] = "ordering_closed",
+            ["say"] = $"{c.Say} Tell the caller this, take no items, and say they are welcome to call back then. You can still answer menu questions.",
+        },
         OrderStep.NotTakingOrders => new JsonObject
         {
             ["action"] = "not_taking_orders",

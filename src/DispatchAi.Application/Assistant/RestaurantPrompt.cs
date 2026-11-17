@@ -72,6 +72,13 @@ public static class RestaurantPromptBuilder
         if (takingOrders)
         {
             var ordering = profile.Ordering ?? OrderingSettings.Defaults;
+            if (TimeZoneInfo.TryFindSystemTimeZoneById(profile.TimeZone, out var orderingZone))
+            {
+                // ordering-hours: the status in words, so the assistant never has to work it out from the hours.
+                var window = Ordering.OrderingWindow.At(profile.Hours, ordering, TimeZoneInfo.ConvertTime(now, orderingZone).DateTime);
+                facts.Append("- ").AppendLine(Ordering.OrderingWindow.Status(window, ordering));
+            }
+
             facts
                 .AppendLine("- Phone orders are for pickup only, and the customer pays when they pick up. There is no delivery, and no payment over the phone.")
                 .Append("- Orders are usually ready about ").Append(ordering.PrepMinutes.ToString(CultureInfo.InvariantCulture))

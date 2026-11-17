@@ -199,7 +199,7 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
         var curry = await ToolAsync(number, call, "add_item", new { item = "chicken curry" });
         var sushi = await ToolAsync(number, call, "add_item", new { item = "sushi" });
 
-        Assert.Equal("Say 'chicken curry' is not on the menu. Offer: Chicken biryani.", Say(curry));
+        Assert.Equal("Say 'chicken curry' is not on the menu, and ask which of these they would like: Chicken biryani. Add nothing until the caller names one.", Say(curry));
         Assert.Equal("not_on_menu", sushi["action"]!.GetValue<string>());
     }
 
@@ -477,32 +477,96 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
         Assert.Equal(reason, answer["reason"]!.GetValue<string>());
     }
 
-    // spec: "Too late"
+    // spec: "Too late"; ordering-hours spec "Within the last-order margin": no items once the last order time has passed.
     [Fact]
     public async Task Too_late_for_the_kitchen()
     {
-        // Open until 6:10 PM; the last order is 15 minutes before closing, so at 6:00 PM it is too late.
+        // Open until 6:10 PM; the last order is 15 minutes before closing, so at 6:00 PM ordering is closed.
         var (_, number, call) = await RestaurantCallAsync(hours: [new(DayOfWeek.Tuesday, new(11, 0), new(18, 10))]);
-        await ReadyAsync(number, call);
 
-        var answer = await ToolAsync(number, call, "place_order", Place());
+        var add = await ToolAsync(number, call, "add_item", new { item = "mango lassi" });
+        var place = await ToolAsync(number, call, "place_order", Place());
 
-        Assert.Equal("too_late", answer["reason"]!.GetValue<string>());
+        Assert.Equal("ordering_closed", add["action"]!.GetValue<string>());
+        Assert.StartsWith("Phone orders are closed for today. They open again on Tuesday at 11:00 AM.", Say(add), StringComparison.Ordinal);
+        Assert.Equal("not_placed", place["action"]!.GetValue<string>());
     }
 
     [Fact]
     public async Task The_last_order_time_applies_even_when_pickup_would_fit()
     {
-        // Closes 6:25 PM; last orders 30 minutes before (5:55 PM). At 6:00 PM a 6:20 PM pickup still fits before
-        // closing, but the kitchen has stopped taking orders.
+        // Closes 6:25 PM; last orders 30 minutes before (5:55 PM). The items were taken at 5:50 PM; at 6:00 PM a 6:20 PM
+        // pickup still fits before closing, but ordering has closed during the call.
         var (_, number, call) = await RestaurantCallAsync(
             ordering: new OrderingSettings { TaxRateBasisPoints = 825, LastOrderMinutesBeforeClose = 30 },
             hours: [new(DayOfWeek.Tuesday, new(11, 0), new(18, 25))]);
-        await ReadyAsync(number, call);
+        var at6pm = host.Clock.Now;
+        try
+        {
+            host.Clock.Now = at6pm.AddMinutes(-10);
+            await ReadyAsync(number, call);
+        }
+        finally
+        {
+            host.Clock.Now = at6pm;
+        }
 
         var answer = await ToolAsync(number, call, "place_order", Place());
 
-        Assert.Equal("too_late", answer["reason"]!.GetValue<string>());
+        Assert.Equal("ordering_closed", answer["reason"]!.GetValue<string>());
+        Assert.StartsWith("Phone orders are closed for today.", Say(answer), StringComparison.Ordinal);
+    }
+
+    // ordering-hours spec "Before opening": the manager's 2:05 PM call, here 6:00 PM with dinner from 6:30 PM.
+    [Fact]
+    public async Task Before_opening_no_items_are_taken_and_the_opening_time_is_given()
+    {
+        var (_, number, call) = await RestaurantCallAsync(hours: [new(DayOfWeek.Tuesday, new(18, 30), new(21, 0))]);
+
+        var add = await ToolAsync(number, call, "add_item", new { item = "mango lassi" });
+        var place = await ToolAsync(number, call, "place_order", Place(pickup: "7:30 PM"));
+
+        Assert.Equal("ordering_closed", add["action"]!.GetValue<string>());
+        Assert.StartsWith("Phone orders open today at 6:30 PM. Tell the caller this, take no items", Say(add), StringComparison.Ordinal);
+        Assert.Equal("not_placed", place["action"]!.GetValue<string>());
+    }
+
+    // ordering-hours spec "Ahead allowed" and "Ahead not allowed, a later time asked".
+    [Theory]
+    [InlineData(true, "asap", "placed 6:50 PM")]
+    [InlineData(true, "7:30 PM", "placed 7:30 PM")]
+    [InlineData(true, "6:40 PM", "too_late")] // before opening plus preparation
+    public async Task Orders_ahead_are_taken_for_after_opening_when_allowed(bool ahead, string pickup, string expected)
+    {
+        var (_, number, call) = await RestaurantCallAsync(
+            ordering: new OrderingSettings { TaxRateBasisPoints = 825, AcceptOrdersAhead = ahead },
+            hours: [new(DayOfWeek.Tuesday, new(18, 30), new(21, 0))]);
+        await ReadyAsync(number, call);
+
+        var answer = await ToolAsync(number, call, "place_order", Place(pickup: pickup));
+
+        Assert.Equal(expected, answer["action"]!.GetValue<string>() == "placed" ? $"placed {answer["pickup"]!.GetValue<string>()}" : answer["reason"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Without_orders_ahead_a_later_time_is_refused_while_closed()
+    {
+        var (_, number, call) = await RestaurantCallAsync(hours: [new(DayOfWeek.Tuesday, new(18, 30), new(21, 0))]);
+        var at6pm = host.Clock.Now;
+        try
+        {
+            host.Clock.Now = at6pm.AddHours(1); // 7:00 PM: open, the order is taken
+            await ReadyAsync(number, call);
+        }
+        finally
+        {
+            host.Clock.Now = at6pm; // 6:00 PM: closed, before the opening
+        }
+
+        var answer = await ToolAsync(number, call, "place_order", Place(pickup: "7:30 PM"));
+
+        Assert.Equal("ordering_closed", answer["reason"]!.GetValue<string>());
+        Assert.StartsWith("Phone orders open today at 6:30 PM.", Say(answer), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -1022,9 +1086,12 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
         Assert.DoesNotContain(host.Logs.Messages, m => m.Contains("Zebediah", StringComparison.Ordinal) || m.Contains("5550177", StringComparison.Ordinal));
     }
 
+    /// <summary>Fixed, and movable for a test that needs time to pass during a call (ordering-hours).</summary>
     public sealed class FixedClock(DateTimeOffset now) : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => now;
+        public DateTimeOffset Now { get; set; } = now;
+
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 
     private static readonly DateOnly Today = new(2026, 11, 10);

@@ -449,7 +449,7 @@ describe('settings page', () => {
   // --- phone-ordering task 5.1: the "Phone orders" card (design P7) ---
 
   const restaurant = { businessType: 'restaurant' as const, enabledTrades: [] }
-  const ordering = { acceptingOrders: true, taxRateBasisPoints: 825, prepMinutes: 20, lastOrderMinutesBeforeClose: 15, maxItems: 30, maxTotalCents: 30000 }
+  const ordering = { acceptingOrders: true, taxRateBasisPoints: 825, prepMinutes: 20, lastOrderMinutesBeforeClose: 15, maxItems: 30, maxTotalCents: 30000, acceptOrdersAhead: false }
 
   it('shows a restaurant its phone-order settings as typed values', async () => {
     settingsApi(view({}, { ...restaurant, ordering }))
@@ -476,6 +476,38 @@ describe('settings page', () => {
 
     await screen.findByText('Settings saved. Changes apply from the next call.')
     expect(lastPut(puts).ordering).toEqual({ ...ordering, acceptingOrders: false, taxRateBasisPoints: 750, maxTotalCents: 125050 })
+  })
+
+  // ordering-hours task 1.3: the orders-ahead switch, off by default, saved, and unavailable while phone orders are off.
+  it('saves accepting orders ahead while closed', async () => {
+    const { puts } = settingsApi(view({}, { ...restaurant, ordering }))
+    await openSettings()
+
+    const ahead = screen.getByLabelText('Accept orders ahead while closed')
+    expect(ahead).not.toBeChecked()
+    expect(ahead).toHaveAccessibleDescription(/the earliest pickup is your opening time plus the preparation time/)
+    await userEvent.click(screen.getByLabelText('Take orders by phone'))
+    expect(ahead).toBeDisabled() // no orders ahead while phone orders are off
+    await userEvent.click(screen.getByLabelText('Take orders by phone'))
+    await userEvent.click(ahead)
+    await save()
+
+    await screen.findByText('Settings saved. Changes apply from the next call.')
+    expect(lastPut(puts).ordering).toEqual({ ...ordering, acceptOrdersAhead: true })
+  })
+
+  it('reads settings saved before the switch existed as off', async () => {
+    const older: Partial<typeof ordering> = { ...ordering }
+    delete older.acceptOrdersAhead
+    const { puts } = settingsApi(view({}, { ...restaurant, ordering: older as typeof ordering }))
+    await openSettings()
+
+    expect(screen.getByLabelText('Accept orders ahead while closed')).not.toBeChecked()
+    await userEvent.type(screen.getByLabelText('Business name'), ' LLC')
+    await save()
+
+    await screen.findByText('Settings saved. Changes apply from the next call.')
+    expect(lastPut(puts).ordering).toEqual(ordering) // sent as off, never left out
   })
 
   it('starts a restaurant without settings from the defaults and sends them with any save', async () => {

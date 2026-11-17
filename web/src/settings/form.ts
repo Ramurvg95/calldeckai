@@ -35,6 +35,7 @@ export interface SettingsForm {
 /** The phone-order settings as typed: the tax rate in percent and the largest order in dollars. */
 export interface OrderingForm {
   acceptingOrders: boolean
+  acceptOrdersAhead: boolean
   taxRatePercent: string
   prepMinutes: string
   lastOrderMinutesBeforeClose: string
@@ -50,11 +51,13 @@ export const defaultOrdering: OrderingSettings = {
   lastOrderMinutesBeforeClose: 15,
   maxItems: 30,
   maxTotalCents: 30000,
+  acceptOrdersAhead: false,
 }
 
 function toOrderingForm(o: OrderingSettings): OrderingForm {
   return {
     acceptingOrders: o.acceptingOrders,
+    acceptOrdersAhead: o.acceptOrdersAhead ?? false, // saved before ordering-hours
     taxRatePercent: String(o.taxRateBasisPoints / 100),
     prepMinutes: String(o.prepMinutes),
     lastOrderMinutesBeforeClose: String(o.lastOrderMinutesBeforeClose),
@@ -76,6 +79,7 @@ function whole(text: string, scale = 1): number {
 function toOrdering(o: OrderingForm): OrderingSettings {
   return {
     acceptingOrders: o.acceptingOrders,
+    acceptOrdersAhead: o.acceptOrdersAhead,
     taxRateBasisPoints: whole(o.taxRatePercent, 100),
     prepMinutes: whole(o.prepMinutes),
     lastOrderMinutesBeforeClose: whole(o.lastOrderMinutesBeforeClose),

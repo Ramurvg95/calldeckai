@@ -202,4 +202,17 @@ public sealed class RestaurantPromptTests
         Assert.StartsWith("Invalid restaurant prompt template:", ex.Message, StringComparison.Ordinal);
         Assert.Contains(error, ex.Message, StringComparison.Ordinal);
     }
+
+    // ordering-hours: the status is told in words at the start of the call (Now is Tuesday 6:00 PM in Chicago).
+    [Fact]
+    public void The_prompt_says_whether_phone_orders_are_open_now()
+    {
+        var open = Ordering();
+        var closed = Ordering(profile: Profile() with { Hours = [new BusinessHours(DayOfWeek.Tuesday, new TimeOnly(18, 30), new TimeOnly(21, 0))] });
+
+        Assert.Contains("- Phone orders are OPEN right now. The last phone order today is taken at 9:30 PM.", open, StringComparison.Ordinal);
+        Assert.Contains("- Phone orders are CLOSED right now. Phone orders open today at 6:30 PM. When the caller wants to order, tell them this first, before taking any items", closed, StringComparison.Ordinal);
+        Assert.Contains("check the phone-order status in the facts below. If it says phone orders are CLOSED", closed.ReplaceLineEndings(" ").Replace("  ", " ", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Contains("Never add a different dish from the one the caller asked for until they name it.", closed, StringComparison.Ordinal);
+    }
 }
