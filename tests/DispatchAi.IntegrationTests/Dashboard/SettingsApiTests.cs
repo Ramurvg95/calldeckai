@@ -172,6 +172,25 @@ public sealed class SettingsApiTests(SettingsApiTests.Host host) : IClassFixture
 
     // --- spec: "Settings are saved whole, validated as today" ---
 
+    // natural-greeting: switched off and saved, kept by a save that leaves it out, and the preview follows it.
+    [Fact]
+    public async Task The_AI_announcement_can_be_switched_off_and_stays_off()
+    {
+        var (tenantId, _, token) = await TenantAsync();
+        var (version, settings) = await CurrentAsync(token);
+        Assert.True(settings["announceAi"]!.GetValue<bool>()); // on by default
+        settings["announceAi"] = false;
+
+        var (status, body) = await PutAsync(token, version, settings);
+        settings.AsObject().Remove("announceAi"); // an older page that does not know the setting
+        var (againStatus, again) = await PutAsync(token, version + 1, settings);
+
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK), (status, againStatus));
+        Assert.Equal("Thanks for calling. How can I help?", body["greetingAsSpoken"]!.GetValue<string>());
+        Assert.False(again["settings"]!["announceAi"]!.GetValue<bool>());
+        Assert.False((await Store(tenantId).GetSavedAsync(Ct))!.Profile.AnnounceAi);
+    }
+
     [Fact]
     public async Task Valid_change_saved()
     {

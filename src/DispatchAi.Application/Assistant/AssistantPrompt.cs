@@ -165,6 +165,14 @@ public static partial class AssistantPromptBuilder
         ArgumentNullException.ThrowIfNull(limits);
 
         var greeting = OneLine(profile.Greeting, limits.GreetingMaxLength);
+        if (!profile.AnnounceAi)
+        {
+            // natural-greeting: only the business's own greeting; the prompt still says to answer honestly if asked.
+            return greeting.Length > 0
+                ? greeting
+                : string.Format(CultureInfo.InvariantCulture, "Thanks for calling {0}. How can I help?", OneLine(profile.BusinessName, limits.BusinessNameMaxLength));
+        }
+
         return DisclosesAi().IsMatch(greeting)
             ? greeting
             : string.Format(CultureInfo.InvariantCulture, DisclosureFormat, OneLine(profile.BusinessName, limits.BusinessNameMaxLength))

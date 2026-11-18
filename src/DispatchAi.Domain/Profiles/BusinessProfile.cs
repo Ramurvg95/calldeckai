@@ -42,6 +42,13 @@ public sealed record BusinessProfile(
 
     /// <summary>How a restaurant takes phone orders (phone-ordering design P1). Null: the defaults. Restaurants only.</summary>
     public OrderingSettings? Ordering { get; init; }
+
+    /// <summary>
+    /// Whether the first words say the caller has reached an AI assistant (natural-greeting). On by default, and for
+    /// profiles saved before the setting. Either way the assistant says it is an AI when asked, and never claims to be
+    /// a person.
+    /// </summary>
+    public bool AnnounceAi { get; init; } = true;
 }
 
 /// <summary>A restaurant's phone-order settings (phone-ordering design P1).</summary>

@@ -270,4 +270,14 @@ public sealed class RestaurantPromptTests
     [InlineData("never use the same phrase twice in a row")]
     public void The_call_quality_rules_are_in_the_instructions(string rule) =>
         Assert.Contains(rule, System.Text.RegularExpressions.Regex.Replace(Ordering(), @"\s+", " "), StringComparison.Ordinal);
+
+    // natural-greeting, for a restaurant: the greeting as written, and the honesty rule kept.
+    [Fact]
+    public void A_restaurant_with_the_announcement_off_greets_naturally()
+    {
+        var prompt = RestaurantPromptBuilder.BuildOrdering(Templates.Value.Ordering, Profile("Thanks for calling Hyderabad House!") with { AnnounceAi = false }, Hyderabadi(), NoneSoldOut, new ProfileLimits(), Now);
+
+        Assert.Equal("Thanks for calling Hyderabad House!", prompt.FirstMessage);
+        Assert.Contains("If the caller asks whether you are a person or a bot, say that you are an AI assistant.", System.Text.RegularExpressions.Regex.Replace(prompt.SystemPrompt, @"\s+", " "), StringComparison.Ordinal);
+    }
 }

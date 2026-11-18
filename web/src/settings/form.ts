@@ -18,6 +18,7 @@ export interface SettingsForm {
   businessName: string
   timeZone: string
   greeting: string
+  announceAi: boolean
   serviceAreaDescription: string
   postalCodes: string
   enabledTrades: string[]
@@ -99,6 +100,7 @@ export function toForm(settings: BusinessSettings): SettingsForm {
     businessName: settings.businessName,
     timeZone: settings.timeZone,
     greeting: settings.greeting,
+    announceAi: settings.announceAi ?? true,
     serviceAreaDescription: settings.serviceAreaDescription,
     postalCodes: settings.servicedPostalCodes.join(', '),
     enabledTrades: [...settings.enabledTrades],
@@ -134,6 +136,7 @@ export function toSettings(form: SettingsForm): BusinessSettings {
     serviceAreaDescription: form.serviceAreaDescription,
     servicedPostalCodes: postalCodeList(form.postalCodes),
     greeting: form.greeting,
+    announceAi: form.announceAi,
     approvedGuidance: form.approvedGuidance,
     additionalInstructions: form.additionalInstructions,
     enabledTrades: form.enabledTrades,
@@ -180,11 +183,19 @@ function oneLine(text: string, maxLength: number): string {
 
 /**
  * The assistant's first words, as the server builds them (AssistantPromptBuilder.SpokenGreeting): the greeting, with
- * the AI disclosure in front when it does not say it is an AI. A preview while typing; the saved greeting is the
- * server's.
+ * the AI disclosure in front when it does not say it is an AI, unless the business switched that off. A preview while
+ * typing; the saved greeting is the server's.
  */
-export function spokenGreeting(businessName: string, greeting: string, limits: { businessName: number; greeting: number }): string {
+export function spokenGreeting(
+  businessName: string,
+  greeting: string,
+  limits: { businessName: number; greeting: number },
+  announceAi = true,
+): string {
   const spoken = oneLine(greeting, limits.greeting)
+  if (!announceAi) {
+    return spoken.length > 0 ? spoken : `Thanks for calling ${oneLine(businessName, limits.businessName)}. How can I help?`
+  }
   if (disclosesAi.test(spoken)) {
     return spoken
   }

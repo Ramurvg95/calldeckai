@@ -167,6 +167,30 @@ public sealed class AssistantBuilderTests
         Assert.Equal(expected, Build(Profile(greeting: greeting), Effective("plumbing")).FirstMessage);
     }
 
+    // natural-greeting: switched off, callers hear only the business's greeting; the honesty rule stays in the prompt.
+    [Theory]
+    [InlineData("Thanks for calling Hyderabad House! What can I get for you today?", "Thanks for calling Hyderabad House! What can I get for you today?")]
+    [InlineData("", "Thanks for calling Main Street Plumbing. How can I help?")]
+    public void With_the_announcement_off_the_greeting_is_spoken_as_written(string greeting, string expected)
+    {
+        var prompt = Build(Profile(greeting: greeting) with { AnnounceAi = false }, Effective("plumbing"));
+
+        Assert.Equal(expected, prompt.FirstMessage);
+        Assert.DoesNotContain("AI assistant", prompt.FirstMessage, StringComparison.Ordinal);
+        Assert.Contains("If\nthe caller asks whether you are a person or a bot, say that you are an AI assistant.", prompt.SystemPrompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_profile_saved_before_the_setting_still_announces()
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(Profile(greeting: "Thanks for calling."), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        var old = System.Text.Json.JsonSerializer.Deserialize<BusinessProfile>(json.Replace(",\"announceAi\":true", "", StringComparison.Ordinal), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+
+        Assert.DoesNotContain("announceAi", json.Replace(",\"announceAi\":true", "", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.True(old.AnnounceAi);
+        Assert.StartsWith("Hi, you've reached the AI assistant", Build(old, Effective("plumbing")).FirstMessage, StringComparison.Ordinal);
+    }
+
     // business-settings task 2.1: the settings page's preview is exactly what the call says.
     [Theory]
     [InlineData("Thanks for calling. How can I help?")]

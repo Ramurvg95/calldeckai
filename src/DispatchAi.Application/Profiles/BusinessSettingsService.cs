@@ -22,7 +22,8 @@ public sealed record BusinessSettings(
     string? TransferNumber,
     IReadOnlyList<SettingsHours>? TransferHours,
     BusinessType? BusinessType = null,
-    OrderingSettings? Ordering = null);
+    OrderingSettings? Ordering = null,
+    bool? AnnounceAi = null);
 
 public sealed record SettingsHours(DayOfWeek Day, string Opens, string Closes);
 
@@ -88,7 +89,7 @@ public sealed partial class BusinessSettingsService(
         }
 
         // A malformed time is reported alone: the profile cannot be built to validate the rest.
-        var (profile, timeErrors) = ToProfile(settings, current.Profile.BusinessType, current.Profile.Ordering);
+        var (profile, timeErrors) = ToProfile(settings, current.Profile.BusinessType, current.Profile.Ordering, current.Profile.AnnounceAi);
         var errors = timeErrors.Count > 0 ? timeErrors : BusinessProfileValidator.Validate(profile, trades.KnownTrades, limits);
         if (errors.Count > 0)
         {
@@ -128,7 +129,8 @@ public sealed partial class BusinessSettingsService(
         p.BusinessName, p.TimeZone, Hours(p.Hours), p.ServiceAreaDescription, p.ServicedPostalCodes, p.Greeting, p.ApprovedGuidance,
         p.AdditionalInstructions, p.EnabledTrades, p.NotificationEmails, p.TransferNumber, p.TransferHours is null ? null : Hours(p.TransferHours),
         p.BusinessType,
-        p.Ordering);
+        p.Ordering,
+        p.AnnounceAi);
 
     private static List<SettingsHours> Hours(IReadOnlyList<BusinessHours> hours) =>
         [.. hours.Select(h => new SettingsHours(h.Day, h.Opens.ToString(TimeFormat, CultureInfo.InvariantCulture), h.Closes.ToString(TimeFormat, CultureInfo.InvariantCulture)))];
@@ -139,7 +141,7 @@ public sealed partial class BusinessSettingsService(
     /// </summary>
     /// <param name="storedOrdering">Kept when the save leaves <c>ordering</c> out, so a save that does not know it (an
     /// older page, or one that only changes the greeting) never resets the tax rate and order limits.</param>
-    private static (BusinessProfile Profile, List<ValidationError> Errors) ToProfile(BusinessSettings s, BusinessType type, OrderingSettings? storedOrdering)
+    private static (BusinessProfile Profile, List<ValidationError> Errors) ToProfile(BusinessSettings s, BusinessType type, OrderingSettings? storedOrdering, bool storedAnnounceAi)
     {
         var errors = new List<ValidationError>();
         if (s.BusinessType is { } requested && requested != type)
@@ -164,6 +166,7 @@ public sealed partial class BusinessSettingsService(
             TransferHours = s.TransferHours is null ? null : Intervals(s.TransferHours, "transferHours", errors),
             BusinessType = type,
             Ordering = s.Ordering ?? storedOrdering,
+            AnnounceAi = s.AnnounceAi ?? storedAnnounceAi, // left out by an older page: kept
         };
         return (profile, errors);
     }
@@ -217,6 +220,7 @@ public sealed partial class BusinessSettingsService(
         Check("notificationEmails", before.NotificationEmails.SequenceEqual(after.NotificationEmails));
         Check("transferNumber", before.TransferNumber == after.TransferNumber);
         Check("ordering", before.Ordering == after.Ordering);
+        Check("announceAi", before.AnnounceAi == after.AnnounceAi);
         Check("transferHours", before.TransferHours is null ? after.TransferHours is null : after.TransferHours?.SequenceEqual(before.TransferHours) == true);
         return changed;
     }

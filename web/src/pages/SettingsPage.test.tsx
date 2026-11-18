@@ -190,6 +190,7 @@ describe('settings page', () => {
       approvedGuidance: 'The shut-off is near the meter.',
       additionalInstructions: 'Use first names.',
       transferNumber: '+13035550142',
+      announceAi: true, // natural-greeting: an older view without it reads as on, and is sent
     })
   })
 
@@ -206,6 +207,24 @@ describe('settings page', () => {
     await userEvent.clear(greeting)
     await userEvent.type(greeting, "Hi, I'm the AI assistant for Main Street.")
     expect(preview()).toHaveTextContent("“Hi, I'm the AI assistant for Main Street.”")
+  })
+
+  // natural-greeting: switched off, callers hear only the greeting; it is saved; the honesty note is shown.
+  it('can switch off saying it is an AI assistant at the start of calls', async () => {
+    const api = settingsApi()
+    await openSettings()
+    const preview = () => screen.getByRole('note', { name: 'Callers hear' })
+    const announce = screen.getByLabelText('Say it is an AI assistant at the start of calls')
+    expect(announce).toBeChecked()
+    expect(announce).toHaveAccessibleDescription(/still says it is an AI assistant if a caller asks, and never says it is a person/)
+
+    await userEvent.click(announce)
+    expect(preview()).toHaveTextContent('“Thanks for calling. How can I help?”')
+    expect(preview()).not.toHaveTextContent('AI assistant')
+    await save()
+
+    await screen.findByText(/Settings saved/)
+    expect(lastPut(api.puts).announceAi).toBe(false)
   })
 
   it('shows the limits', async () => {

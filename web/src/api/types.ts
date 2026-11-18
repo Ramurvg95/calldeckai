@@ -269,6 +269,8 @@ export interface BusinessSettings {
   businessType?: BusinessType
   /** Restaurants only: phone orders (phone-ordering). Null before first set; absent on a save keeps it. */
   ordering?: OrderingSettings | null
+  /** natural-greeting: say "AI assistant" in the first words. Absent (an older server) reads as on. */
+  announceAi?: boolean
 }
 
 /** A restaurant's phone-order settings; money in cents, the tax rate in basis points (825 is 8.25%). */

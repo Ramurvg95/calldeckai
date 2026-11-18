@@ -361,8 +361,25 @@ function SettingsEditor({
               />
               <div role="note" aria-label="Callers hear" className="rounded-lg border border-brand-100 bg-brand-50 px-4 py-3">
                 <p className="text-xs font-semibold tracking-wide text-brand-700 uppercase">Callers hear</p>
-                <p className="mt-1 text-sm text-slate-800">“{spokenGreeting(draft.businessName, draft.greeting, limits)}”</p>
-                <p className="mt-1 text-xs text-slate-500">If your greeting does not say it is an AI assistant, this is added in front.</p>
+                <p className="mt-1 text-sm text-slate-800">“{spokenGreeting(draft.businessName, draft.greeting, limits, draft.announceAi)}”</p>
+                {draft.announceAi && <p className="mt-1 text-xs text-slate-500">If your greeting does not say it is an AI assistant, this is added in front.</p>}
+              </div>
+              <div>
+                <label className="flex items-center gap-2 text-sm font-medium text-slate-800">
+                  <input
+                    id={fieldId('announceAi')}
+                    type="checkbox"
+                    checked={draft.announceAi}
+                    onChange={(e) => edit({ announceAi: e.target.checked })}
+                    aria-describedby={`${fieldId('announceAi')}-hint`}
+                    className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600"
+                  />
+                  Say it is an AI assistant at the start of calls
+                </label>
+                <p id={`${fieldId('announceAi')}-hint`} className="mt-1 text-sm text-slate-500">
+                  When this is off, callers hear only your greeting. The assistant still says it is an AI assistant if a caller asks, and never says it is a
+                  person.
+                </p>
               </div>
             </div>
             <div>

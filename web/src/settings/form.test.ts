@@ -40,8 +40,13 @@ describe('settings form', () => {
       notificationEmails: [],
       transferNumber: null,
       transferHours: null,
+      announceAi: false,
     }
     expect(toSettings(toForm(settings))).toEqual(settings)
+    // natural-greeting: settings from a server without the field read as on.
+    const older: BusinessSettings = { ...settings }
+    delete older.announceAi
+    expect(toSettings(toForm(older)).announceAi).toBe(true)
   })
 
   it('finds the day and interval of a server error on the flattened hours', () => {
