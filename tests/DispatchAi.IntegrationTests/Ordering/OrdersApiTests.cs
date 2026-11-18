@@ -93,6 +93,75 @@ public sealed class OrdersApiTests(OrdersApiTests.Host host) : IClassFixture<Ord
         return (response.StatusCode, JsonNode.Parse(await response.Content.ReadAsStringAsync(Ct)));
     }
 
+// --- kitchen-callbacks task 2.1 ---
+
+    private async Task<Application.Callbacks.CallbackTask> CallbackAsync(Restaurant r, string reason, int minutesAgo = 1)
+    {
+        var context = _host.Context(r.TenantId);
+        var store = new Infrastructure.Ordering.DynamoCallbackStore(new TenantScopedTable(host.Table.Client, context, _host.Options), new TenantKeys(context));
+        var conversation = $"conv-{Guid.NewGuid():N}";
+        var task = new Application.Callbacks.CallbackTask(
+            Application.Callbacks.CallbackTask.IdFor(conversation, reason), conversation, reason, "Not placed: 1 × Mango lassi", null, "Priya", "+13125550177",
+            DateTimeOffset.UtcNow.AddMinutes(-minutesAgo));
+        await store.CreateAsync(task, Ct);
+        return task;
+    }
+
+    private async Task<(HttpStatusCode Status, JsonNode? Body)> SendAsync(HttpMethod method, string path, string token, object? body = null)
+    {
+        using var request = new HttpRequestMessage(method, path) { Content = body is null ? null : JsonContent.Create(body) };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var response = await _host.Client.SendAsync(request, Ct);
+        var text = await response.Content.ReadAsStringAsync(Ct);
+        return (response.StatusCode, text.Length == 0 ? null : JsonNode.Parse(text));
+    }
+
+    // kitchen-callbacks spec "Two tablets": open first; done once; the second screen sees it done.
+    [Fact]
+    public async Task Staff_see_open_callbacks_first_and_mark_one_done_once()
+    {
+        var r = await RestaurantAsync();
+        var older = await CallbackAsync(r, "order_not_finished", minutesAgo: 10);
+        var newer = await CallbackAsync(r, "person_not_reached", minutesAgo: 2);
+
+        var done = await SendAsync(HttpMethod.Post, $"/api/callbacks/{older.Id}/done", r.StaffToken, new { version = 1 });
+        var again = await SendAsync(HttpMethod.Post, $"/api/callbacks/{older.Id}/done", r.OwnerToken, new { version = 1 });
+        var list = await SendAsync(HttpMethod.Get, "/api/callbacks", r.OwnerToken);
+
+        Assert.Equal((HttpStatusCode.OK, "done", 2L), (done.Status, done.Body!["status"]!.GetValue<string>(), done.Body["version"]!.GetValue<long>()));
+        Assert.Equal(HttpStatusCode.Conflict, again.Status);
+        Assert.Equal("done", again.Body!["current"]!["status"]!.GetValue<string>());
+        var ids = list.Body!.AsArray().Select(t => (t!["id"]!.GetValue<string>(), t["status"]!.GetValue<string>(), t["label"]!.GetValue<string>())).ToList();
+        Assert.Equal([(newer.Id, "open", "Asked for a person"), (older.Id, "done", "Order not finished")], ids);
+    }
+
+    // Two tablets at the same moment: the store's version check lets exactly one through.
+    [Fact]
+    public async Task Two_screens_marking_done_at_the_same_moment_make_one_done()
+    {
+        var r = await RestaurantAsync();
+        var task = await CallbackAsync(r, "order_not_finished");
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => SendAsync(HttpMethod.Post, $"/api/callbacks/{task.Id}/done", r.StaffToken, new { version = 1 })));
+
+        Assert.Equal(1, results.Count(x => x.Status == HttpStatusCode.OK));
+        Assert.Equal(3, results.Count(x => x.Status == HttpStatusCode.Conflict));
+    }
+
+    [Fact]
+    public async Task Another_restaurant_or_home_services_cannot_see_or_close_a_callback()
+    {
+        var r = await RestaurantAsync();
+        var task = await CallbackAsync(r, "change_order");
+        var other = await RestaurantAsync();
+        var plumber = await RestaurantAsync(BusinessType.HomeServices);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Post, $"/api/callbacks/{task.Id}/done", other.OwnerToken, new { version = 1 })).Status);
+        Assert.Empty((await SendAsync(HttpMethod.Get, "/api/callbacks", other.OwnerToken)).Body!.AsArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Get, "/api/callbacks", plumber.OwnerToken)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _host.Client.GetAsync("/api/callbacks", Ct)).StatusCode);
+    }
+
     private const string OrdersApiPath = "/api/orders";
 
     private static string[] Numbers(JsonNode board) => [.. board["orders"]!.AsArray().Select(o => o!["number"]!.GetValue<string>())];

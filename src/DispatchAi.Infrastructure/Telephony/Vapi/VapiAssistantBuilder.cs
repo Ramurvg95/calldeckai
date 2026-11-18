@@ -49,6 +49,8 @@ public sealed class VapiAssistantOptions
         [VapiAssistantBuilder.RemoveItem] = new() { Start = "", Delayed = "Just a moment." },
         [VapiAssistantBuilder.ReviewOrder] = new() { Start = "", Delayed = "Just a moment." },
         [VapiAssistantBuilder.PlaceOrder] = new() { Start = "Let me place that order." },
+        [VapiAssistantBuilder.RequestCallback] = new() { Start = "", Delayed = "Just a moment." },
+        [VapiAssistantBuilder.OrderStatus] = new() { Start = "Let me look that up.", Delayed = "Just a moment." },
     };
 }
 
@@ -291,13 +293,15 @@ public static class VapiAssistantBuilder
     public const string RemoveItem = AssistantTools.RemoveItem;
     public const string ReviewOrder = AssistantTools.ReviewOrder;
     public const string PlaceOrder = AssistantTools.PlaceOrder;
+    public const string RequestCallback = AssistantTools.RequestCallback;
+    public const string OrderStatus = AssistantTools.OrderStatus;
 
     /// <summary>The webhook's default per-tool budget (<c>VapiWebhookOptions.ToolBudgetMilliseconds</c>).</summary>
     public const int DefaultToolBudgetMilliseconds = 4000;
 
     /// <summary>The function tools, in the order they are sent.</summary>
     public static readonly IReadOnlyList<string> FunctionTools =
-        [IntakeUpdate, CheckAvailability, BookAppointment, CaptureLead, TransferToPerson, SearchMenu, AddItem, ChangeItem, RemoveItem, ReviewOrder, PlaceOrder];
+        [IntakeUpdate, CheckAvailability, BookAppointment, CaptureLead, TransferToPerson, SearchMenu, AddItem, ChangeItem, RemoveItem, ReviewOrder, PlaceOrder, RequestCallback, OrderStatus];
 
     /// <summary>
     /// The only server messages the assistant subscribes to (design D2: Vapi honours the list; without it every turn
@@ -470,6 +474,19 @@ public static class VapiAssistantBuilder
                             ["textConfirmation"] = new JsonObject { ["type"] = "boolean", ["description"] = "The caller's answer to a text confirmation: true for yes, false for no." },
                         },
                         "name", "pickup", "callerAgreed", "textConfirmation"),
+                    // kitchen-callbacks: staff call back for what only they can do; a caller asks about their own order.
+                    Tool(RequestCallback,
+                        "Asks the kitchen to call the caller back: to change or cancel an order already placed, or for anything only staff can do. The kitchen calls the number the caller is calling from.",
+                        new JsonObject
+                        {
+                            ["reason"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("change_order", "cancel_order", "other"), ["description"] = "Why staff should call." },
+                            ["note"] = Text("What the caller wants, in a few words, for example 'add one garlic naan to C-104'."),
+                            ["orderNumber"] = Text("Optional: the order number the caller gave, such as C-104."),
+                        },
+                        "reason", "note"),
+                    Tool(OrderStatus,
+                        "Returns today's orders placed from or for the number the caller is calling from: number, status and pickup time.",
+                        new JsonObject()),
                     new JsonObject { ["type"] = "endCall" })),
             },
             ["serverMessages"] = new JsonArray([.. ServerMessages.Select(m => (JsonNode)m)]),

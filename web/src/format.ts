@@ -87,3 +87,9 @@ export function formatLocalClock(local: string): string {
   const hours = Number(match[1])
   return `${hours % 12 === 0 ? 12 : hours % 12}:${match[2]} ${hours < 12 ? 'AM' : 'PM'}`
 }
+
+/** A North American number as people read it: +13125550177 is (312) 555-0177; others as stored. */
+export function formatPhone(e164: string): string {
+  const match = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(e164)
+  return match ? `(${match[1]}) ${match[2]}-${match[3]}` : e164
+}

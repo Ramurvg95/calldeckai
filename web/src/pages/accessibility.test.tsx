@@ -107,8 +107,19 @@ describe('accessibility', () => {
         }),
       ),
     )
+    server.use(
+      http.get('/api/callbacks', () =>
+        HttpResponse.json([
+          { id: 'cb-1', conversationId: 'conv-9', reason: 'order_not_finished', label: 'Order not finished', note: 'Not placed: 1 × Chicken Madras', orderNumber: null,
+            customerName: 'Ravi', phone: '+13125550177', createdAtUtc: new Date(now - 120_000).toISOString(), status: 'open', version: 1, doneAtUtc: null },
+          { id: 'cb-2', conversationId: 'conv-8', reason: 'change_order', label: 'Change to an order', note: 'add a naan', orderNumber: 'C-101',
+            customerName: 'Priya', phone: '+12175550142', createdAtUtc: new Date(now - 600_000).toISOString(), status: 'done', version: 2, doneAtUtc: new Date(now).toISOString() },
+        ]),
+      ),
+    )
     renderApp('/orders', signedIn)
     await screen.findByRole('article', { name: /C-101/ })
+    await screen.findByRole('listitem', { name: 'Order not finished: Ravi' })
     expectAccessible()
   })
 

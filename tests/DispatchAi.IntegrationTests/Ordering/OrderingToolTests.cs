@@ -115,9 +115,15 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
     }
 
     /// <summary>Calls one tool on the call and returns its answer (result JSON, or the error text as "error").</summary>
-    private async Task<JsonNode> ToolAsync(string numberId, string callId, string tool, object? arguments = null)
+    private async Task<JsonNode> ToolAsync(string numberId, string callId, string tool, object? arguments = null, string? callerNumber = null)
     {
-        var node = JsonNode.Parse(Fixture("tool-call-and-end-call/0003-tool-calls.json", numberId, callId))!;
+        var body = Fixture("tool-call-and-end-call/0003-tool-calls.json", numberId, callId);
+        if (callerNumber is not null)
+        {
+            body = body.Replace("\\u002B15555550123", callerNumber, StringComparison.Ordinal).Replace("+15555550123", callerNumber, StringComparison.Ordinal);
+        }
+
+        var node = JsonNode.Parse(body)!;
         node["message"]!["toolCallList"] = new JsonArray(new JsonObject
         {
             ["id"] = $"tc-{Guid.NewGuid():N}",
@@ -943,7 +949,7 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
 
         var (tools, prompt) = await AssistantAsync(number);
 
-        Assert.Equal(["transfer_to_person", "search_menu", "add_item", "change_item", "remove_item", "review_order", "place_order", "endCall"], tools);
+        Assert.Equal(["transfer_to_person", "search_menu", "add_item", "change_item", "remove_item", "review_order", "place_order", "request_callback", "order_status", "endCall"], tools);
         Assert.Contains("You are the phone assistant for Hyderabadi House, a restaurant.", prompt, StringComparison.Ordinal);
         Assert.Contains("- Chicken biryani $14.00 [halal, spicy] (Portion: Single | Family +$12.00, required; Spice level: Mild | Medium | Hot, required)", prompt, StringComparison.Ordinal);
         Assert.Contains("- Double ka meetha $6.00 (sold out today)", prompt, StringComparison.Ordinal);
@@ -959,7 +965,7 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
         var (tools, prompt) = await AssistantAsync(number);
         var add = await ToolAsync(number, call, "add_item", new { item = "mango lassi" }); // even if the model tried
 
-        Assert.Equal(["transfer_to_person", "endCall"], tools);
+        Assert.Equal(["transfer_to_person", "request_callback", "order_status", "endCall"], tools);
         Assert.Contains("The restaurant is not taking orders by phone right now.", prompt, StringComparison.Ordinal);
         Assert.DoesNotContain("Chicken biryani", prompt, StringComparison.Ordinal);
         Assert.Equal("not_taking_orders", add["action"]!.GetValue<string>());
@@ -1051,6 +1057,117 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
     // ========== task 3.2: the order email and the caller's text (design P6) ==========
 
     /// <summary>Each test restaurant has its own alert address, so tests never see each other's email.</summary>
+// --- kitchen-callbacks ---
+
+    private Infrastructure.Ordering.DynamoCallbackStore Callbacks(string tenantId)
+    {
+        var context = Context(tenantId);
+        return new Infrastructure.Ordering.DynamoCallbackStore(new TenantScopedTable(host.Table.Client, context, Options), new TenantKeys(context));
+    }
+
+    private Task<IReadOnlyList<Application.Callbacks.CallbackTask>> TasksOf(string tenantId) =>
+        Callbacks(tenantId).ListAsync(DateTimeOffset.UnixEpoch, DateTimeOffset.MaxValue.AddDays(-1), Ct);
+
+    private Task EndAsync(string number, string call) => PostAsync(Fixture("tool-call-and-end-call/0005-end-of-call-report.json", number, call));
+
+    // kitchen-callbacks spec "An order not finished": once, even when the report arrives twice; emailed once.
+    [Fact]
+    public async Task A_call_that_took_items_but_placed_no_order_becomes_one_callback_task()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+
+        await EndAsync(number, call);
+        await EndAsync(number, call);
+
+        var task = Assert.Single(await TasksOf(tenant));
+        Assert.Equal(("order_not_finished", "open", "+15555550123"), (task.Reason, task.Status, task.Phone));
+        Assert.Equal("Not placed: 2 × Chicken biryani (Family, Hot), 1 × Mango lassi", task.Note);
+        var email = Assert.Single(EmailsOf(tenant), e => e.Subject.StartsWith("Call back:", StringComparison.Ordinal));
+        Assert.Equal("Call back: Order not finished (Hyderabadi House)", email.Subject);
+        Assert.Contains("Phone: +15555550123", email.Body, StringComparison.Ordinal);
+    }
+
+    // spec "A placed order": no task.
+    [Fact]
+    public async Task A_call_with_a_placed_order_makes_no_callback_task()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+        await ToolAsync(number, call, "place_order", Place());
+
+        await EndAsync(number, call);
+
+        Assert.Empty(await TasksOf(tenant));
+    }
+
+    [Fact]
+    public async Task A_person_asked_for_and_not_reached_becomes_a_callback_task()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync(); // no transfer number: refused
+        await ToolAsync(number, call, "transfer_to_person", new { });
+
+        await EndAsync(number, call);
+
+        Assert.Equal("person_not_reached", Assert.Single(await TasksOf(tenant)).Reason);
+    }
+
+    // spec "Add to an order": the assistant asks the kitchen to call back; a repeated tool call makes one task.
+    [Fact]
+    public async Task The_assistant_requests_a_callback_for_a_change()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+
+        var answer = await ToolAsync(number, call, "request_callback", new { reason = "change_order", note = "add one garlic naan", orderNumber = "C-104" });
+        await ToolAsync(number, call, "request_callback", new { reason = "change_order", note = "add one garlic naan, please", orderNumber = "C-104" });
+        var other = await ToolAsync(number, call, "request_callback", new { reason = "make me a manager", note = "x" });
+
+        Assert.Equal("requested", answer["action"]!.GetValue<string>());
+        Assert.StartsWith("Tell the caller the kitchen will call them back", Say(answer), StringComparison.Ordinal);
+        var tasks = await TasksOf(tenant);
+        Assert.Equal(2, tasks.Count); // one change (the repeat made none), one "other" for an unknown reason
+        var change = Assert.Single(tasks, t => t.Reason == "change_order");
+        Assert.Equal(("add one garlic naan", "C-104"), (change.Note, change.OrderNumber));
+        Assert.Equal("requested", other["action"]!.GetValue<string>());
+        Assert.Equal("x", Assert.Single(tasks, t => t.Reason == "other").Note); // an unknown reason is stored as "other"
+    }
+
+    // spec "Is it ready?" and "Another number".
+    [Fact]
+    public async Task A_caller_hears_their_own_order_status_and_nobody_elses()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+        var placed = await ToolAsync(number, call, "place_order", Place());
+        var orderNumber = placed["number"]!.GetValue<string>();
+        var context = Context(tenant);
+        var orderStore = new Infrastructure.Ordering.DynamoOrderStore(new TenantScopedTable(host.Table.Client, context, Options), new TenantKeys(context));
+        var order = (await orderStore.ListAsync(DateTimeOffset.UnixEpoch, DateTimeOffset.MaxValue.AddDays(-1), Ct)).Single();
+        await orderStore.UpdateAsync(order with { Status = DispatchAi.Domain.Orders.OrderStatuses.Ready }, order.Version, Ct);
+
+        var again = $"call-{Guid.NewGuid():N}";
+        await PostAsync(Fixture("tool-call-and-end-call/0001-assistant-request.json", number, again));
+        var mine = await ToolAsync(number, again, "order_status", new { });
+        var stranger = $"call-{Guid.NewGuid():N}";
+        await PostAsync(Fixture("tool-call-and-end-call/0001-assistant-request.json", number, stranger)
+            .Replace("\\u002B15555550123", "+15555550199", StringComparison.Ordinal).Replace("+15555550123", "+15555550199", StringComparison.Ordinal));
+        var theirs = await ToolAsync(number, stranger, "order_status", new { }, callerNumber: "+15555550199");
+
+        Assert.Equal($"{orderNumber}: ready for pickup, pickup 6:20 PM", Assert.Single(mine["orders"]!.AsArray())!.GetValue<string>());
+        Assert.Equal("none", theirs["action"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Another_restaurant_never_sees_the_callback_tasks()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        await ToolAsync(number, call, "request_callback", new { reason = "cancel_order", note = "cancel C-101" });
+        var (other, _, _) = await RestaurantCallAsync();
+
+        Assert.Single(await TasksOf(tenant));
+        Assert.Empty(await TasksOf(other));
+    }
+
     private static string Kitchen(string tenantId) => $"kitchen-{tenantId}@example.com";
 
     private IReadOnlyList<Application.Notifications.EmailMessage> EmailsOf(string tenantId) =>

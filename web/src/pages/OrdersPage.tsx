@@ -8,6 +8,8 @@ import { Icon } from '../components/Icon.tsx'
 import { Skeleton } from '../components/Skeleton.tsx'
 import { formatLocalClock, formatMoney } from '../format.ts'
 import { createChime, playChime, rememberSound, soundWasOn } from '../orders/chime.ts'
+import { CallbackList } from '../orders/CallbackList.tsx'
+import { PhoneLink } from '../orders/PhoneLink.tsx'
 import { newForMs, useOrderBoard } from '../orders/useOrderBoard.ts'
 
 const columns: { status: OrderStatus; title: string }[] = [
@@ -54,7 +56,7 @@ export function OrdersPage() {
       playChime(chime.current)
     }
   }, [])
-  const { state, firstSeen, refresh, replace } = useOrderBoard(onNew)
+  const { state, firstSeen, refresh, replace, replaceCallback } = useOrderBoard(onNew)
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 15_000)
@@ -135,6 +137,13 @@ export function OrdersPage() {
               Could not check for new orders. Still trying…
             </p>
           )}
+          <CallbackList
+            tasks={state.callbacks}
+            now={now}
+            isNew={(task) => (firstSeen[`cb:${task.id}`] ?? 0) > now - newForMs}
+            onChanged={replaceCallback}
+          />
+
           <dl aria-label="Today" className="grid grid-cols-2 gap-4 sm:max-w-md">
             <Figure label="Orders today" value={String(state.board.summary.orders)} />
             <Figure label="Revenue today" value={formatMoney(state.board.summary.revenueCents)} />
@@ -269,7 +278,10 @@ function OrderCard({
       </ul>
 
       <p className="mt-3 text-sm text-slate-600">
-        {order.customerName} · {order.customerPhone} · {formatMoney(order.totalCents)} · placed {placedAgo === 0 ? 'just now' : `${placedAgo} min ago`}
+        {order.customerName} · {formatMoney(order.totalCents)} · placed {placedAgo === 0 ? 'just now' : `${placedAgo} min ago`}
+      </p>
+      <p className="mt-2 text-sm">
+        <PhoneLink phone={order.customerPhone} who={order.customerName} />
       </p>
 
       {notice && (

@@ -328,6 +328,20 @@ Restaurants only: any other business gets `404` "Only restaurants have a menu." 
 - **Admin area:** the same endpoints exist under `/api/admin/businesses/{id}/menu/...` for platform admins, audited as
   `Admin {id} menu published for business {t}: version 3` and similar.
 
+### Orders and call backs (restaurants)
+
+Members of a restaurant only; any other business gets `404`.
+
+| Endpoint | What |
+|---|---|
+| `GET /api/orders?date=yyyy-MM-dd` | That local day (today by default): `{ date, timeZone, summary: { orders, revenueCents }, orders: [...] }`, newest first. |
+| `POST /api/orders/{id}/status` | `{ status, version, reason? }`: the next status, or `cancelled` with `caller_cancelled`, `item_unavailable` or `other`. `409` with `{ current }` if changed on another screen. |
+| `GET /api/callbacks` | Today's call back tasks, open first then newest first: `[{ id, conversationId, reason, label, note, orderNumber, customerName, phone, createdAtUtc, status, version, doneAtUtc }]`. |
+| `POST /api/callbacks/{id}/done` | `{ version }`. `200` with the task; `409` with `{ current }` if already done on another screen; `404` if not this restaurant's. |
+
+Reasons: `order_not_finished`, `person_not_reached` (created at the end of a call), `change_order`, `cancel_order`,
+`other` (from the assistant's `request_callback`).
+
 ## Admin API (platform admins only)
 
 `/api/admin/*` needs a valid token **and** a platform admin. Anyone else gets `403` "This needs a platform admin.",

@@ -284,3 +284,62 @@ public sealed class PlaceOrderTool(OrderingService ordering, CallAlertTrigger al
         }).ToJsonString());
     }
 }
+
+/// <summary>kitchen-callbacks: the kitchen calls back for a change, a cancellation, or anything only staff can do.</summary>
+public sealed class RequestCallbackTool(Application.Callbacks.CallbackService callbacks) : IVapiTool
+{
+    public string Name => AssistantTools.RequestCallback;
+
+    public string Fallback => "The request could not be saved. Apologise, and ask the caller to call back during opening hours.";
+
+    public bool ChangesState => true;
+
+    public async Task<ToolOutcome> ExecuteAsync(JsonElement arguments, ToolCallContext context, CancellationToken cancellationToken)
+    {
+        var reason = OrderArguments.Text(arguments, "reason", 20) is { } given && Application.Callbacks.CallbackReasons.FromAssistant.Contains(given)
+            ? given
+            : Application.Callbacks.CallbackReasons.Other;
+        var task = await callbacks.CreateAsync(
+            context.Conversation, reason, OrderArguments.Text(arguments, "note"), OrderArguments.Text(arguments, "orderNumber", 20), null, cancellationToken);
+        return ToolOutcome.Ok((task is null
+            ? new JsonObject
+            {
+                ["action"] = "not_saved",
+                ["say"] = "The caller's number is not known, so the kitchen cannot call back. Ask them to call back during opening hours, or offer transfer_to_person.",
+            }
+            : new JsonObject
+            {
+                ["action"] = "requested",
+                ["say"] = "Tell the caller the kitchen will call them back on the number they are calling from. Do not promise the change itself.",
+            }).ToJsonString());
+    }
+}
+
+/// <summary>kitchen-callbacks: a caller asks about their own order; only orders for the calling number are given.</summary>
+public sealed class OrderStatusTool(OrderingService ordering) : IVapiTool
+{
+    public string Name => AssistantTools.OrderStatus;
+
+    public string Fallback => "Orders cannot be looked up right now. Apologise and offer request_callback.";
+
+    public async Task<ToolOutcome> ExecuteAsync(JsonElement arguments, ToolCallContext context, CancellationToken cancellationToken)
+    {
+        var orders = await ordering.TodayForCallerAsync(context.CallerNumber, cancellationToken);
+        if (orders.Count == 0)
+        {
+            return ToolOutcome.Ok(new JsonObject
+            {
+                ["action"] = "none",
+                ["say"] = "There is no order today for the number they are calling from. Ask if they ordered from another number; if so, offer request_callback so the kitchen can check.",
+            }.ToJsonString());
+        }
+
+        var lines = orders.Select(o => $"{o.Number}: {OrderingService.StatusWords(o.Status)}, pickup {o.PickupLocal.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture)}").ToList();
+        return ToolOutcome.Ok(new JsonObject
+        {
+            ["action"] = "orders",
+            ["orders"] = new JsonArray([.. lines.Select(l => (JsonNode)l)]),
+            ["say"] = "Tell the caller the status of their order (say the number as letters and digits). For a change or cancellation, use request_callback.",
+        }.ToJsonString());
+    }
+}

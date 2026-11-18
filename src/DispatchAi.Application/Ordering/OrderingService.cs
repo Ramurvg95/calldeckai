@@ -475,6 +475,45 @@ public sealed class OrderingService(
         return ok ? pickup : null;
     }
 
+/// <summary>
+    /// Today's orders placed from or for <paramref name="callerNumber"/> (kitchen-callbacks), newest first; empty for an
+    /// unknown number. Never another number's orders.
+    /// </summary>
+    public async Task<IReadOnlyList<PlacedOrder>> TodayForCallerAsync(string? callerNumber, CancellationToken cancellationToken = default)
+    {
+        if (PhoneNumberNormalizer.ToE164(callerNumber) is not { } caller
+            || await profiles.GetAsync(cancellationToken) is not { BusinessType: BusinessType.Restaurant } profile)
+        {
+            return [];
+        }
+
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(profile.TimeZone);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time.GetUtcNow(), zone).DateTime);
+        DateTimeOffset Start(DateOnly day) => new(TimeZoneInfo.ConvertTimeToUtc(day.ToDateTime(TimeOnly.MinValue), zone), TimeSpan.Zero);
+        var mine = new List<PlacedOrder>();
+        foreach (var order in await orders.ListAsync(Start(today), Start(today.AddDays(1)), cancellationToken))
+        {
+            if (order.CustomerPhone == caller
+                || (await conversations.GetAsync(order.ConversationId, cancellationToken))?.CallerNumber == caller)
+            {
+                mine.Add(order);
+            }
+        }
+
+        return [.. mine.OrderByDescending(o => o.PlacedAtUtc)];
+    }
+
+    /// <summary>An order's status as the assistant says it.</summary>
+    public static string StatusWords(string status) => status switch
+    {
+        OrderStatuses.Placed => "received, not started yet",
+        OrderStatuses.Accepted => "being prepared",
+        OrderStatuses.Ready => "ready for pickup",
+        OrderStatuses.PickedUp => "already picked up",
+        OrderStatuses.Cancelled => "cancelled",
+        _ => status,
+    };
+
     private static PlaceResult.Refused Refuse(string reason, string say) => new(reason, say);
 
     /// <summary>

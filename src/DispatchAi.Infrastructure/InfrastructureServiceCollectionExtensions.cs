@@ -116,9 +116,11 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<MenuService>();
         services.AddScoped<IOrderSessionStore, DynamoOrderSessionStore>();
         services.AddScoped<IRestaurantCustomerStore, DynamoRestaurantCustomerStore>();
+        services.AddScoped<Application.Callbacks.ICallbackStore, DynamoCallbackStore>();
         services.AddScoped<IOrderStore, DynamoOrderStore>();
         services.AddScoped<OrderingService>();
         services.AddScoped<OrderBoardService>(); // the kitchen screen (kitchen-orders K3)
+        services.AddScoped<Application.Callbacks.CallbackService>(); // callback tasks (kitchen-callbacks)
         services.AddScoped<OrderReadyText, NotifierOrderReadyText>(); // its ready text (K4)
         services.AddScoped<IPhoneNumberStore, DynamoPhoneNumberStore>();
         services.AddScoped<IToolResultStore, DynamoToolResultStore>();

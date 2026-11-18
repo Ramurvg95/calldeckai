@@ -26,7 +26,7 @@ import type {
   SessionInfo,
   SettingsView,
   Team,
-} from './types.ts'
+ CallbackTask } from './types.ts'
 
 /** An API response that was not a success. `status` is the HTTP status code. */
 export class ApiError extends Error {
@@ -187,6 +187,13 @@ export function createApiClient(options: ApiClientOptions) {
         request<OrderBoard>(date ? `/api/orders?date=${encodeURIComponent(date)}` : '/api/orders', opts),
       changeStatus: (id: string, status: OrderStatus, version: number, reason?: CancelReason, opts?: RequestOptions) =>
         request<KitchenOrder>(`/api/orders/${encodeURIComponent(id)}/status`, { ...opts, method: 'POST', body: { status, version, reason } }),
+    },
+
+    // Callers to call back (kitchen-callbacks).
+    callbacks: {
+      day: (opts?: RequestOptions) => request<CallbackTask[]>('/api/callbacks', opts),
+      done: (id: string, version: number, opts?: RequestOptions) =>
+        request<CallbackTask>(`/api/callbacks/${encodeURIComponent(id)}/done`, { ...opts, method: 'POST', body: { version } }),
     },
 
     // The restaurant's menu (restaurant-menu). Also under the admin area, through menuApi(prefix).

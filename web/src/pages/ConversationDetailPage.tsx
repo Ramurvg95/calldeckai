@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PhoneLink } from '../orders/PhoneLink.tsx'
 import { Link, useParams } from 'react-router'
 import { ApiError, UnauthorizedError } from '../api/client.ts'
 import { useApi } from '../api/context.ts'
@@ -358,7 +359,12 @@ function Order({ order }: { order: LinkedOrder }) {
       </dl>
       <dl className="mt-4 space-y-2 border-t border-slate-100 pt-3 text-sm">
         <Field label="Name" value={order.customerName} />
-        <Field label="Phone" value={order.customerPhone} />
+        <div className="flex flex-wrap items-center gap-2">
+          <dt className="shrink-0 text-slate-500">Phone:</dt>
+          <dd>
+            <PhoneLink phone={order.customerPhone} who={order.customerName} />
+          </dd>
+        </div>
         <Field label="Payment" value="At pickup" />
       </dl>
     </Card>

@@ -118,6 +118,32 @@ It is plain GSM-7 within 2 text segments. A very long restaurant name is shorten
   notes are highlighted.
 - **Overview:** a restaurant's handled figure is **Orders placed**.
 
+## Calling callers back (kitchen-callbacks)
+
+- **Call from the screen:** every number on the Orders page and the call page is a **Call** link (`tel:`, dials on a
+  phone) with **Copy** (for a tablet or computer without a line). The kitchen calls from its own phone, so the caller
+  sees the restaurant's number.
+- **Call back** tasks sit at the top of the Orders page, highlighted with the new-order sound, and are emailed to the
+  alert inbox:
+  - **Order not finished:** a call took items but placed no order; the note lists the items.
+  - **Asked for a person:** the transfer was refused, failed or not answered, and no order was placed.
+  - **Change to an order / Cancel an order / Call back:** the assistant's `request_callback`, with a short note and the
+    order number. The assistant says the kitchen will call back and never says the change is made.
+  - One task per call and reason; **Done** names the version the screen showed, so two tablets cannot both mark it.
+    Kept 30 days.
+- **"Is my order ready?"** The assistant's `order_status` gives today's orders placed from or for the calling number
+  only: number, status (received, being prepared, ready, picked up, cancelled) and pickup time.
+
+## Understanding callers (call-quality)
+
+- A dish is found from its name and its choices ("mango lassi" is Lassi, Mango), and choices said with it count.
+- Pickup "in 30 minutes", "half an hour" or "in an hour" is understood; a time that is not possible is refused with the
+  earliest real time.
+- A returning caller is asked "Is this order for Manju again?" (the name of their last order at this restaurant, by
+  the number they call from, kept a year).
+- Restaurant calls listen for the restaurant's own menu words (at most 50).
+- Dishes tagged `house favourite` are suggested first; the assistant never calls a dish popular otherwise.
+
 ## The prompt and its size
 
 The templates are `workflows/prompts/restaurant-assistant.v1.md` and, for no orders, `restaurant-no-orders.v1.md`. Both

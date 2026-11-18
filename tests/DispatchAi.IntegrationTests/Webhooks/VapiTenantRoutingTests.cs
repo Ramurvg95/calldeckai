@@ -193,7 +193,7 @@ public sealed class VapiTenantRoutingTests(VapiTenantRoutingTests.Host host) : I
 
         // phone-ordering task 4.1 (design P2): the hours and a transfer, never an order.
         var model = response.GetProperty("assistant").GetProperty("model");
-        Assert.Equal(["transfer_to_person"], model.GetProperty("tools").EnumerateArray()
+        Assert.Equal(["transfer_to_person", "request_callback", "order_status"], model.GetProperty("tools").EnumerateArray()
             .Where(t => t.GetProperty("type").GetString() == "function").Select(t => t.GetProperty("function").GetProperty("name").GetString()));
         var prompt = model.GetProperty("messages")[0].GetProperty("content").GetString()!;
         Assert.Contains("The restaurant is not taking orders by phone right now.", prompt, StringComparison.Ordinal);

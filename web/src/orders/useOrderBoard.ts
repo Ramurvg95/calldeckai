@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { UnauthorizedError } from '../api/client.ts'
 import { useApi } from '../api/context.ts'
-import type { KitchenOrder, OrderBoard } from '../api/types.ts'
+import type { CallbackTask, KitchenOrder, OrderBoard } from '../api/types.ts'
 
 export type BoardState =
   | { status: 'loading' }
   | { status: 'error' }
   | { status: 'not-restaurant' }
-  | { status: 'ready'; board: OrderBoard; stale: boolean }
+  | { status: 'ready'; board: OrderBoard; callbacks: CallbackTask[]; stale: boolean }
 
 /** How long a new order stays highlighted. */
 export const newForMs = 60_000
@@ -29,19 +29,26 @@ export function useOrderBoard(onNew: (orders: KitchenOrder[]) => void, intervalM
 
   const load = useCallback(async () => {
     try {
-      const board = await api.orders.day()
+      // kitchen-callbacks: the callers to call back come with every check; their failure never hides the orders.
+      const [board, callbacks] = await Promise.all([api.orders.day(), api.callbacks.day().catch(() => null)])
       const now = Date.now()
+      const ids = [...board.orders.map((o) => o.id), ...(callbacks ?? []).filter((c) => c.status === 'open').map((c) => `cb:${c.id}`)]
       if (seen.current === null) {
-        seen.current = new Set(board.orders.map((o) => o.id))
+        seen.current = new Set(ids)
       } else {
-        const fresh = board.orders.filter((o) => !seen.current!.has(o.id))
+        const fresh = ids.filter((id) => !seen.current!.has(id))
         if (fresh.length > 0) {
-          fresh.forEach((o) => seen.current!.add(o.id))
-          setFirstSeen((current) => ({ ...current, ...Object.fromEntries(fresh.map((o) => [o.id, now])) }))
-          notify.current(fresh)
+          fresh.forEach((id) => seen.current!.add(id))
+          setFirstSeen((current) => ({ ...current, ...Object.fromEntries(fresh.map((id) => [id, now])) }))
+          notify.current(board.orders.filter((o) => fresh.includes(o.id)))
         }
       }
-      setState({ status: 'ready', board, stale: false })
+      setState((current) => ({
+        status: 'ready',
+        board,
+        callbacks: callbacks ?? (current.status === 'ready' ? current.callbacks : []),
+        stale: false,
+      }))
     } catch (error: unknown) {
       if (error instanceof UnauthorizedError) {
         return // the API client already sends the person to sign in
@@ -81,5 +88,12 @@ export function useOrderBoard(onNew: (orders: KitchenOrder[]) => void, intervalM
     )
   }, [])
 
-  return { state, firstSeen, refresh: load, replace }
+  /** Puts a changed callback task in place at once. */
+  const replaceCallback = useCallback((task: CallbackTask) => {
+    setState((current) =>
+      current.status === 'ready' ? { ...current, callbacks: current.callbacks.map((c) => (c.id === task.id ? task : c)) } : current,
+    )
+  }, [])
+
+  return { state, firstSeen, refresh: load, replace, replaceCallback }
 }

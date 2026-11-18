@@ -202,7 +202,7 @@ public sealed class VapiToolCallsHandler(
 /// are completed; ignored otherwise.
 /// </summary>
 public sealed class VapiEndOfCallReportHandler(
-    VapiTenantResolver tenants, ConversationIngestionService ingestion, CallAlertTrigger alerts, ILogger<VapiEndOfCallReportHandler> logger)
+    VapiTenantResolver tenants, ConversationIngestionService ingestion, CallAlertTrigger alerts, Application.Callbacks.CallbackService callbacks, ILogger<VapiEndOfCallReportHandler> logger)
     : IVapiMessageHandler<VapiEndOfCallReport>
 {
     public async Task<IResult> HandleAsync(VapiEndOfCallReport message, CancellationToken cancellationToken)
@@ -230,6 +230,9 @@ public sealed class VapiEndOfCallReportHandler(
         }
 
         var conversation = await ingestion.IngestAsync(report, cancellationToken);
+
+        // kitchen-callbacks: a restaurant call that took items but placed no order, or did not reach a person.
+        await callbacks.AfterCallAsync(conversation, cancellationToken);
 
         // Retries failed alerts and creates any the call should have but does not (design N3).
         await alerts.NotifyAsync(conversation.Id, conversation.CallerNumber, cancellationToken);

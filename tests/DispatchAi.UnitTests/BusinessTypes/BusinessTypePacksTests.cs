@@ -59,7 +59,7 @@ public sealed class BusinessTypePacksTests
 
     [Fact]
     public void Restaurants_have_the_ordering_tools_and_a_transfer() =>
-        Assert.Equal(["add_item", "change_item", "place_order", "remove_item", "review_order", "search_menu", "transfer_to_person"], Restaurant().Tools.Order());
+        Assert.Equal(["add_item", "change_item", "order_status", "place_order", "remove_item", "request_callback", "review_order", "search_menu", "transfer_to_person"], Restaurant().Tools.Order());
 
     // phone-ordering task 4.1: the assistant defines exactly the tools the packs offer, no more and no fewer.
     [Fact]

@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { KitchenOrder, OrderBoard } from '../api/types.ts'
+import type { CallbackTask, KitchenOrder, OrderBoard } from '../api/types.ts'
 import { demoBusiness, memberHandlers, restaurantBusiness } from '../test/fixtures.ts'
 import { renderApp } from '../test/renderApp.tsx'
 import { server } from '../test/server.ts'
@@ -46,7 +46,11 @@ function board(orders: KitchenOrder[], summary = { orders: orders.filter((o) => 
 }
 
 /** Serves GET /api/orders from `current()` and records each status change; `respond` decides the change's answer. */
-function ordersApi(current: () => OrderBoard, respond?: (id: string, body: { status: string; version: number; reason?: string }) => Response) {
+function ordersApi(
+  current: () => OrderBoard,
+  respond?: (id: string, body: { status: string; version: number; reason?: string }) => Response,
+  callbacks: () => CallbackTask[] = () => [],
+) {
   const changes: { id: string; status: string; version: number; reason?: string }[] = []
   const changed = new Map<string, KitchenOrder>() // remembered, as the server would
   let reads = 0
@@ -57,6 +61,7 @@ function ordersApi(current: () => OrderBoard, respond?: (id: string, body: { sta
       const day = current()
       return HttpResponse.json({ ...day, orders: day.orders.map((o) => changed.get(o.id) ?? o) })
     }),
+    http.get('/api/callbacks', () => HttpResponse.json(callbacks())),
     http.post('/api/orders/:id/status', async ({ params, request }) => {
       const body = (await request.json()) as { status: string; version: number; reason?: string }
       changes.push({ id: params.id as string, ...body })
@@ -121,7 +126,8 @@ describe('orders page', () => {
     expect(within(column('Ready')).getByText('None.')).toBeInTheDocument()
     expect(card.getByText('2 × Chicken biryani')).toBeInTheDocument()
     expect(card.getByText('Allergy:').closest('p')).toHaveTextContent('Allergy: peanut allergy')
-    expect(card.getByText(/Priya · \+12175550142 · \$61\.16 · placed 4 min ago/)).toBeInTheDocument()
+    expect(card.getByText(/Priya · \$61\.16 · placed 4 min ago/)).toBeInTheDocument()
+    expect(card.getByRole('link', { name: 'Call Priya at (217) 555-0142' })).toHaveAttribute('href', 'tel:+12175550142')
     expect(card.getByText(/in 1[56] min/)).toBeInTheDocument()
     expect(screen.getByText('Orders today').nextSibling).toHaveTextContent('3')
     expect(screen.getByText('Revenue today').nextSibling).toHaveTextContent('$183.48')
@@ -247,5 +253,87 @@ describe('orders page', () => {
 
     await screen.findAllByRole('link', { name: 'Calls' })
     expect(screen.queryByRole('link', { name: 'Orders' })).not.toBeInTheDocument()
+  })
+
+  // --- kitchen-callbacks task 3.1 ---
+
+  function callback(overrides: Partial<CallbackTask> = {}): CallbackTask {
+    return {
+      id: 'cb-1',
+      conversationId: 'conv-9',
+      reason: 'order_not_finished',
+      label: 'Order not finished',
+      note: 'Not placed: 1 × Chicken Madras, 1 × Garlic Naan',
+      orderNumber: null,
+      customerName: 'Ravi',
+      phone: '+13125550177',
+      createdAtUtc: new Date(base - 5 * 60_000).toISOString(),
+      status: 'open',
+      version: 1,
+      doneAtUtc: null,
+      ...overrides,
+    }
+  }
+
+  it('lists callers to call back with Call, the note and a link to the call, and marks one done', async () => {
+    const dones: { id: string; version: number }[] = []
+    let tasks = [callback(), callback({ id: 'cb-2', reason: 'change_order', label: 'Change to an order', orderNumber: 'C-104', status: 'done', version: 2 })]
+    ordersApi(() => board([order()]), undefined, () => tasks)
+    server.use(
+      http.post('/api/callbacks/:id/done', async ({ params, request }) => {
+        const body = (await request.json()) as { version: number }
+        dones.push({ id: params.id as string, ...body })
+        tasks = tasks.map((t) => (t.id === params.id ? { ...t, status: 'done' as const, version: body.version + 1 } : t))
+        return HttpResponse.json(tasks.find((t) => t.id === params.id))
+      }),
+    )
+    renderApp('/orders', signedIn)
+
+    const section = within(await screen.findByRole('region', { name: 'Call back' }))
+    const card = within(section.getByRole('listitem', { name: 'Order not finished: Ravi' }))
+    expect(card.getByText('Not placed: 1 × Chicken Madras, 1 × Garlic Naan')).toBeInTheDocument()
+    expect(card.getByRole('link', { name: 'Call Ravi at (312) 555-0177' })).toHaveAttribute('href', 'tel:+13125550177')
+    expect(card.getByRole('link', { name: 'Open the call' })).toHaveAttribute('href', '/conversations/conv-9')
+    expect(section.getByText('Called back today (1)')).toBeInTheDocument()
+
+    await userEvent.click(card.getByRole('button', { name: 'Done: Order not finished, Ravi' }))
+
+    await waitFor(() => expect(section.getByText('Nobody to call back.')).toBeInTheDocument())
+    expect(dones).toEqual([{ id: 'cb-1', version: 1 }])
+  })
+
+  it('shows a callback done on another screen instead of marking it twice', async () => {
+    ordersApi(() => board([]), undefined, () => [callback()])
+    server.use(
+      http.post('/api/callbacks/:id/done', () =>
+        HttpResponse.json({ title: 'This call back was already done on another screen.', current: callback({ status: 'done', version: 2 }) }, { status: 409 }),
+      ),
+    )
+    renderApp('/orders', signedIn)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Done: Order not finished, Ravi' }))
+
+    expect(await screen.findByText('Already done on another screen.')).toBeInTheDocument()
+    expect(screen.getByText('Called back today (1)')).toBeInTheDocument()
+  })
+
+  it('highlights a new callback with the sound, and hides the section when there are none', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const tones = fakeAudio()
+    let tasks: CallbackTask[] = []
+    ordersApi(() => board([order()]), undefined, () => tasks)
+    renderApp('/orders', signedIn)
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await screen.findByRole('article', { name: /C-101/ })
+    expect(screen.queryByRole('region', { name: 'Call back' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Sound off' }))
+    const afterTest = tones.length
+
+    tasks = [callback({ createdAtUtc: new Date().toISOString() })]
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
+
+    const card = await screen.findByRole('listitem', { name: 'Order not finished: Ravi' })
+    expect(within(card).getByText('New')).toBeInTheDocument()
+    expect(tones.length).toBe(afterTest + 2)
   })
 })

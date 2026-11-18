@@ -70,6 +70,8 @@ public static class DispatchAiApp
         builder.Services.AddScoped<IVapiTool, RemoveItemTool>();
         builder.Services.AddScoped<IVapiTool, ReviewOrderTool>();
         builder.Services.AddScoped<IVapiTool, PlaceOrderTool>();
+        builder.Services.AddScoped<IVapiTool, RequestCallbackTool>();
+        builder.Services.AddScoped<IVapiTool, OrderStatusTool>();
         builder.Services.AddScoped<IVapiMessageHandler<VapiAssistantRequest>, VapiAssistantRequestHandler>();
         builder.Services.AddScoped<IVapiMessageHandler<VapiToolCalls>, VapiToolCallsHandler>();
         builder.Services.AddScoped<IVapiMessageHandler<VapiEndOfCallReport>, VapiEndOfCallReportHandler>();
@@ -142,6 +144,7 @@ public static class DispatchAiApp
         app.MapTeamApi();
         app.MapMenuApi();
         app.MapOrdersApi();
+        app.MapCallbacksApi();
         app.MapInvitationsApi();
 
         return app;

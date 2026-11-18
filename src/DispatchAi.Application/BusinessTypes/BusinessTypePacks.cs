@@ -21,6 +21,10 @@ public static class AssistantTools
     public const string RemoveItem = "remove_item";
     public const string ReviewOrder = "review_order";
     public const string PlaceOrder = "place_order";
+
+    // kitchen-callbacks.
+    public const string RequestCallback = "request_callback";
+    public const string OrderStatus = "order_status";
 }
 
 /// <summary>
@@ -166,7 +170,10 @@ public sealed class HomeServicesPack(TradeConfigurationService tradeConfiguratio
 public sealed class RestaurantPack(
     Menus.IMenuStore menus, RestaurantPromptTemplates templates, ProfileLimits limits, TimeProvider clock, Ordering.IRestaurantCustomerStore? customers = null) : IBusinessTypePack
 {
-    private static readonly IReadOnlySet<string> NoOrderTools = new HashSet<string>(StringComparer.Ordinal) { AssistantTools.TransferToPerson };
+    private static readonly IReadOnlySet<string> NoOrderTools = new HashSet<string>(StringComparer.Ordinal)
+    {
+        AssistantTools.TransferToPerson, AssistantTools.RequestCallback, AssistantTools.OrderStatus,
+    };
 
     public BusinessType Type => BusinessType.Restaurant;
 
@@ -179,6 +186,8 @@ public sealed class RestaurantPack(
         AssistantTools.ReviewOrder,
         AssistantTools.PlaceOrder,
         AssistantTools.TransferToPerson,
+        AssistantTools.RequestCallback,
+        AssistantTools.OrderStatus,
     };
 
     public async Task<PlannedAssistant?> BuildAsync(BusinessProfile profile, string? callerNumber, CancellationToken cancellationToken = default)

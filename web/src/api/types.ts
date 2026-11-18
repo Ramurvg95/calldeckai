@@ -470,6 +470,25 @@ export type OrderStatus = 'placed' | 'accepted' | 'ready' | 'picked_up' | 'cance
 export type CancelReason = 'caller_cancelled' | 'item_unavailable' | 'other'
 
 /** An order as the kitchen screen shows it (GET /api/orders). Money in cents. */
+/** Why a restaurant should call a caller back (kitchen-callbacks). */
+export type CallbackReason = 'order_not_finished' | 'person_not_reached' | 'change_order' | 'cancel_order' | 'other'
+
+/** A caller to call back, as the Orders page shows it. */
+export interface CallbackTask {
+  id: string
+  conversationId: string
+  reason: CallbackReason
+  label: string
+  note: string | null
+  orderNumber: string | null
+  customerName: string | null
+  phone: string
+  createdAtUtc: string
+  status: 'open' | 'done'
+  version: number
+  doneAtUtc: string | null
+}
+
 export interface KitchenOrder {
   id: string
   number: string
