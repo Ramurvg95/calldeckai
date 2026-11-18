@@ -28,34 +28,35 @@ public static class RestaurantPromptBuilder
 
     /// <summary>The ordering assistant: facts, the live menu with today's sold-out items, the ordering rules.</summary>
     public static AssistantPrompt BuildOrdering(
-        PromptTemplate template, BusinessProfile profile, Menu menu, IReadOnlySet<string> soldOut, ProfileLimits limits, DateTimeOffset now)
+        PromptTemplate template, BusinessProfile profile, Menu menu, IReadOnlySet<string> soldOut, ProfileLimits limits, DateTimeOffset now,
+        string? returningName = null)
     {
         ArgumentNullException.ThrowIfNull(template);
         ArgumentNullException.ThrowIfNull(menu);
         ArgumentNullException.ThrowIfNull(soldOut);
-        return Fill(template, profile, limits, now, takingOrders: true, MenuListing(menu, soldOut));
+        return Fill(template, profile, limits, now, takingOrders: true, MenuListing(menu, soldOut), Ordering.RestaurantCustomerName.Clean(returningName));
     }
 
     /// <summary>No published menu, or phone orders switched off: no ordering, the hours, and a transfer.</summary>
     public static AssistantPrompt BuildNoOrders(PromptTemplate template, BusinessProfile profile, ProfileLimits limits, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(template);
-        return Fill(template, profile, limits, now, takingOrders: false, menu: null);
+        return Fill(template, profile, limits, now, takingOrders: false, menu: null, returningName: null);
     }
 
-    private static AssistantPrompt Fill(PromptTemplate template, BusinessProfile profile, ProfileLimits limits, DateTimeOffset now, bool takingOrders, string? menu)
+    private static AssistantPrompt Fill(PromptTemplate template, BusinessProfile profile, ProfileLimits limits, DateTimeOffset now, bool takingOrders, string? menu, string? returningName)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(limits);
         var system = template.Text
-            .Replace(PromptTemplate.BusinessFacts, Facts(profile, limits, now, takingOrders), StringComparison.Ordinal)
+            .Replace(PromptTemplate.BusinessFacts, Facts(profile, limits, now, takingOrders, returningName), StringComparison.Ordinal)
             .Replace(PromptTemplate.Menu, menu ?? "", StringComparison.Ordinal)
             .Replace(PromptTemplate.AdditionalInstructions, AssistantPromptBuilder.Quoted(profile.AdditionalInstructions, limits.AdditionalInstructionsMaxLength, "(none)"), StringComparison.Ordinal)
             .Replace(PromptTemplate.BusinessName, AssistantPromptBuilder.OneLine(profile.BusinessName, limits.BusinessNameMaxLength), StringComparison.Ordinal);
         return new AssistantPrompt(AssistantPromptBuilder.SpokenGreeting(profile, limits), system);
     }
 
-    private static string Facts(BusinessProfile profile, ProfileLimits limits, DateTimeOffset now, bool takingOrders)
+    private static string Facts(BusinessProfile profile, ProfileLimits limits, DateTimeOffset now, bool takingOrders, string? returningName)
     {
         var facts = new StringBuilder();
         if (TimeZoneInfo.TryFindSystemTimeZoneById(profile.TimeZone, out var zone))
@@ -84,6 +85,12 @@ public static class RestaurantPromptBuilder
                 .Append("- Orders are usually ready about ").Append(ordering.PrepMinutes.ToString(CultureInfo.InvariantCulture))
                 .Append(" minutes after they are placed. The last phone orders are taken ")
                 .Append(ordering.LastOrderMinutesBeforeClose.ToString(CultureInfo.InvariantCulture)).AppendLine(" minutes before closing.");
+            if (returningName is not null)
+            {
+                // call-quality: offered at the name question only; someone else may be using the phone.
+                facts.Append("- This caller's number has ordered here before, under the name \"").Append(returningName)
+                    .AppendLine("\". When you ask for the name, ask \"Is this order for " + returningName + " again?\" If they say yes, use that name; if they give another, use theirs. Never say this name before that question.");
+            }
         }
         else
         {

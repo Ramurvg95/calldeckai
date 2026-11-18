@@ -14,7 +14,7 @@ public sealed class BusinessTypePacksTests
 
         public IReadOnlySet<string> Tools { get; } = new HashSet<string>();
 
-        public Task<PlannedAssistant?> BuildAsync(BusinessProfile profile, CancellationToken cancellationToken = default) => Task.FromResult<PlannedAssistant?>(null);
+        public Task<PlannedAssistant?> BuildAsync(BusinessProfile profile, string? callerNumber, CancellationToken cancellationToken = default) => Task.FromResult<PlannedAssistant?>(null);
     }
 
     [Fact]

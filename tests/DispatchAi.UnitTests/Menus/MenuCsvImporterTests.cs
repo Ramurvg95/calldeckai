@@ -63,7 +63,7 @@ public sealed class MenuCsvImporterTests
         Assert.Equal(
         [
             (3, "Price 'twelve' is not an amount such as 12.50."),
-            (4, "'healthy' is not a tag. Use: vegetarian, vegan, gluten_free, contains_nuts, spicy, halal, kosher."),
+            (4, "'healthy' is not a tag. Use: vegetarian, vegan, gluten_free, contains_nuts, spicy, halal, kosher, house_favourite."),
             (5, "The category is empty."),
             (7, "This row has more cells than the header (7 for 6). Put text with commas, such as the choices, in double quotes."),
             (8, "Option 'Large +lots' is not a name with an optional price change, such as 'Large +3.00'."),

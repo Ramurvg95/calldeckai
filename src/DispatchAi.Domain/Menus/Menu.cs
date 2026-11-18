@@ -40,7 +40,7 @@ public sealed record ChoiceOption(string Id, string Name, long PriceDeltaCents);
 /// <summary>The dietary tags a restaurant can state.</summary>
 public static class MenuTags
 {
-    public static readonly IReadOnlyList<string> All = ["vegetarian", "vegan", "gluten_free", "contains_nuts", "spicy", "halal", "kosher"];
+    public static readonly IReadOnlyList<string> All = ["vegetarian", "vegan", "gluten_free", "contains_nuts", "spicy", "halal", "kosher", "house_favourite"];
 }
 
 /// <summary>New menu ids: a kind prefix and 10 random base32 characters, for example <c>it_k3m9q2x7ab</c>.</summary>

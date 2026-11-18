@@ -66,8 +66,53 @@ public static class MenuMatcher
             return new ItemMatch.Ambiguous([.. top.Take(4).Select(s => s.Item)]);
         }
 
+        // call-quality: a variety that is a choice ("mango lassi" is Lassi with Flavor: Mango), or choices said with the
+        // dish ("family hot chicken biryani"). Every asked word must be in the item's name or its options; a real call
+        // heard "mango lassi" and got Mango chutney.
+        var variants = menu.Categories
+            .SelectMany(c => c.Items.Where(i => i.ChoiceGroups.Count > 0)
+                .Select(i => (Item: i, Category: c, Score: Score(asked, [.. Words(i.Name), .. i.ChoiceGroups.SelectMany(g => g.Options).SelectMany(o => Words(o.Name))]))))
+            .Where(s => s.Score >= ContainsAll && s.Score < Exact)
+            .ToList();
+        if (variants.Count > 0)
+        {
+            var bestVariant = variants.Max(s => s.Score);
+            var items = variants.Where(s => s.Score == bestVariant).DistinctBy(s => s.Item.Id).ToList();
+            return items.Count == 1 ? new ItemMatch.Found(items[0].Item, items[0].Category) : new ItemMatch.Ambiguous([.. items.Take(4).Select(s => s.Item)]);
+        }
+
         // Only some words shared: never guessed, offered as similar items.
         return new ItemMatch.Missing([.. scored.OrderByDescending(s => s.Score).Take(4).Select(s => s.Item)]);
+    }
+
+    /// <summary>
+    /// The options the caller already named with the dish (call-quality): per group, the option all of whose words are
+    /// in the request, the longest when one contains another ("chicken tikka kadai" is Chicken Tikka Kadai, not Chicken
+    /// Kadai). None for a group when two options fit equally, so the assistant asks.
+    /// </summary>
+    public static IReadOnlyList<string> ImpliedOptions(MenuItem item, string? request)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        var asked = Words(request);
+        var implied = new List<string>();
+        foreach (var group in item.ChoiceGroups)
+        {
+            var fits = group.Options.Select(o => (Option: o, Words: Words(o.Name))).Where(o => o.Words.Count > 0 && o.Words.All(asked.Contains)).ToList();
+            if (fits.Count == 0)
+            {
+                continue;
+            }
+
+            var longest = fits.Max(o => o.Words.Count);
+            var best = fits.Where(o => o.Words.Count == longest).ToList();
+            if (best.Count == 1)
+            {
+                implied.Add(best[0].Option.Name);
+            }
+        }
+
+        // A word that is an option in two groups ("medium" spice and "medium" size) is never guessed.
+        return [.. implied.Where(name => item.ChoiceGroups.Count(g => g.Options.Any(o => Words(o.Name).SequenceEqual(Words(name)))) == 1)];
     }
 
     /// <summary>The best matches for a free search, best first.</summary>

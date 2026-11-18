@@ -128,7 +128,7 @@ public sealed class VapiAssistantRequestHandler(
             return Results.Json(new { error = NotReadyMessage });
         }
 
-        var plan = await assistants.BuildAsync(cancellationToken);
+        var plan = await assistants.BuildAsync(conversation.CallerNumber, cancellationToken);
 
         // business-types design B4: the call's tool calls are checked against this, read with the conversation.
         // phone-ordering design P2: a restaurant call also keeps the menu version that was live when it started.
@@ -144,7 +144,9 @@ public sealed class VapiAssistantRequestHandler(
         }
 
         var toolServerUrl = settings.PublicBaseUrl.TrimEnd('/') + VapiWebhookEndpoint.Path;
-        return Results.Json(VapiAssistantBuilder.Build(planned.Prompt, assistantOptions.Value, toolServerUrl, settings.WebhookSecret, keyTerms, planned.Tools));
+        // call-quality: a restaurant listens for its own dish words instead of the trades' danger words.
+        var terms = planned.KeyTerms is { Count: > 0 } menuTerms ? new VapiKeyTerms(menuTerms) : keyTerms;
+        return Results.Json(VapiAssistantBuilder.Build(planned.Prompt, assistantOptions.Value, toolServerUrl, settings.WebhookSecret, terms, planned.Tools));
     }
 }
 

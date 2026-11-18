@@ -9,6 +9,7 @@ export const menuTags: [string, string][] = [
   ['spicy', 'Spicy'],
   ['halal', 'Halal'],
   ['kosher', 'Kosher'],
+  ['house_favourite', 'House favourite'],
 ]
 
 const alphabet = 'abcdefghijklmnopqrstuvwxyz234567'

@@ -111,4 +111,21 @@ public sealed class OrderingWindowTests
         Assert.Contains("before taking any items", status, StringComparison.Ordinal);
         Assert.Equal("Phone orders are OPEN right now. The last phone order today is taken at 8:45 PM.", OrderingWindow.Status(OrderingWindow.At(Dinner, On, Tuesday(18, 0)), On));
     }
+
+    // call-quality: durations the caller may say for the pickup.
+    [Theory]
+    [InlineData("in 30 minutes", 30)]
+    [InlineData("30 min", 30)]
+    [InlineData("+45", 45)]
+    [InlineData("half an hour", 30)]
+    [InlineData("in about half an hour", 30)]
+    [InlineData("an hour", 60)]
+    [InlineData("in 2 hours", 120)]
+    [InlineData("an hour and a half", 90)]
+    [InlineData("30", null)] // a bare number could be a time: never guessed
+    [InlineData("1 30", null)]
+    [InlineData("6:40 PM", null)]
+    [InlineData("asap", null)]
+    public void Minutes_from_now_are_read_from_what_the_caller_said(string said, int? minutes) =>
+        Assert.Equal(minutes, OrderingService.MinutesFromNow(said));
 }

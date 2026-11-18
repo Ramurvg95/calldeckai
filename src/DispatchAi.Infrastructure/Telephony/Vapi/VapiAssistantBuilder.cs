@@ -464,7 +464,7 @@ public static class VapiAssistantBuilder
                             ["name"] = Text("The name for the order."),
                             ["callbackConfirmed"] = new JsonObject { ["type"] = "boolean", ["description"] = "True only if the caller said the number they are calling from is the best callback number." },
                             ["phone"] = Text("The callback number the caller gave, if not the number they are calling from."),
-                            ["pickup"] = Text("When the caller said they will pick it up: 'asap', or a time today such as '6:40 PM'."),
+                            ["pickup"] = Text("When the caller said they will pick it up: 'asap', minutes from now such as 'in 30 minutes', or a time today such as '6:40 PM'. If what they said is unclear (\"1 30\"), ask before calling."),
                             ["callerAgreed"] = new JsonObject { ["type"] = "boolean", ["description"] = "True only if the caller said yes to the read-back." },
                             // order-call-steps S1: the caller's answer either way; never left out.
                             ["textConfirmation"] = new JsonObject { ["type"] = "boolean", ["description"] = "The caller's answer to a text confirmation: true for yes, false for no." },

@@ -38,7 +38,8 @@ public interface IBusinessTypePack
     /// The assistant for a call to this business: its prompt, the tools it gets on this call (some of <see cref="Tools"/>),
     /// and for a restaurant the menu version it was built from. Null while the type cannot take calls.
     /// </summary>
-    Task<PlannedAssistant?> BuildAsync(BusinessProfile profile, CancellationToken cancellationToken = default);
+    /// <param name="callerNumber">The number calling, when known: a restaurant offers a returning caller's name.</param>
+    Task<PlannedAssistant?> BuildAsync(BusinessProfile profile, string? callerNumber, CancellationToken cancellationToken = default);
 }
 
 /// <summary>The packs by type. Every type must have exactly one: checked when created, so a missing pack fails at startup.</summary>
@@ -101,7 +102,8 @@ public sealed class RegisteredBusinessTypes
 
 /// <summary>An assistant for one call: the prompt and the tools it may use.</summary>
 /// <param name="MenuVersion">A restaurant's live menu version the prompt was built from: the call orders from it.</param>
-public sealed record PlannedAssistant(AssistantPrompt Prompt, IReadOnlySet<string> Tools, long? MenuVersion = null);
+/// <param name="KeyTerms">Words for the speech recogniser on this call (call-quality); null keeps the platform's.</param>
+public sealed record PlannedAssistant(AssistantPrompt Prompt, IReadOnlySet<string> Tools, long? MenuVersion = null, IReadOnlyList<string>? KeyTerms = null);
 
 /// <param name="Type">Null when the business has no profile.</param>
 /// <param name="Assistant">Null when there is no profile, or the type cannot take calls yet.</param>
@@ -111,7 +113,7 @@ public sealed record AssistantPlan(BusinessType? Type, PlannedAssistant? Assista
 /// <summary>Builds the current tenant's assistant through its type's pack (business-types design B3).</summary>
 public sealed class AssistantService(BusinessProfileService profiles, BusinessTypePacks packs)
 {
-    public async Task<AssistantPlan> BuildAsync(CancellationToken cancellationToken = default)
+    public async Task<AssistantPlan> BuildAsync(string? callerNumber = null, CancellationToken cancellationToken = default)
     {
         if (await profiles.GetAsync(cancellationToken) is not { } profile)
         {
@@ -120,7 +122,7 @@ public sealed class AssistantService(BusinessProfileService profiles, BusinessTy
 
         // The menu version comes from the pack, read once with the prompt, so the prompt and the call's prices
         // always come from the same version (phone-ordering design P2).
-        var planned = await packs.For(profile.BusinessType).BuildAsync(profile, cancellationToken);
+        var planned = await packs.For(profile.BusinessType).BuildAsync(profile, callerNumber, cancellationToken);
         return new AssistantPlan(profile.BusinessType, planned, planned?.MenuVersion);
     }
 }
@@ -141,7 +143,7 @@ public sealed class HomeServicesPack(TradeConfigurationService tradeConfiguratio
 
     public IReadOnlySet<string> Tools => HomeServicesTools;
 
-    public async Task<PlannedAssistant?> BuildAsync(BusinessProfile profile, CancellationToken cancellationToken = default)
+    public async Task<PlannedAssistant?> BuildAsync(BusinessProfile profile, string? callerNumber, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(profile);
         var offered = new List<Domain.Workflows.TradeDefinition>();
@@ -161,7 +163,8 @@ public sealed class HomeServicesPack(TradeConfigurationService tradeConfiguratio
 /// Restaurants (phone-ordering design P2): the ordering assistant, built from the live menu and today's sold-out items.
 /// With no published menu, or phone orders switched off, the assistant takes no orders and can only transfer.
 /// </summary>
-public sealed class RestaurantPack(Menus.IMenuStore menus, RestaurantPromptTemplates templates, ProfileLimits limits, TimeProvider clock) : IBusinessTypePack
+public sealed class RestaurantPack(
+    Menus.IMenuStore menus, RestaurantPromptTemplates templates, ProfileLimits limits, TimeProvider clock, Ordering.IRestaurantCustomerStore? customers = null) : IBusinessTypePack
 {
     private static readonly IReadOnlySet<string> NoOrderTools = new HashSet<string>(StringComparer.Ordinal) { AssistantTools.TransferToPerson };
 
@@ -178,7 +181,7 @@ public sealed class RestaurantPack(Menus.IMenuStore menus, RestaurantPromptTempl
         AssistantTools.TransferToPerson,
     };
 
-    public async Task<PlannedAssistant?> BuildAsync(BusinessProfile profile, CancellationToken cancellationToken = default)
+    public async Task<PlannedAssistant?> BuildAsync(BusinessProfile profile, string? callerNumber, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(profile);
         var now = clock.GetUtcNow();
@@ -190,6 +193,13 @@ public sealed class RestaurantPack(Menus.IMenuStore menus, RestaurantPromptTempl
 
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, TimeZoneInfo.FindSystemTimeZoneById(profile.TimeZone)).DateTime);
         var soldOut = await menus.GetSoldOutAsync(today, cancellationToken);
-        return new PlannedAssistant(RestaurantPromptBuilder.BuildOrdering(templates.Ordering, profile, live.Menu, soldOut, limits, now), Tools, live.Version);
+
+        // call-quality: a returning caller is offered the name of their last order.
+        var returning = customers is not null && Common.PhoneNumberNormalizer.ToE164(callerNumber) is { } caller
+            ? (await customers.GetAsync(caller, cancellationToken))?.Name
+            : null;
+        return new PlannedAssistant(
+            RestaurantPromptBuilder.BuildOrdering(templates.Ordering, profile, live.Menu, soldOut, limits, now, returning), Tools, live.Version,
+            MenuKeyTerms.From(profile.BusinessName, live.Menu));
     }
 }

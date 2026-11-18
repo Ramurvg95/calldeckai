@@ -191,6 +191,27 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
         Assert.Equal("Say Double ka meetha is sold out today. Offer: Gulab jamun.", Say(answer));
     }
 
+    // call-quality: a real call asked for "mango lassi" and got Mango Chutney; options said with the dish are chosen.
+    [Fact]
+    public async Task A_variety_said_with_the_dish_is_found_and_chosen()
+    {
+        var menu = new Menu(
+        [
+            new MenuCategory("ct_drinksbbbb", "Beverages",
+                [new MenuItem("it_lassibbbbb", "Lassi", null, 350, ["vegetarian"], true, null,
+                    [new ChoiceGroup("cg_flavorbbbb", "Flavor", 1, 1, [O("op_mangobbbbb", "Mango"), O("op_strawbbbbb", "Strawberry")])])]),
+            new MenuCategory("ct_sidesbbbbb", "Sides", [new MenuItem("it_chutneybbb", "Mango Chutney", null, 180, ["vegetarian"], true, null, [])]),
+        ]);
+        var (_, number, call) = await RestaurantCallAsync(menu: menu);
+
+        var lassi = await ToolAsync(number, call, "add_item", new { item = "mango lassi" });
+        var biryaniCall = await RestaurantCallAsync();
+        var biryani = await ToolAsync(biryaniCall.NumberId, biryaniCall.CallId, "add_item", new { item = "family hot chicken biryani" });
+
+        Assert.Equal(("updated", "L1: 1 × Lassi (Mango), $3.50"), (lassi["action"]!.GetValue<string>(), lassi["line"]!.GetValue<string>()));
+        Assert.Equal("L1: 1 × Chicken biryani (Family, Hot), $26.00", biryani["line"]!.GetValue<string>());
+    }
+
     [Fact]
     public async Task A_dish_not_on_the_menu_is_refused_and_similar_ones_offered()
     {
@@ -586,6 +607,27 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
         Assert.Equal(expected, answer["action"]!.GetValue<string>() == "placed" ? "placed" : answer["reason"]!.GetValue<string>());
     }
 
+    // call-quality: a real call said "1 30" for "in 30 minutes" and ended with no order. It is 6:00 PM; preparation 20 minutes.
+    [Theory]
+    [InlineData("in 30 minutes", "placed 6:30 PM")]
+    [InlineData("half an hour", "placed 6:30 PM")]
+    [InlineData("in an hour", "placed 7:00 PM")]
+    [InlineData("in 18 minutes", "placed 6:20 PM")] // just under the preparation time: the earliest
+    [InlineData("in 10 minutes", "too_late the earliest pickup is 6:20 PM")]
+    [InlineData("1 30", "too_late the earliest pickup is 6:20 PM")] // unclear: refused with a real time to offer
+    public async Task Minutes_from_now_are_understood_and_a_refusal_offers_a_real_time(string pickup, string expected)
+    {
+        var (_, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+
+        var answer = await ToolAsync(number, call, "place_order", Place(pickup: pickup));
+
+        var got = answer["action"]!.GetValue<string>() == "placed"
+            ? $"placed {answer["pickup"]!.GetValue<string>()}"
+            : $"{answer["reason"]!.GetValue<string>()} {System.Text.RegularExpressions.Regex.Match(Say(answer), "the earliest pickup is [0-9:]+ [AP]M").Value}";
+        Assert.Equal(expected, got);
+    }
+
     [Fact]
     public async Task Limits_and_sold_out_since_the_read_back_are_checked()
     {
@@ -837,6 +879,60 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
         var tools = model.GetProperty("tools").EnumerateArray()
             .Select(t => t.GetProperty("type").GetString() == "function" ? t.GetProperty("function").GetProperty("name").GetString()! : t.GetProperty("type").GetString()!).ToList();
         return (tools, model.GetProperty("messages")[0].GetProperty("content").GetString()!);
+    }
+
+    private async Task<JsonElement> AssistantFromAsync(string numberId, string callerNumber) =>
+        (await PostAsync(Fixture("tool-call-and-end-call/0001-assistant-request.json", numberId, $"call-{Guid.NewGuid():N}")
+            .Replace("\\u002B15555550123", callerNumber, StringComparison.Ordinal) // JSON writes "+" as \u002B
+            .Replace("+15555550123", callerNumber, StringComparison.Ordinal))).GetProperty("assistant");
+
+    private static string PromptOf(JsonElement assistant) => assistant.GetProperty("model").GetProperty("messages")[0].GetProperty("content").GetString()!;
+
+    // call-quality: a returning caller is offered the name of their last order, at that restaurant only.
+    [Fact]
+    public async Task A_returning_caller_is_offered_their_name_and_nobody_else_is()
+    {
+        var (_, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+        Assert.Equal("placed", (await ToolAsync(number, call, "place_order", Place(name: "Priya")))["action"]!.GetValue<string>());
+        var other = await RestaurantCallAsync();
+
+        var again = PromptOf(await AssistantFromAsync(number, "+15555550123"));
+        var stranger = PromptOf(await AssistantFromAsync(number, "+15555550199"));
+        var elsewhere = PromptOf(await AssistantFromAsync(other.NumberId, "+15555550123"));
+
+        Assert.Contains("ordered here before, under the name \"Priya\". When you ask for the name, ask \"Is this order for Priya again?\"", again, StringComparison.Ordinal);
+        Assert.DoesNotContain("ordered here before", stranger, StringComparison.Ordinal);
+        Assert.DoesNotContain("ordered here before", elsewhere, StringComparison.Ordinal); // another restaurant never sees it
+    }
+
+    [Fact]
+    public async Task A_new_name_on_the_next_order_replaces_the_old_one()
+    {
+        var (_, number, first) = await RestaurantCallAsync();
+        await ReadyAsync(number, first);
+        await ToolAsync(number, first, "place_order", Place(name: "Priya"));
+        var second = $"call-{Guid.NewGuid():N}";
+        await PostAsync(Fixture("tool-call-and-end-call/0001-assistant-request.json", number, second));
+        await ReadyAsync(number, second);
+        await ToolAsync(number, second, "place_order", Place(name: "Ravi"));
+
+        Assert.Contains("\"Is this order for Ravi again?\"", PromptOf(await AssistantFromAsync(number, "+15555550123")), StringComparison.Ordinal);
+    }
+
+    // call-quality: a restaurant's calls listen for its own dish words, not the trades' danger words.
+    [Fact]
+    public async Task A_restaurant_call_listens_for_its_menu_words()
+    {
+        var (_, number, _) = await RestaurantCallAsync();
+
+        var terms = (await AssistantFromAsync(number, "+15555550123")).GetProperty("transcriber").GetProperty("keyterm").EnumerateArray().Select(t => t.GetString()!).ToList();
+
+        Assert.Equal("hyderabadi", terms[0]);
+        Assert.Contains("biryani", terms);
+        Assert.Contains("meetha", terms);
+        Assert.DoesNotContain("chicken", terms); // heard anyway
+        Assert.DoesNotContain("sparks", terms); // a home-services danger word
     }
 
     [Fact]

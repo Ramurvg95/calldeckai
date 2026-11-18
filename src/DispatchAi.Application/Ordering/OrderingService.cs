@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -126,7 +127,8 @@ public abstract record OrderStep
 /// only relays what this returns.
 /// </summary>
 public sealed class OrderingService(
-    IOrderSessionStore sessions, IMenuStore menus, IBusinessProfileStore profiles, IOrderStore orders, IConversationStore conversations, TimeProvider time)
+    IOrderSessionStore sessions, IMenuStore menus, IBusinessProfileStore profiles, IOrderStore orders, IConversationStore conversations, TimeProvider time,
+    IRestaurantCustomerStore? customers = null)
 {
     public const int MaxQuantity = 20;
 
@@ -181,7 +183,12 @@ public sealed class OrderingService(
                     return refusal;
                 }
 
-                var picked = PickChoices(found.Item, choices);
+                // call-quality: an option said with the dish counts as chosen ("spiced tea", "shrimp vindaloo"), unless
+                // the caller also named a choice in that group.
+                var named = choices.Select(c => MenuMatcher.FindOption(found.Item, c)).OfType<OptionMatch.Found>().Select(f => f.Group.Id).ToHashSet();
+                var implied = MenuMatcher.ImpliedOptions(found.Item, itemName)
+                    .Where(o => MenuMatcher.FindOption(found.Item, o) is OptionMatch.Found f && !named.Contains(f.Group.Id));
+                var picked = PickChoices(found.Item, [.. choices, .. implied]);
                 if (picked.Step is not null)
                 {
                     return picked.Step;
@@ -347,7 +354,11 @@ public sealed class OrderingService(
 
         if (PickupTime(menu, pickup) is not { } pickupLocal)
         {
-            return Refuse("too_late", "That pickup time is not possible today. Say so, and offer the earliest pickup (as soon as possible) or another time before closing.");
+            // call-quality: a real time to offer, never just "as soon as possible" (a real call ended without an order).
+            var earliest = PickupTime(menu, "asap");
+            return Refuse("too_late", earliest is { } at
+                ? $"That pickup time is not possible. Say the earliest pickup is {at.ToString("h:mm tt", CultureInfo.InvariantCulture)} today, or any later time before closing, and ask which they would like. If they agree, call place_order again with that pickup."
+                : "That pickup time is not possible today. Say so, and offer transfer_to_person.");
         }
 
         // One order per call. The session is claimed with an order id once; a claimed session is never claimed again,
@@ -390,6 +401,12 @@ public sealed class OrderingService(
             await conversations.SaveAsync(latest with { OrderId = orderId }, null, cancellationToken);
         }
 
+        // call-quality: the next call from this number is offered the name ("Is this order for Manju again?").
+        if (customers is not null && PhoneNumberNormalizer.ToE164(request.CallerNumber) is { } caller && RestaurantCustomerName.Clean(order.CustomerName) is { } remembered)
+        {
+            await customers.RememberAsync(caller, remembered, order.PlacedAtUtc, cancellationToken);
+        }
+
         return new PlaceResult.Placed(order, AlreadyPlaced: false);
     }
 
@@ -412,12 +429,23 @@ public sealed class OrderingService(
         var start = window is OrderingNow.OpensLaterToday later ? new DateTimeOffset(now.Date.Add(later.At.ToTimeSpan()), now.Offset) : now;
         var earliest = start.AddMinutes(menu.Ordering.PrepMinutes);
         DateTimeOffset pickup;
-        if (string.IsNullOrWhiteSpace(requested) || requested.Trim().Equals("asap", StringComparison.OrdinalIgnoreCase))
+        if (MinutesFromNow(requested) is { } fromNow && fromNow > 0)
+        {
+            // call-quality: "in 30 minutes" from now, rounded up to 5 minutes like asap.
+            var at = now.AddMinutes(fromNow) < earliest ? earliest : now.AddMinutes(fromNow);
+            var rounded = (int)Math.Ceiling(at.TimeOfDay.TotalMinutes / 5) * 5;
+            pickup = new DateTimeOffset(at.Date, at.Offset).AddMinutes(rounded);
+            if (now.AddMinutes(fromNow) < earliest.AddMinutes(-5))
+            {
+                return null; // sooner than the kitchen can make it: the refusal offers the earliest time
+            }
+        }
+        else if (string.IsNullOrWhiteSpace(requested) || requested.Trim().Equals("asap", StringComparison.OrdinalIgnoreCase))
         {
             var minutes = (int)Math.Ceiling(earliest.TimeOfDay.TotalMinutes / 5) * 5;
             pickup = new DateTimeOffset(earliest.Date, earliest.Offset).AddMinutes(minutes);
         }
-        else if (TimeOnly.TryParseExact(requested.Trim(), ["HH:mm", "H:mm", "h:mm tt", "h:mmtt", "h tt", "htt"], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at))
+        else if (TimeOnly.TryParseExact(requested.Trim(), ["HH:mm", "H:mm", "h:mm tt", "h:mmtt", "h tt", "htt"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var at))
         {
             // Rounded up to 5 minutes, as kitchens quote times and as "asap" is (order-call-steps S7): 9:33 is 9:35.
             var minutes = (int)Math.Ceiling(at.ToTimeSpan().TotalMinutes / 5) * 5;
@@ -448,6 +476,40 @@ public sealed class OrderingService(
     }
 
     private static PlaceResult.Refused Refuse(string reason, string say) => new(reason, say);
+
+    /// <summary>
+    /// Minutes from now in what the caller said (call-quality): "in 30 minutes", "30 min", "half an hour", "an hour",
+    /// "in 1 hour", "an hour and a half", "+45". Null when it is not a duration.
+    /// </summary>
+    public static int? MinutesFromNow(string? requested)
+    {
+        if (string.IsNullOrWhiteSpace(requested))
+        {
+            return null;
+        }
+
+        var text = requested.Trim().ToLowerInvariant().Replace("about ", "", StringComparison.Ordinal).Replace("around ", "", StringComparison.Ordinal);
+        text = text.StartsWith("in ", StringComparison.Ordinal) ? text[3..].Trim() : text;
+        switch (text)
+        {
+            case "half an hour" or "a half hour" or "half hour":
+                return 30;
+            case "an hour" or "one hour" or "1 hour" or "a hour":
+                return 60;
+            case "an hour and a half" or "one and a half hours" or "1.5 hours" or "90 minutes":
+                return 90;
+        }
+
+        var match = System.Text.RegularExpressions.Regex.Match(text, @"^\+?(\d{1,3})\s*(m|min|mins|minute|minutes)?$|^(\d)\s*(h|hr|hrs|hour|hours)$");
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        return match.Groups[1].Success
+            ? (match.Groups[2].Success || text.StartsWith('+') ? int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) : null)
+            : int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture) * 60;
+    }
 
     /// <summary>The questions the caller has not answered, in the order to ask them (order-call-steps S2).</summary>
     public static IReadOnlyList<string> MissingAnswers(PlaceRequest request)
@@ -528,7 +590,7 @@ public sealed class OrderingService(
             {
                 reason = today.Count == 0
                     ? "not served today"
-                    : "only served " + string.Join(" and ", today.Select(h => $"{h.Opens.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture)} to {h.Closes.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture)}"));
+                    : "only served " + string.Join(" and ", today.Select(h => $"{h.Opens.ToString("h:mm tt", CultureInfo.InvariantCulture)} to {h.Closes.ToString("h:mm tt", CultureInfo.InvariantCulture)}"));
             }
         }
 
