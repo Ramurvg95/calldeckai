@@ -65,7 +65,8 @@ the setting `Vapi:WebhookSecret`.
 | `/dispatch-ai/pilot/Vapi/WebhookSecret` | The Vapi webhook secret, as in your User Secrets. The Vapi credential must use the same value. | Before the first deploy |
 | `/dispatch-ai/pilot/Vapi/PreviousWebhookSecret` | The old secret, only while rotating | During a rotation |
 | `/dispatch-ai/pilot/Messaging/Twilio/AccountSid`, `.../ApiKeySid`, `.../ApiKeySecret`, `.../From` | Twilio credentials and sending number | After A2P approval |
-| `/dispatch-ai/pilot/Messaging/Sender` | `twilio` (a String is fine): turns texts on | After A2P approval |
+| `/dispatch-ai/pilot/Messaging/Telnyx/ApiKey` (SecureString), `.../From` (the toll-free number, E.164), `.../MessagingProfileId` (optional) | Telnyx instead of Twilio (telnyx-texts) | After toll-free verification |
+| `/dispatch-ai/pilot/Messaging/Sender` | `twilio` or `telnyx` (a String is fine): turns texts on | After A2P or toll-free approval |
 | `/dispatch-ai/pilot/Calendar/Google/ClientId`, `.../ClientSecret` | Only if Google Calendar is used | Later |
 
 **Without putting the value in your shell history or on screen:**

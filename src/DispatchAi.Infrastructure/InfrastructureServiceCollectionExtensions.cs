@@ -192,6 +192,11 @@ public static class InfrastructureServiceCollectionExtensions
                 services.AddHttpClient<TwilioTextSender>();
                 services.AddTransient<ITextSender>(sp => sp.GetRequiredService<TwilioTextSender>());
                 break;
+            case TelnyxTextSender.SenderName:
+                services.AddOptions<TelnyxOptions>().Bind(configuration.GetSection(TelnyxOptions.SectionName));
+                services.AddHttpClient<TelnyxTextSender>();
+                services.AddTransient<ITextSender>(sp => sp.GetRequiredService<TelnyxTextSender>());
+                break;
             case FakeTextSender.SenderName:
                 services.AddSingleton<FakeTextSender>();
                 services.AddSingleton<ITextSender>(sp => sp.GetRequiredService<FakeTextSender>());

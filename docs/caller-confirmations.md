@@ -67,6 +67,28 @@ that check texts use the in-memory fake.
 Verified 2026-11-09: one `capture_lead` with consent wrote one text to the caller ID `+15555550123`, with the demo
 number `+1 401 684 6065`.
 
+## Telnyx instead of Twilio (telnyx-texts)
+
+Set `Messaging:Sender` to `telnyx`. Same texts, consent, opt-outs and claims; only the sending part differs.
+
+| Setting | What | Default |
+|---|---|---|
+| `Messaging:Telnyx:ApiKey` | A Telnyx API v2 key. **User Secrets or Parameter Store only** | |
+| `Messaging:Telnyx:From` | The toll-free (or 10DLC) number, E.164, assigned to a messaging profile with **API v2** | |
+| `Messaging:Telnyx:MessagingProfileId` | Optional: sent with each message | |
+| `Messaging:Telnyx:TimeoutMilliseconds` | Each send's timeout | `1500` |
+
+- **Sending:** `POST https://api.telnyx.com/v2/messages` with `from`, `to` and `text` and a Bearer key; success is 200.
+- **Opt-outs:** error `40300` "Blocked due to STOP message", returned at once by the send, adds the number to the
+  opt-out list. Telnyx's docs also list 40300 in a legacy table as "number not assigned to messaging profile", so it
+  counts only when the title says STOP or the detail says "block rule"; otherwise it is a plain refusal.
+- **Before approval:** a toll-free number with verification pending is refused (`40329`); texts are recorded as not
+  sent, as before A2P with Twilio.
+- **Switching in AWS:** store the three parameters (the key as SecureString, without showing it:
+  `read -rs -p "Telnyx API key: " K && aws ssm put-parameter ... --type SecureString --value "$K"`), set
+  `/dispatch-ai/pilot/Messaging/Sender` to `telnyx`, and redeploy or wait for the next cold start. Back to Twilio:
+  set it to `twilio`.
+
 ## 4. Owner: Twilio and A2P 10DLC (task 4.3)
 
 Needed before any real text. Nothing here is set up yet.
