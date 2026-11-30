@@ -22,7 +22,9 @@ business texting (10DLC brand and campaign, or toll-free verification). It has n
 
 ## Preview locally
 
-Open `website/dist/index.html` in a browser (from Windows: `\\wsl.localhost\<distro>\home\<you>\src\dispatch-ai\website\dist\index.html`).
+`node website/build.mjs && node website/serve.mjs`, then open http://localhost:8080. The pages link with clean
+addresses (`/privacy`), which only a server resolves: opening `dist/index.html` as a file leaves the links broken.
+`serve.mjs` answers like the live site (clean addresses, old `.html` addresses redirected, 404 page).
 
 ## Host (AWS)
 

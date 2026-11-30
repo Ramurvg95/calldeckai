@@ -32,24 +32,37 @@ public sealed class SiteStack : Stack
     public const string BuildInfoFile = "site-build.json";
 
     /// <summary>
-    /// The viewer-request function (D3): a www host is sent (301) to the plain domain with the same path and query; a
-    /// path whose last segment has no dot gets ".html". "/" is left to the default root object.
+    /// The viewer-request function (D3): a www host is sent (301) to the plain domain with the same path and query; an
+    /// old ".html" address is sent (301) to its clean address ("/privacy.html" to "/privacy", "/index.html" to "/"); a
+    /// path whose last segment has no dot gets ".html" inside CloudFront. "/" is left to the default root object.
     /// </summary>
     public const string RequestFunctionCode = """
+        function query(r) {
+          var parts = [];
+          for (var key in r.querystring) {
+            var q = r.querystring[key];
+            var values = q.multiValue ? q.multiValue : [q];
+            for (var i = 0; i < values.length; i++) {
+              parts.push(values[i].value === '' ? key : key + '=' + values[i].value);
+            }
+          }
+          return parts.length ? '?' + parts.join('&') : '';
+        }
+        function moved(location) {
+          return { statusCode: 301, statusDescription: 'Moved Permanently', headers: { location: { value: location } } };
+        }
         function handler(event) {
           var r = event.request;
           var host = r.headers.host ? r.headers.host.value : '';
           if (host.indexOf('www.') === 0) {
-            var parts = [];
-            for (var key in r.querystring) {
-              var q = r.querystring[key];
-              var values = q.multiValue ? q.multiValue : [q];
-              for (var i = 0; i < values.length; i++) {
-                parts.push(values[i].value === '' ? key : key + '=' + values[i].value);
-              }
+            return moved('https://' + host.substring(4) + r.uri + query(r));
+          }
+          if (r.uri.length > 5 && r.uri.substring(r.uri.length - 5) === '.html') {
+            var clean = r.uri.substring(0, r.uri.length - 5);
+            if (clean.substring(clean.length - 6) === '/index') {
+              clean = clean.substring(0, clean.length - 5);
             }
-            var location = 'https://' + host.substring(4) + r.uri + (parts.length ? '?' + parts.join('&') : '');
-            return { statusCode: 301, statusDescription: 'Moved Permanently', headers: { location: { value: location } } };
+            return moved(clean + query(r));
           }
           var last = r.uri.substring(r.uri.lastIndexOf('/') + 1);
           if (last !== '' && last.indexOf('.') === -1) {

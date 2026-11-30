@@ -29,7 +29,7 @@ img { max-width: 100%; }
 
 /* Hero */
 .hero { background: linear-gradient(180deg, var(--brand-soft), #fff); padding: 80px 0 64px; }
-.hero h1 { font-size: clamp(2.2rem, 5.5vw, 3.6rem); line-height: 1.08; letter-spacing: -0.03em; margin: 0 0 18px; max-width: 16ch; }
+.hero h1 { font-size: clamp(2.2rem, 5.5vw, 3.6rem); line-height: 1.08; letter-spacing: -0.03em; margin: 0 0 18px; max-width: 22ch; }
 .hero p.lede { font-size: 1.2rem; color: var(--muted); max-width: 58ch; margin: 0 0 28px; }
 .actions { display: flex; gap: 12px; flex-wrap: wrap; }
 .button { display: inline-block; padding: 13px 22px; border-radius: 999px; font-weight: 600; text-decoration: none; }

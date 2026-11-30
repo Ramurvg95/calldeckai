@@ -1,5 +1,6 @@
 // Builds the public company website (for 10DLC / toll-free texting approval) into website/dist.
 // Usage: node website/build.mjs [config.json] [outDir]
+// Links use clean addresses (/privacy, not privacy.html): CloudFront serves them (SiteStack), and so does serve.mjs locally.
 // Default config: website/site.config.json (real details, git-ignored), else site.config.example.json.
 import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, copyFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -30,26 +31,26 @@ const fill = (text) => text.replace(/\{\{(\w+)\}\}/g, (m, key) => {
 
 const pages = [
   // Privacy Policy and SMS Terms are linked from the footer of every page, not the header.
-  { file: "index.html", title: "{{brand}} · AI phone receptionist for local businesses", nav: "Home", inHeader: true },
-  { file: "privacy.html", title: "Privacy Policy · {{brand}}", nav: "Privacy Policy", inHeader: false },
-  { file: "sms-terms.html", title: "SMS Terms · {{brand}}", nav: "SMS Terms", inHeader: false },
-  { file: "contact.html", title: "Contact · {{brand}}", nav: "Contact", inHeader: true },
-  // Served by CloudFront for any unknown address; its links are absolute because it can appear at any depth.
-  { file: "404.html", title: "Page not found · {{brand}}", nav: "Not found", inHeader: false },
+  { file: "index.html", path: "/", title: "{{brand}} · AI phone receptionist for local businesses", nav: "Home", inHeader: true },
+  { file: "privacy.html", path: "/privacy", title: "Privacy Policy · {{brand}}", nav: "Privacy Policy", inHeader: false },
+  { file: "sms-terms.html", path: "/sms-terms", title: "SMS Terms · {{brand}}", nav: "SMS Terms", inHeader: false },
+  { file: "contact.html", path: "/contact", title: "Contact · {{brand}}", nav: "Contact", inHeader: true },
+  // Served by CloudFront for any unknown address.
+  { file: "404.html", path: "/404", title: "Page not found · {{brand}}", nav: "Not found", inHeader: false },
 ];
 const usedExample = configPath.endsWith("site.config.example.json");
 // The header shows a short name (owner decision 2026-11-30: "Calldeck"); everything else names the full brand.
 config.shortName = (config.shortName ?? "").trim() || config.brand;
 
 const header = (current) => `<header class="site-header"><div class="wrap">
-  <a class="logo" href="index.html"><span class="logo-mark" aria-hidden="true">${esc(config.shortName.trim()[0].toUpperCase())}</span>{{shortName}}</a>
+  <a class="logo" href="/"><span class="logo-mark" aria-hidden="true">${esc(config.shortName.trim()[0].toUpperCase())}</span>{{shortName}}</a>
   <nav class="site-nav" aria-label="Main">${pages.filter((p) => p.inHeader).map((p) =>
-    `<a href="${p.file}"${p.file === current ? ' aria-current="page"' : ""}>${p.nav}</a>`).join("")}</nav>
+    `<a href="${p.path}"${p.file === current ? ' aria-current="page"' : ""}>${p.nav}</a>`).join("")}</nav>
 </div></header>`;
 
 const footer = `<footer class="site-footer"><div class="wrap">
   <nav class="footer-links" aria-label="Legal">
-    <a href="privacy.html">Privacy Policy</a><a href="sms-terms.html">SMS Terms</a><a href="contact.html">Contact</a>
+    <a href="/privacy">Privacy Policy</a><a href="/sms-terms">SMS Terms</a><a href="/contact">Contact</a>
   </nav>
   <p style="margin:0">© {{year}} {{legalName}}. {{brand}} is a product of {{legalName}}.<br><a href="mailto:{{email}}">{{email}}</a></p>
 </div></footer>`;
@@ -66,11 +67,11 @@ for (const p of pages) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-${p.file === "404.html" ? '<base href="/">\n<meta name="robots" content="noindex">\n' : ""}<title>${p.title}</title>
+${p.file === "404.html" ? '<meta name="robots" content="noindex">\n' : ""}<title>${p.title}</title>
 <meta name="description" content="{{brand}} answers business phone calls with a natural AI voice, takes orders and sends them to your team.">
-<link rel="canonical" href="https://{{domain}}/${p.file === "index.html" ? "" : p.file}">
+<link rel="canonical" href="https://{{domain}}${p.path}">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233b3bd6'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="/styles.css">
 </head>
 <body>
 ${header(p.file)}

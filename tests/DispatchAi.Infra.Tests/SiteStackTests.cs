@@ -80,8 +80,8 @@ public sealed class SiteStackTests
         {
             var html = File.ReadAllText(Path.Combine(RealBuild.Value, page));
             var footer = html[html.IndexOf("<footer", StringComparison.Ordinal)..];
-            Assert.Contains("href=\"privacy.html\"", footer, StringComparison.Ordinal);
-            Assert.Contains("href=\"sms-terms.html\"", footer, StringComparison.Ordinal);
+            Assert.Contains("href=\"/privacy\"", footer, StringComparison.Ordinal);
+            Assert.Contains("href=\"/sms-terms\"", footer, StringComparison.Ordinal);
             foreach (var key in new[] { "legalName", "email" })
             {
                 Assert.Contains(config[key], footer, StringComparison.Ordinal);
@@ -121,7 +121,7 @@ public sealed class SiteStackTests
                  {
                      "Would you like a text confirmation? Message and data rates may apply, and you can reply STOP anytime.", "Message frequency varies", "Message and data rates may apply",
                      "<strong>STOP</strong>", "<strong>HELP</strong>", "not liable for delayed or undelivered messages",
-                     "Reply STOP to opt out.", "href=\"privacy.html\"",
+                     "Reply STOP to opt out.", "href=\"/privacy\"",
                  })
         {
             Assert.Contains(required, terms, StringComparison.Ordinal);
@@ -162,14 +162,33 @@ public sealed class SiteStackTests
         Assert.True(JsonDocument.Parse(File.ReadAllText(Path.Combine(example, SiteStack.BuildInfoFile))).RootElement.GetProperty("example").GetBoolean());
     }
 
-    // spec "Unknown page": the 404 page works at any depth
+    // spec "Unknown page": the 404 page works at any depth, because every link and the stylesheet are absolute
     [Fact]
     public void The_not_found_page_links_home_from_any_address()
     {
         var html = File.ReadAllText(Path.Combine(RealBuild.Value, "404.html"));
-        Assert.Contains("<base href=\"/\">", html, StringComparison.Ordinal);
         Assert.Contains("href=\"/\"", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("<base", File.ReadAllText(Path.Combine(RealBuild.Value, "index.html")), StringComparison.Ordinal);
+        Assert.Contains("<link rel=\"stylesheet\" href=\"/styles.css\">", html, StringComparison.Ordinal);
+    }
+
+    // Owner request 2026-11-30: addresses without ".html" (calldeckai.com/privacy, not /privacy.html or /index.html).
+    [Fact]
+    public void Every_link_uses_a_clean_address()
+    {
+        foreach (var page in Pages)
+        {
+            var html = File.ReadAllText(Path.Combine(RealBuild.Value, page));
+            var links = System.Text.RegularExpressions.Regex.Matches(html, "href=\"([^\"]*)\"").Select(m => m.Groups[1].Value)
+                .Where(h => !h.StartsWith("mailto:", StringComparison.Ordinal) && !h.StartsWith("data:", StringComparison.Ordinal) && !h.StartsWith("#", StringComparison.Ordinal))
+                .ToList();
+
+            Assert.NotEmpty(links);
+            Assert.All(links, h => Assert.DoesNotContain(".html", h, StringComparison.Ordinal));
+            Assert.All(links.Where(h => !h.StartsWith("https://", StringComparison.Ordinal)), h => Assert.StartsWith("/", h, StringComparison.Ordinal));
+        }
+
+        Assert.Contains("<link rel=\"canonical\" href=\"https://example.com/privacy\">", File.ReadAllText(Path.Combine(RealBuild.Value, "privacy.html")), StringComparison.Ordinal);
+        Assert.Contains("<link rel=\"canonical\" href=\"https://example.com/\">", File.ReadAllText(Path.Combine(RealBuild.Value, "index.html")), StringComparison.Ordinal);
     }
 
     // ---------- whether the website is deployed (D7) ----------
@@ -437,7 +456,6 @@ public sealed class SiteStackTests
     [InlineData("/sms-terms", "/sms-terms.html")]
     [InlineData("/contact", "/contact.html")]
     [InlineData("/", "/")]
-    [InlineData("/privacy.html", "/privacy.html")]
     [InlineData("/styles.css", "/styles.css")]
     [InlineData("/legal/privacy", "/legal/privacy.html")]
     [InlineData("/v1.2/terms", "/v1.2/terms.html")]
@@ -446,6 +464,20 @@ public sealed class SiteStackTests
         var result = RunFunction("d1234.cloudfront.net", uri);
 
         Assert.Equal(expected, result.GetProperty("uri").GetString());
+    }
+
+    // Owner request: old ".html" addresses move permanently to the clean ones, with the query kept.
+    [Theory]
+    [InlineData("/index.html", "{}", "/")]
+    [InlineData("/privacy.html", "{}", "/privacy")]
+    [InlineData("/sms-terms.html", "{\"a\":{\"value\":\"1\"}}", "/sms-terms?a=1")]
+    [InlineData("/legal/index.html", "{}", "/legal/")]
+    public void Old_html_addresses_are_redirected_to_clean_ones(string uri, string query, string location)
+    {
+        var result = RunFunction("calldeckai.com", uri, query);
+
+        Assert.Equal(301, result.GetProperty("statusCode").GetInt32());
+        Assert.Equal(location, result.GetProperty("headers").GetProperty("location").GetProperty("value").GetString());
     }
 
     // spec "www address"
