@@ -94,6 +94,20 @@ public sealed class SiteStackTests
         }
     }
 
+    // Owner decision 2026-11-30: the header shows the short name with its letter mark; the registered brand
+    // ("... AI") stays everywhere else, because it must match the texting registration.
+    [Fact]
+    public void The_header_shows_the_short_name_and_the_footer_the_full_brand()
+    {
+        var html = File.ReadAllText(Path.Combine(RealBuild.Value, "index.html"));
+        var header = html[html.IndexOf("<header", StringComparison.Ordinal)..html.IndexOf("</header>", StringComparison.Ordinal)];
+        var footer = html[html.IndexOf("<footer", StringComparison.Ordinal)..];
+
+        Assert.Contains("<span class=\"logo-mark\" aria-hidden=\"true\">C</span>Calldeck</a>", header, StringComparison.Ordinal);
+        Assert.DoesNotContain("Calldeck AI", header, StringComparison.Ordinal);
+        Assert.Contains("Calldeck AI is a product of Celestial AI LLC", footer, StringComparison.Ordinal);
+    }
+
     // spec "A reviewer checks the SMS Terms", and the privacy sentence carriers look for
     [Fact]
     public void The_privacy_policy_and_sms_terms_hold_what_carriers_check()

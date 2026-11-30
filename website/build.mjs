@@ -38,9 +38,11 @@ const pages = [
   { file: "404.html", title: "Page not found · {{brand}}", nav: "Not found", inHeader: false },
 ];
 const usedExample = configPath.endsWith("site.config.example.json");
+// The header shows a short name (owner decision 2026-11-30: "Calldeck"); everything else names the full brand.
+config.shortName = (config.shortName ?? "").trim() || config.brand;
 
 const header = (current) => `<header class="site-header"><div class="wrap">
-  <a class="logo" href="index.html">{{brand}}</a>
+  <a class="logo" href="index.html"><span class="logo-mark" aria-hidden="true">${esc(config.shortName.trim()[0].toUpperCase())}</span>{{shortName}}</a>
   <nav class="site-nav" aria-label="Main">${pages.filter((p) => p.inHeader).map((p) =>
     `<a href="${p.file}"${p.file === current ? ' aria-current="page"' : ""}>${p.nav}</a>`).join("")}</nav>
 </div></header>`;
