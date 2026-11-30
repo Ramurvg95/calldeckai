@@ -355,9 +355,12 @@ public sealed class OrderingService(
         if (PickupTime(menu, pickup) is not { } pickupLocal)
         {
             // call-quality: a real time to offer, never just "as soon as possible" (a real call ended without an order).
+            // pickup-times: the earliest and the latest, so the assistant never has to guess a limit (a real call heard
+            // "latest 6 PM", "8:45 PM" and "5:50 or earlier", none from the app), and any new time goes back to the app.
             var earliest = PickupTime(menu, "asap");
+            var lastPickup = LatestPickup(menu);
             return Refuse("too_late", earliest is { } at
-                ? $"That pickup time is not possible. Say the earliest pickup is {at.ToString("h:mm tt", CultureInfo.InvariantCulture)} today, or any later time before closing, and ask which they would like. If they agree, call place_order again with that pickup."
+                ? $"That pickup time is not possible. Say pickup today is possible from {Clock(at)}{(lastPickup is { } last ? $" until {Clock(last)}" : "")}, and ask what time they would like. When they name a time, call place_order again with it: only place_order decides. Never name any other limit."
                 : "That pickup time is not possible today. Say so, and offer transfer_to_person.");
         }
 
@@ -445,7 +448,7 @@ public sealed class OrderingService(
             var minutes = (int)Math.Ceiling(earliest.TimeOfDay.TotalMinutes / 5) * 5;
             pickup = new DateTimeOffset(earliest.Date, earliest.Offset).AddMinutes(minutes);
         }
-        else if (TimeOnly.TryParseExact(requested.Trim(), ["HH:mm", "H:mm", "h:mm tt", "h:mmtt", "h tt", "htt"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var at))
+        else if (ClockTime(requested, TimeOnly.FromTimeSpan(earliest.TimeOfDay)) is { } at)
         {
             // Rounded up to 5 minutes, as kitchens quote times and as "asap" is (order-call-steps S7): 9:33 is 9:35.
             var minutes = (int)Math.Ceiling(at.ToTimeSpan().TotalMinutes / 5) * 5;
@@ -549,6 +552,70 @@ public sealed class OrderingService(
             ? (match.Groups[2].Success || text.StartsWith('+') ? int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) : null)
             : int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture) * 60;
     }
+
+    /// <summary>
+    /// A clock time as callers say it and transcribers write it (pickup-times): "6:30", "6 30", "6.30", "630",
+    /// "6:30 PM", "6:30 p.m.", "6 pm", "18:30". Without AM or PM, an hour from 1 to 11 whose morning time is before
+    /// <paramref name="earliest"/> means the evening: "6:30" said in the afternoon is 6:30 PM, never a morning that has
+    /// passed. Null when it is not a clock time.
+    /// </summary>
+    public static TimeOnly? ClockTime(string? requested, TimeOnly earliest)
+    {
+        if (string.IsNullOrWhiteSpace(requested))
+        {
+            return null;
+        }
+
+        var text = requested.Trim().ToLowerInvariant()
+            .Replace("a.m.", "am", StringComparison.Ordinal).Replace("p.m.", "pm", StringComparison.Ordinal)
+            .Replace("a.m", "am", StringComparison.Ordinal).Replace("p.m", "pm", StringComparison.Ordinal);
+        var match = System.Text.RegularExpressions.Regex.Match(text, @"^(\d{1,2})(?:[:. ]?(\d{2}))?\s*(am|pm)?$");
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        var hour = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+        var minute = match.Groups[2].Success ? int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture) : 0;
+        var half = match.Groups[3].Success ? match.Groups[3].Value : null;
+        if (minute > 59 || hour > 23 || (half is not null && hour is < 1 or > 12) || (!match.Groups[2].Success && half is null))
+        {
+            return null; // "45" alone is not a time; "6" alone is too vague
+        }
+
+        if (half is not null)
+        {
+            hour = hour % 12 + (half == "pm" ? 12 : 0);
+        }
+        else if (hour is >= 1 and <= 11 && new TimeOnly(hour, minute) < earliest)
+        {
+            hour += 12;
+        }
+
+        return new TimeOnly(hour, minute);
+    }
+
+    /// <summary>The last pickup time today: the closing of today's last interval that still takes orders now.</summary>
+    public static DateTimeOffset? LatestPickup(CallMenu menu)
+    {
+        ArgumentNullException.ThrowIfNull(menu);
+        var now = menu.LocalNow;
+        var lastOrder = TimeSpan.FromMinutes(menu.Ordering.LastOrderMinutesBeforeClose);
+        var closes = menu.Profile.Hours
+            .Where(h => h.Day == now.DayOfWeek && TimeOnly.FromTimeSpan(now.TimeOfDay) <= h.Closes.Add(-lastOrder) && h.Closes > h.Opens)
+            .Select(h => h.Closes)
+            .DefaultIfEmpty()
+            .Max();
+        if (closes == default)
+        {
+            return null;
+        }
+
+        var minutes = (int)Math.Floor(closes.ToTimeSpan().TotalMinutes / 5) * 5; // a 5-minute step, as pickups are
+        return new DateTimeOffset(now.Date, now.Offset).AddMinutes(minutes);
+    }
+
+    private static string Clock(DateTimeOffset at) => at.ToString("h:mm tt", CultureInfo.InvariantCulture);
 
     /// <summary>The questions the caller has not answered, in the order to ask them (order-call-steps S2).</summary>
     public static IReadOnlyList<string> MissingAnswers(PlaceRequest request)

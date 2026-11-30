@@ -186,6 +186,10 @@ public sealed class RestaurantPromptTests
         Assert.Matches(@"\(set\s+`callbackConfirmed`\s+to\s+true\s+if\s+yes,\s+or\s+pass\s+the\s+number\s+they\s+give\s+as\s+`phone`\)", prompt);
         Assert.Matches(@"`textConfirmation`\s+true\s+for\s+yes,\s+false\s+for\s+no\)\.\s+Never\s+assume\s+an\s+answer", prompt);
 
+        // pickup-times: after a refusal the assistant asks the tool again for every new time and never invents a limit.
+        Assert.Matches(@"Whenever\s+the\s+caller\s+names\s+another\s+time,\s+call\s+`place_order`\s+again\s+with\s+it", prompt);
+        Assert.Matches(@"Never\s+tell\s+the\s+caller\s+an\s+earliest,\s+latest\s+or\s+closing\s+time\s+that\s+a\s+tool\s+did\s+not\s+just\s+give\s+you", prompt);
+
         // texting-compliance 1.2: the consent question in fixed words, with rates and STOP (10DLC).
         Assert.Matches(@"exactly\s+these\s+words:\s+""Would\s+you\s+like\s+a\s+text\s+confirmation\?\s+Message\s+and\s+data\s+rates\s+may\s+apply,\s+and\s+you\s+can\s+reply\s+STOP\s+anytime\.""", prompt);
         Assert.Contains("Never say a dish is safe, free from an allergen, or suitable for an", prompt, StringComparison.Ordinal);

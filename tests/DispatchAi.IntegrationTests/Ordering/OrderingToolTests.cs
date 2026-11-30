@@ -575,6 +575,37 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
         Assert.Equal(expected, answer["action"]!.GetValue<string>() == "placed" ? $"placed {answer["pickup"]!.GetValue<string>()}" : answer["reason"]!.GetValue<string>());
     }
 
+    // pickup-times: a real call before opening said "6 30" for the evening; it was read as 6:30 AM and refused, and the
+    // assistant then invented limits. It is 6:00 PM, phone orders open at 6:30 PM, preparation 20 minutes.
+    [Theory]
+    [InlineData("7:30", "placed 7:30 PM")]
+    [InlineData("7 30", "placed 7:30 PM")]
+    [InlineData("730", "placed 7:30 PM")]
+    [InlineData("7.30", "placed 7:30 PM")]
+    [InlineData("7:30 p.m.", "placed 7:30 PM")]
+    [InlineData("8 PM", "placed 8:00 PM")]
+    [InlineData("19:30", "placed 7:30 PM")]
+    [InlineData("6:40", "too_late possible from 6:50 PM until 9:00 PM")] // the evening, but before opening plus preparation
+    [InlineData("9:30", "too_late possible from 6:50 PM until 9:00 PM")] // after closing
+    public async Task Clock_times_are_understood_as_callers_say_them_and_a_refusal_gives_both_limits(string pickup, string expected)
+    {
+        var (_, number, call) = await RestaurantCallAsync(
+            ordering: new OrderingSettings { TaxRateBasisPoints = 825, AcceptOrdersAhead = true },
+            hours: [new(DayOfWeek.Tuesday, new(18, 30), new(21, 0))]);
+        await ReadyAsync(number, call);
+
+        var answer = await ToolAsync(number, call, "place_order", Place(pickup: pickup));
+
+        var got = answer["action"]!.GetValue<string>() == "placed"
+            ? $"placed {answer["pickup"]!.GetValue<string>()}"
+            : $"{answer["reason"]!.GetValue<string>()} {System.Text.RegularExpressions.Regex.Match(Say(answer), "possible from [0-9:]+ [AP]M until [0-9:]+ [AP]M").Value}";
+        Assert.Equal(expected, got);
+        if (answer["action"]!.GetValue<string>() != "placed")
+        {
+            Assert.Contains("When they name a time, call place_order again with it", Say(answer), StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public async Task Without_orders_ahead_a_later_time_is_refused_while_closed()
     {
@@ -619,8 +650,8 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
     [InlineData("half an hour", "placed 6:30 PM")]
     [InlineData("in an hour", "placed 7:00 PM")]
     [InlineData("in 18 minutes", "placed 6:20 PM")] // just under the preparation time: the earliest
-    [InlineData("in 10 minutes", "too_late the earliest pickup is 6:20 PM")]
-    [InlineData("1 30", "too_late the earliest pickup is 6:20 PM")] // unclear: refused with a real time to offer
+    [InlineData("in 10 minutes", "too_late possible from 6:20 PM until 11:55 PM")]
+    [InlineData("1 30", "too_late possible from 6:20 PM until 11:55 PM")] // 1:30 PM has passed: refused with real times to offer
     public async Task Minutes_from_now_are_understood_and_a_refusal_offers_a_real_time(string pickup, string expected)
     {
         var (_, number, call) = await RestaurantCallAsync();
@@ -630,7 +661,7 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
 
         var got = answer["action"]!.GetValue<string>() == "placed"
             ? $"placed {answer["pickup"]!.GetValue<string>()}"
-            : $"{answer["reason"]!.GetValue<string>()} {System.Text.RegularExpressions.Regex.Match(Say(answer), "the earliest pickup is [0-9:]+ [AP]M").Value}";
+            : $"{answer["reason"]!.GetValue<string>()} {System.Text.RegularExpressions.Regex.Match(Say(answer), "possible from [0-9:]+ [AP]M until [0-9:]+ [AP]M").Value}";
         Assert.Equal(expected, got);
     }
 
