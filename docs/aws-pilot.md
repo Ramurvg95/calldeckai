@@ -92,14 +92,16 @@ cd infra
 npm ci                                   # the pinned CDK CLI
 npx --no-install cdk synth               # offline: builds the API and the web app, writes the template
 npx --no-install cdk bootstrap --profile dispatch-pilot aws://<account-id>/us-east-2   # once per account
-npx --no-install cdk deploy --profile dispatch-pilot \
+npx --no-install cdk deploy DispatchAiPilot --profile dispatch-pilot \
   --parameters BudgetEmail=<you@example.com> \
   --parameters SenderEmail=<orders@example.com> \
   --parameters AuthDomainPrefix=<dispatch-ai-pilot-xx>
 ```
 
-`cdk synth` and `cdk deploy` first publish the API for linux-arm64 and build the web app (`infra/cdk.json`,
-`build`). The deploy shows the IAM changes and asks before applying them. Read them.
+`cdk synth` and `cdk deploy` first publish the API for linux-arm64, build the web app and build the company website
+(`infra/cdk.json`, `build`). Always name the stack: the app can define a second stack, `DispatchAiSite` (the company
+website, see [Company website](#company-website)), and `cdk deploy` without a name then
+stops with an error asking which one. The deploy shows the IAM changes and asks before applying them. Read them.
 
 **The outputs:**
 
@@ -182,10 +184,10 @@ SnapStart is the next step (ADR 0011), decided from these numbers.
 
 ## Updating and tearing down
 
-- **Update:** pull the code, then run `npx --no-install cdk deploy` with the same `--parameters`. Data, accounts and
+- **Update:** pull the code, then run `npx --no-install cdk deploy DispatchAiPilot` with the same `--parameters`. Data, accounts and
   addresses stay.
 - **Roll back:** check out the previous commit and deploy it.
-- **Tear down:** run `npx --no-install cdk destroy --profile dispatch-pilot`. This removes the function, the API, the
+- **Tear down:** run `npx --no-install cdk destroy DispatchAiPilot --profile dispatch-pilot`. This removes the function, the API, the
   dashboard and its bucket, the SES identity and the budget.
 
   It **keeps the data table and the user pool**, both of which have deletion protection. Deleting them is a
@@ -210,3 +212,50 @@ SnapStart is the next step (ADR 0011), decided from these numbers.
 - SES and Cognito email delivery.
 
 Tasks 5.1–5.3 check these.
+
+## Company website
+
+The public website carriers review before approving business texting (OpenSpec change `company-website`): Home,
+Privacy Policy, SMS Terms and Contact, in its own stack, `DispatchAiSite`, in us-east-2. It is separate from the pilot,
+so deploying or removing one never touches the other. See [website/README.md](../website/README.md) for the pages and
+what carriers check.
+
+**The details.** Copy `website/site.config.example.json` to `website/site.config.json` (git-ignored) and fill in the
+brand, legal name, domain, an email on that domain, phone and address. `node website/build.mjs` refuses a missing
+detail or an email on another domain.
+
+**When the stack exists.** `cdk ls` lists `DispatchAiSite` only when the website was built from the real details, or
+with `-c sitePreview=true`. The example details (a fake address) are never deployed by accident: otherwise the app
+prints why it left the website out.
+
+**Preview on the CloudFront address** (no domain needed; shows the example details publicly):
+
+```bash
+cd infra
+npx --no-install cdk deploy DispatchAiSite --profile dispatch-pilot -c sitePreview=true
+```
+
+The output `SiteUrl` is the address. Short addresses work (`/privacy`, `/sms-terms`, `/contact`); unknown addresses
+show the not-found page with status 404.
+
+**With the domain** (once bought):
+
+1. Request the certificate in **us-east-1** (CloudFront accepts only those; the organization's policy blocks
+   CloudFormation there, so it is made once with the CLI):
+   `aws acm request-certificate --region us-east-1 --profile dispatch-pilot --domain-name <domain>
+   --subject-alternative-names www.<domain> --validation-method DNS`.
+2. Fill `website/site.config.json` with the real details, then deploy with
+   `-c siteDomain=<domain> -c siteCertificateArn=<arn>`. The stack creates the Route 53 zone (kept when the stack is
+   removed, $0.50 a month) and the records for the domain and `www`; `www` redirects to the plain domain.
+3. Validate the certificate first through the registrar's DNS (add its two CNAMEs at Hostinger) and wait for Issued:
+   the deploy with the domain only succeeds once it is issued.
+4. Put the domain's other records in `website/dns.json`: the mailbox's (MX, SPF, DMARC, DKIM, mail-app setup) and the
+   certificate's two validation CNAMEs (ACM needs them again at each renewal). The deploy creates them in the zone and
+   refuses a mistake before changing anything.
+5. Before moving the name servers, check that the new zone answers like the old DNS (ask one of the four Route 53
+   servers directly). Then set the four `NameServers` from the output at the registrar (Hostinger). Email keeps working
+   because the same records answer from both.
+
+**Cost:** a few cents a month for the bucket and CloudFront at this traffic; the hosted zone is $0.50 a month.
+**Remove:** `npx --no-install cdk destroy DispatchAiSite --profile dispatch-pilot` (the hosted zone stays).
+

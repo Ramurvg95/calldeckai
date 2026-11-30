@@ -1,0 +1,22 @@
+{
+  // calldeckai.com's records besides the website (company-website D6), copied from Hostinger's DNS on 2026-11-30 and
+  // checked against public DNS. They move to Route 53 with the name servers, so the mailbox and the certificate's
+  // renewal keep working. Public values only.
+  "mailServers": [
+    { "priority": 5, "host": "mx1.hostinger.com" },
+    { "priority": 10, "host": "mx2.hostinger.com" }
+  ],
+  "texts": [
+    { "name": "", "values": ["v=spf1 include:_spf.mail.hostinger.com ~all"] },
+    { "name": "_dmarc", "values": ["v=DMARC1; p=none"] }
+  ],
+  "aliases": [
+    { "name": "hostingermail-a._domainkey", "target": "hostingermail-a.dkim.mail.hostinger.com" },
+    { "name": "hostingermail-b._domainkey", "target": "hostingermail-b.dkim.mail.hostinger.com" },
+    { "name": "hostingermail-c._domainkey", "target": "hostingermail-c.dkim.mail.hostinger.com" },
+    { "name": "autodiscover", "target": "autodiscover.mail.hostinger.com" },
+    { "name": "autoconfig", "target": "autoconfig.mail.hostinger.com" },
+    { "name": "_d1b8e9ea3f9c9dff34b03fc2d4c62104", "target": "_160a8c482f85bfa4b88817512362259f.wzccmgtwzk.acm-validations.aws" },
+    { "name": "_a1179e33c6c804f6cdfe6e5ae998b506.www", "target": "_4181d569ca9923a0c7b16660f08ea238.wzccmgtwzk.acm-validations.aws" }
+  ]
+}

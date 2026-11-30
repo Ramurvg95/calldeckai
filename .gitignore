@@ -88,3 +88,7 @@ seed/*.local.json
 
 # CDK synth output (deploy-aws-pilot): generated templates and assets
 cdk.out/
+
+# Company website: real business details and build output
+website/site.config.json
+website/dist/
