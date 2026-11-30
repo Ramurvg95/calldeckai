@@ -106,7 +106,7 @@ Only if the caller said yes when asked. The opt-out (STOP) is kept, as for booki
 ([caller-confirmations.md](caller-confirmations.md)):
 
 ```
-Hyderabadi House: order C-101 confirmed, $61.16, ready about 6:20 PM. Pay at pickup. Questions? Call +1 217 555 0100. Reply STOP to opt out.
+Hyderabadi House via Calldeck AI: order C-101 confirmed, $61.16, ready about 6:20 PM. Pay at pickup. Questions? Call +1 217 555 0100. Reply STOP to opt out.
 ```
 
 It is plain GSM-7 within 2 text segments. A very long restaurant name is shortened, never the number, total or time.

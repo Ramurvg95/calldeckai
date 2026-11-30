@@ -328,7 +328,7 @@ public sealed class OrdersApiTests(OrdersApiTests.Host host) : IClassFixture<Ord
         Assert.Equal((HttpStatusCode.OK, HttpStatusCode.Conflict), (ready.Status, again.Status));
         // Only the ready text: the confirmation this test order never sent is not sent late by marking it ready.
         var text = Assert.Single(Texts.Sent, t => t.To == phone);
-        Assert.Equal("Hyderabadi House: your order C-101 is ready for pickup. Reply STOP to opt out.", text.Body);
+        Assert.Equal("Hyderabadi House via Calldeck AI: your order C-101 is ready for pickup. Reply STOP to opt out.", text.Body);
         Assert.Equal(Application.Notifications.NotificationStatus.Sent, (await ReadyRecordAsync(r, order.ConversationId))!.Status);
     }
 

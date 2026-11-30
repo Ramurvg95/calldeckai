@@ -15,6 +15,12 @@ public static class ConfirmationTexts
 {
     public const int MaxSegments = 2;
 
+    /// <summary>
+    /// The brand registered for texting (10DLC, texting-compliance): every text names it after the business, so carriers
+    /// see the registered sender. Change it only together with the carrier registration.
+    /// </summary>
+    public const string PlatformBrand = "Calldeck AI";
+
     private const string Gsm7Basic =
         "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà";
 
@@ -25,7 +31,7 @@ public static class ConfirmationTexts
     public static string Booking(string businessName, DateTimeOffset localStart, string address, string? businessNumber)
     {
         string Compose(string where) =>
-            $"{Clean(businessName)}: your appointment is confirmed for {SlotCalculator.Spoken(localStart)} at {where}.{Questions(businessNumber)} Reply STOP to opt out.";
+            $"{From(Clean(businessName))}: your appointment is confirmed for {SlotCalculator.Spoken(localStart)} at {where}.{Questions(businessNumber)} Reply STOP to opt out.";
 
         var cleanAddress = Clean(address);
         var text = Compose(cleanAddress);
@@ -38,15 +44,27 @@ public static class ConfirmationTexts
         return text;
     }
 
-    public static string Callback(string businessName, string? businessNumber) =>
-        $"{Clean(businessName)}: we received your request and will call you back.{Questions(businessNumber)} Reply STOP to opt out.";
+    public static string Callback(string businessName, string? businessNumber)
+    {
+        string Compose(string name) => $"{From(name)}: we received your request and will call you back.{Questions(businessNumber)} Reply STOP to opt out.";
+
+        var name = Clean(businessName);
+        var text = Compose(name);
+        while (Segments(text) > MaxSegments && name.Length > 10)
+        {
+            name = name[..^4].TrimEnd() + "...";
+            text = Compose(name);
+        }
+
+        return text;
+    }
 
     /// <summary>A placed pickup order: its number, the agreed total and the pickup time; paid at pickup.</summary>
     /// <param name="localPickup">The pickup time in the restaurant's time zone.</param>
     public static string Order(string businessName, string number, long totalCents, DateTimeOffset localPickup, string? businessNumber)
     {
         string Compose(string name) =>
-            $"{name}: order {Clean(number)} confirmed, {OrderPricing.Money(totalCents)}, ready about {localPickup.ToString("h:mm tt", CultureInfo.InvariantCulture)}. Pay at pickup.{Questions(businessNumber)} Reply STOP to opt out.";
+            $"{From(name)}: order {Clean(number)} confirmed, {OrderPricing.Money(totalCents)}, ready about {localPickup.ToString("h:mm tt", CultureInfo.InvariantCulture)}. Pay at pickup.{Questions(businessNumber)} Reply STOP to opt out.";
 
         var name = Clean(businessName);
         var text = Compose(name);
@@ -62,7 +80,7 @@ public static class ConfirmationTexts
     /// <summary>The kitchen marked the order ready (kitchen-orders K4): its number only, no prices or times.</summary>
     public static string OrderReady(string businessName, string number, string? businessNumber)
     {
-        string Compose(string name) => $"{name}: your order {Clean(number)} is ready for pickup.{Questions(businessNumber)} Reply STOP to opt out.";
+        string Compose(string name) => $"{From(name)}: your order {Clean(number)} is ready for pickup.{Questions(businessNumber)} Reply STOP to opt out.";
 
         var name = Clean(businessName);
         var text = Compose(name);
@@ -112,6 +130,9 @@ public static class ConfirmationTexts
 
         return string.Join(' ', plain.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
     }
+
+    /// <summary>The sender as carriers expect it: the business, then the registered brand.</summary>
+    private static string From(string businessName) => $"{businessName} via {PlatformBrand}";
 
     private static string Questions(string? businessNumber) =>
         businessNumber is { Length: > 0 } number ? $" Questions? Call {Readable(number)}." : "";

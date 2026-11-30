@@ -11,8 +11,8 @@ All commands are bash, in WSL, from the repository root (`~/src/dispatch-ai`).
 
 | Text | When | Example |
 |---|---|---|
-| Booking confirmation | `book_appointment` confirmed a booking and the caller agreed | `Main Street Home Services: your appointment is confirmed for Tuesday, November 10 at 2 PM at 1 Main Street, Springfield 62701. Questions? Call +1 401 684 6065. Reply STOP to opt out.` |
-| Callback confirmation | `capture_lead` stored a callback request and the caller agreed | `Main Street Home Services: we received your request and will call you back. Questions? Call +1 401 684 6065. Reply STOP to opt out.` |
+| Booking confirmation | `book_appointment` confirmed a booking and the caller agreed | `Main Street Home Services via Calldeck AI: your appointment is confirmed for Tuesday, November 10 at 2 PM at 1 Main Street, Springfield 62701. Questions? Call +1 401 684 6065. Reply STOP to opt out.` |
+| Callback confirmation | `capture_lead` stored a callback request and the caller agreed | `Main Street Home Services via Calldeck AI: we received your request and will call you back. Questions? Call +1 401 684 6065. Reply STOP to opt out.` |
 
 - The business number is the number the caller dialled.
 - Texts contain no prices, no arrival promises and no details of the problem, and a callback text never gives a time.
@@ -88,6 +88,18 @@ Set `Messaging:Sender` to `telnyx`. Same texts, consent, opt-outs and claims; on
   `read -rs -p "Telnyx API key: " K && aws ssm put-parameter ... --type SecureString --value "$K"`), set
   `/dispatch-ai/pilot/Messaging/Sender` to `telnyx`, and redeploy or wait for the next cold start. Back to Twilio:
   set it to `twilio`.
+
+### What the carrier registration must say (texting-compliance)
+
+The texts and the website are written to match the 10DLC registration of the brand **Calldeck AI** (Celestial AI
+LLC, https://calldeckai.com). Keep the campaign form in step with them:
+
+- **Sender:** every text starts "<business> via Calldeck AI:" (`ConfirmationTexts.PlatformBrand`); change the brand
+  only together with the registration.
+- **Opt-in (verbal):** the assistant asks, in fixed words, "Would you like a text confirmation? Message and data rates
+  may apply, and you can reply STOP anytime." The SMS Terms page (https://calldeckai.com/sms-terms) quotes it.
+- **Embedded phone number: yes** (texts may say "Questions? Call +1 ..."). **Embedded links: no.**
+- **Samples:** use the website's, with "[Restaurant name]" for the business.
 
 ## 4. Owner: Twilio and A2P 10DLC (task 4.3)
 

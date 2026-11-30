@@ -149,7 +149,11 @@ public sealed class AssistantBuilderTests
         Assert.Contains("If the caller's answer is empty, cut off or does not make sense, ask them to repeat it. Never guess what they\n  meant.", prompt.SystemPrompt, StringComparison.Ordinal);
 
         // caller-confirmations task 2.1.
-        Assert.Contains("ask whether they would like a text confirmation to their\n  callback number. Set `textConfirmation` to true only if they say yes", prompt.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("ask whether they would like a text confirmation to their\n  callback number, in exactly these words:", prompt.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("Set `textConfirmation` to true only if they say yes", prompt.SystemPrompt, StringComparison.Ordinal);
+
+        // texting-compliance 1.2: informed consent by voice, in fixed words (10DLC).
+        Assert.Contains("\"Would you like a text confirmation? Message and data rates may apply,\n  and you can reply STOP anytime.\"", prompt.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("Never say a text was\n  sent.", prompt.SystemPrompt, StringComparison.Ordinal);
 
         // live-transfer task 2.3.

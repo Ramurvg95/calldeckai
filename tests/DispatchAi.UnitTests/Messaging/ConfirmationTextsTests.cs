@@ -13,7 +13,7 @@ public sealed class ConfirmationTextsTests
         var text = ConfirmationTexts.Booking("Main Street Home Services", TuesdayTwoPm, "1 Main Street, Springfield 62701", "+14016846065");
 
         Assert.Equal(
-            "Main Street Home Services: your appointment is confirmed for Tuesday, November 10 at 2 PM at 1 Main Street, Springfield 62701. Questions? Call +1 401 684 6065. Reply STOP to opt out.",
+            "Main Street Home Services via Calldeck AI: your appointment is confirmed for Tuesday, November 10 at 2 PM at 1 Main Street, Springfield 62701. Questions? Call +1 401 684 6065. Reply STOP to opt out.",
             text);
         Assert.True(ConfirmationTexts.IsGsm7(text));
         Assert.Equal(2, ConfirmationTexts.Segments(text));
@@ -24,7 +24,7 @@ public sealed class ConfirmationTextsTests
     {
         var text = ConfirmationTexts.Callback("Main Street Home Services", "+14016846065");
 
-        Assert.Equal("Main Street Home Services: we received your request and will call you back. Questions? Call +1 401 684 6065. Reply STOP to opt out.", text);
+        Assert.Equal("Main Street Home Services via Calldeck AI: we received your request and will call you back. Questions? Call +1 401 684 6065. Reply STOP to opt out.", text);
         Assert.DoesNotMatch(@"\d{1,2}(:\d\d)? ?(AM|PM)|today|tomorrow|within|minutes|hours", text);
         Assert.Equal(1, ConfirmationTexts.Segments(text));
     }
@@ -48,7 +48,7 @@ public sealed class ConfirmationTextsTests
     [Fact]
     public void Without_a_business_number_the_questions_sentence_is_left_out() =>
         Assert.Equal(
-            "Main Street Home Services: we received your request and will call you back. Reply STOP to opt out.",
+            "Main Street Home Services via Calldeck AI: we received your request and will call you back. Reply STOP to opt out.",
             ConfirmationTexts.Callback("Main Street Home Services", null));
 
     [Fact]
@@ -56,7 +56,7 @@ public sealed class ConfirmationTextsTests
     {
         var text = ConfirmationTexts.Booking("Joe’s Plumbing — “24/7” 🔧", TuesdayTwoPm, "12 Café Street\n Apt 3", "+14016846065");
 
-        Assert.StartsWith("Joe's Plumbing - \"24/7\": your appointment", text, StringComparison.Ordinal);
+        Assert.StartsWith("Joe's Plumbing - \"24/7\" via Calldeck AI: your appointment", text, StringComparison.Ordinal);
         Assert.Contains(" at 12 Café Street Apt 3.", text, StringComparison.Ordinal); // é is in GSM-7
         Assert.True(ConfirmationTexts.IsGsm7(text));
     }
@@ -98,7 +98,7 @@ public sealed class ConfirmationTextsTests
         var text = ConfirmationTexts.Order("Hyderabadi House", "K-104", 4222, PickupSixForty, "+14016846065");
 
         Assert.Equal(
-            "Hyderabadi House: order K-104 confirmed, $42.22, ready about 6:40 PM. Pay at pickup. Questions? Call +1 401 684 6065. Reply STOP to opt out.",
+            "Hyderabadi House via Calldeck AI: order K-104 confirmed, $42.22, ready about 6:40 PM. Pay at pickup. Questions? Call +1 401 684 6065. Reply STOP to opt out.",
             text);
         Assert.True(ConfirmationTexts.IsGsm7(text));
         Assert.Equal(1, ConfirmationTexts.Segments(text));
@@ -115,6 +115,7 @@ public sealed class ConfirmationTextsTests
         Assert.True(ConfirmationTexts.Segments(text) <= ConfirmationTexts.MaxSegments, text);
         Assert.Contains(": order K-104 confirmed, $1,234.56, ready about 6:40 PM. Pay at pickup.", text, StringComparison.Ordinal);
         Assert.StartsWith("Café \"Saffron\" - Biryani & Kebab House xxx", text, StringComparison.Ordinal); // é is GSM-7; the emoji is dropped
+        Assert.Contains(" via Calldeck AI: order K-104", text, StringComparison.Ordinal); // the brand is never shortened away
         Assert.EndsWith(" Reply STOP to opt out.", text, StringComparison.Ordinal);
     }
 
@@ -124,7 +125,7 @@ public sealed class ConfirmationTextsTests
     {
         var text = ConfirmationTexts.OrderReady("Hyderabadi House", "C-101", null);
 
-        Assert.Equal("Hyderabadi House: your order C-101 is ready for pickup. Reply STOP to opt out.", text);
+        Assert.Equal("Hyderabadi House via Calldeck AI: your order C-101 is ready for pickup. Reply STOP to opt out.", text);
         Assert.True(ConfirmationTexts.IsGsm7(text));
         Assert.Equal(1, ConfirmationTexts.Segments(text));
         Assert.DoesNotMatch(@"\$|\d{1,2}:\d\d", text); // no prices or times
@@ -138,5 +139,44 @@ public sealed class ConfirmationTextsTests
         Assert.True(ConfirmationTexts.IsGsm7(text));
         Assert.True(ConfirmationTexts.Segments(text) <= ConfirmationTexts.MaxSegments, text);
         Assert.Contains(": your order C-101 is ready for pickup. Questions? Call +1 401 684 6065. Reply STOP to opt out.", text, StringComparison.Ordinal);
+    }
+
+    // texting-compliance 1.1: every text names the registered brand after the business, and keeps it when shortened.
+    [Fact]
+    public void Every_text_names_the_business_then_the_registered_brand()
+    {
+        var texts = new[]
+        {
+            ConfirmationTexts.Booking("Main Street Home Services", TuesdayTwoPm, "1 Main Street", "+14016846065"),
+            ConfirmationTexts.Callback("Main Street Home Services", "+14016846065"),
+            ConfirmationTexts.Order("Main Street Home Services", "K-104", 4222, PickupSixForty, "+14016846065"),
+            ConfirmationTexts.OrderReady("Main Street Home Services", "C-101", "+14016846065"),
+        };
+
+        Assert.Equal("Calldeck AI", ConfirmationTexts.PlatformBrand);
+        Assert.All(texts, t => Assert.StartsWith("Main Street Home Services via Calldeck AI: ", t, StringComparison.Ordinal));
+        Assert.All(texts, t => Assert.EndsWith(" Reply STOP to opt out.", t, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_typical_order_confirmation_still_fits_one_segment() =>
+        Assert.Equal(1, ConfirmationTexts.Segments(ConfirmationTexts.Order("Hyderabadi House", "K-104", 4222, PickupSixForty, "+14016846065")));
+
+    [Fact]
+    public void A_very_long_name_is_shortened_in_every_text_but_the_brand_and_opt_out_stay()
+    {
+        var name = "Café “Saffron” 🍛 " + new string('x', 300);
+        foreach (var text in new[]
+                 {
+                     ConfirmationTexts.Callback(name, "+14016846065"),
+                     ConfirmationTexts.Order(name, "K-104", 4222, PickupSixForty, "+14016846065"),
+                     ConfirmationTexts.OrderReady(name, "C-101", "+14016846065"),
+                 })
+        {
+            Assert.True(ConfirmationTexts.Segments(text) <= ConfirmationTexts.MaxSegments, text);
+            Assert.Contains("... via Calldeck AI: ", text, StringComparison.Ordinal);
+            Assert.EndsWith(" Reply STOP to opt out.", text, StringComparison.Ordinal);
+            Assert.True(ConfirmationTexts.IsGsm7(text));
+        }
     }
 }

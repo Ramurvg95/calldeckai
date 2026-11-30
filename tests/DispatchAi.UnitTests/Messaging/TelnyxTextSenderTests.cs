@@ -15,7 +15,7 @@ public sealed class TelnyxTextSenderTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static readonly TextMessage Message = new("+15555550123", "Hyderabad House: your order C-101 is ready for pickup. Reply STOP to opt out.");
+    private static readonly TextMessage Message = new("+15555550123", "Hyderabad House via Calldeck AI: your order C-101 is ready for pickup. Reply STOP to opt out.");
 
     private sealed class Stub(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> answer) : HttpMessageHandler
     {

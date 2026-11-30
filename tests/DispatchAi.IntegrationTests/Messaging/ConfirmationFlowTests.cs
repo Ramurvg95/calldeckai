@@ -51,7 +51,7 @@ public sealed class ConfirmationFlowTests(ConfirmationFlowTests.Host host) : ICl
 
         var text = Assert.Single(Texts.Sent, t => t.Body.Contains(Address, StringComparison.Ordinal) && t.Body.Contains(slot.GetProperty("time").GetString()!, StringComparison.Ordinal));
         Assert.Equal(FixtureCaller, text.To);
-        Assert.StartsWith("Main Street Plumbing: your appointment is confirmed for " + slot.GetProperty("time").GetString(), text.Body, StringComparison.Ordinal);
+        Assert.StartsWith("Main Street Plumbing via Calldeck AI: your appointment is confirmed for " + slot.GetProperty("time").GetString(), text.Body, StringComparison.Ordinal);
         Assert.Contains("Questions? Call " + ConfirmationTexts.Readable(host.BusinessNumber) + ".", text.Body, StringComparison.Ordinal);
         Assert.Equal((NotificationStatus.Sent, 1), Status(await RecordsAsync(call), NotificationKind.BookingConfirmation));
     }
@@ -79,7 +79,7 @@ public sealed class ConfirmationFlowTests(ConfirmationFlowTests.Host host) : ICl
         await ToolAsync(call, "capture_lead", """{ "name": "Pat Tester", "phone": "217-555-0188", "textConfirmation": true }""");
 
         var text = Assert.Single(Texts.Sent, t => t.To == "+12175550188");
-        Assert.StartsWith("Main Street Plumbing: we received your request and will call you back.", text.Body, StringComparison.Ordinal);
+        Assert.StartsWith("Main Street Plumbing via Calldeck AI: we received your request and will call you back.", text.Body, StringComparison.Ordinal);
     }
 
     // call-flow-fixes task 1.2, spec "Consent given on the second call".

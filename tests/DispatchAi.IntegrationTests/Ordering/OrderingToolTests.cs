@@ -1017,7 +1017,7 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
         var email = Assert.Single(EmailsOf(tenant));
         Assert.Equal("New phone order C-101 — pickup 6:20 PM — $66.03", email.Subject);
         Assert.StartsWith("ALLERGY: Mango lassi: \"nut allergy\"", email.Body, StringComparison.Ordinal);
-        Assert.StartsWith("Hyderabadi House: order C-101 confirmed, $66.03, ready about 6:20 PM.", Assert.Single(host.Texts.Sent, t => t.To == phone).Body, StringComparison.Ordinal);
+        Assert.StartsWith("Hyderabadi House via Calldeck AI: order C-101 confirmed, $66.03, ready about 6:20 PM.", Assert.Single(host.Texts.Sent, t => t.To == phone).Body, StringComparison.Ordinal);
 
         // The call ends: it is stored as "Order placed", linked to the order.
         await PostAsync(Fixture("tool-call-and-end-call/0005-end-of-call-report.json", number, call));
@@ -1237,7 +1237,7 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
         await ToolAsync(number, call, "place_order", Place(phone: phone)); // already placed: nothing new is sent
 
         var text = Assert.Single(host.Texts.Sent, t => t.To == phone);
-        Assert.StartsWith("Hyderabadi House: order C-101 confirmed, $61.16, ready about 6:20 PM. Pay at pickup. Questions? Call +1 217 ", text.Body, StringComparison.Ordinal);
+        Assert.StartsWith("Hyderabadi House via Calldeck AI: order C-101 confirmed, $61.16, ready about 6:20 PM. Pay at pickup. Questions? Call +1 217 ", text.Body, StringComparison.Ordinal);
         Assert.EndsWith(" Reply STOP to opt out.", text.Body, StringComparison.Ordinal);
         Assert.True(Application.Messaging.ConfirmationTexts.IsGsm7(text.Body));
         Assert.Single(EmailsOf(tenant));

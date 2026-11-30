@@ -205,7 +205,7 @@ public sealed class CallAlertsTests
         Assert.True(CallAlerts.HasTextConsent(NotificationKind.OrderConfirmation, agreed));
         Assert.False(CallAlerts.HasTextConsent(NotificationKind.OrderConfirmation, declined));
         Assert.Equal("+12175550142", CallAlerts.TextRecipient(NotificationKind.OrderConfirmation, agreed));
-        Assert.StartsWith("Main Street Plumbing: order K-104 confirmed, $10.83, ready about 6:40 PM.", CallAlerts.ComposeText(NotificationKind.OrderConfirmation, agreed).Body, StringComparison.Ordinal);
+        Assert.StartsWith("Main Street Plumbing via Calldeck AI: order K-104 confirmed, $10.83, ready about 6:40 PM.", CallAlerts.ComposeText(NotificationKind.OrderConfirmation, agreed).Body, StringComparison.Ordinal);
     }
 
     [Theory]
