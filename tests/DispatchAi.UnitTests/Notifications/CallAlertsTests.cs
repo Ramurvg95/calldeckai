@@ -110,8 +110,8 @@ public sealed class CallAlertsTests
     [Fact]
     public void Messages_carry_the_summary_marked_as_reported_and_no_transcript_or_prices()
     {
-        // The order email is the one with prices by design (phone-ordering P6); it has its own tests below.
-        foreach (var kind in Enum.GetValues<NotificationKind>().Where(k => !CallAlerts.IsText(k) && k != NotificationKind.OrderPlaced))
+        // The order emails are about the order, not a reported problem (phone-ordering P6, pickup-change); they have their own tests below.
+        foreach (var kind in Enum.GetValues<NotificationKind>().Where(k => !CallAlerts.IsText(k) && k is not NotificationKind.OrderPlaced and not NotificationKind.OrderPickupChanged))
         {
             var summary = kind == NotificationKind.Safety ? Summary(UrgencyLevel.Urgent, "gas_odor") : Summary(UrgencyLevel.Urgent);
             var body = CallAlerts.Compose(kind, Facts(summary, Lead(UrgencyLevel.Urgent), Appointment()), Settings).Body;

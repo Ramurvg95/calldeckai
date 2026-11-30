@@ -53,6 +53,17 @@ export function emptyGroup(): ChoiceGroup {
   return { id: newId('cg'), name: '', min: 1, max: 1, options: [{ id: newId('op'), name: '', priceDeltaCents: 0 }] }
 }
 
+/** The usual spice question, required: one click in the editor (category-choices). */
+export function spiceGroup(): ChoiceGroup {
+  return {
+    id: newId('cg'),
+    name: 'Spice level',
+    min: 1,
+    max: 1,
+    options: ['Mild', 'Medium', 'Hot', 'Extra hot'].map((name) => ({ id: newId('op'), name, priceDeltaCents: 0 })),
+  }
+}
+
 export const itemCount = (menu: Menu) => menu.categories.reduce((n, c) => n + c.items.length, 0)
 
 /**

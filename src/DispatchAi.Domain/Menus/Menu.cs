@@ -12,9 +12,42 @@ public sealed record Menu(IReadOnlyList<MenuCategory> Categories)
     public static Menu Empty { get; } = new([]);
 
     public IEnumerable<MenuItem> Items => Categories.SelectMany(c => c.Items);
+
+    /// <summary>
+    /// The menu as a call uses it (category-choices): each dish with its own choice groups, then its category's, unless
+    /// it opts out; a dish's own group wins over a category group of the same name (ignoring case). Categories carry
+    /// no groups of their own here, so everything during a call reads a dish's groups only.
+    /// </summary>
+    public Menu WithCategoryChoices() => new(
+    [
+        .. Categories.Select(c => c with
+        {
+            Items = [.. (c.Items ?? []).Select(i => Merge(i, c.ChoiceGroups ?? []))],
+            ChoiceGroups = [],
+        }),
+    ]);
+
+    private static MenuItem Merge(MenuItem item, IReadOnlyList<ChoiceGroup> shared)
+    {
+        var own = item.ChoiceGroups ?? [];
+        if (item.SkipCategoryChoices || shared.Count == 0)
+        {
+            return item;
+        }
+
+        return item with
+        {
+            ChoiceGroups = [.. own, .. shared.Where(g => !own.Any(o => string.Equals(o.Name?.Trim(), g.Name?.Trim(), StringComparison.OrdinalIgnoreCase)))],
+        };
+    }
 }
 
-public sealed record MenuCategory(string Id, string Name, IReadOnlyList<MenuItem> Items);
+/// <summary>A menu section; its <see cref="ChoiceGroups"/> apply to every dish in it (category-choices).</summary>
+public sealed record MenuCategory(string Id, string Name, IReadOnlyList<MenuItem> Items)
+{
+    /// <summary>Choices for every dish in the category, such as a spice level; dishes added later get them too.</summary>
+    public IReadOnlyList<ChoiceGroup> ChoiceGroups { get; init; } = [];
+}
 
 /// <param name="Tags">From <see cref="MenuTags.All"/>, as the restaurant states them; never a safety promise.</param>
 /// <param name="Available">False: not offered at all for now (unlike sold out, which ends at the end of the day).</param>
@@ -27,7 +60,11 @@ public sealed record MenuItem(
     IReadOnlyList<string> Tags,
     bool Available,
     IReadOnlyList<BusinessHours>? AvailableHours,
-    IReadOnlyList<ChoiceGroup> ChoiceGroups);
+    IReadOnlyList<ChoiceGroup> ChoiceGroups)
+{
+    /// <summary>True: this dish does not get its category's choices (category-choices), for example a naturally mild dish.</summary>
+    public bool SkipCategoryChoices { get; init; }
+}
 
 /// <summary>Pick at least <see cref="Min"/> and at most <see cref="Max"/> options. A <see cref="Min"/> of 1 or more makes it required.</summary>
 public sealed record ChoiceGroup(string Id, string Name, int Min, int Max, IReadOnlyList<ChoiceOption> Options)

@@ -92,6 +92,16 @@ public abstract record PlaceResult
     public sealed record Refused(string Reason, string Say, IReadOnlyList<string>? Missing = null) : PlaceResult;
 }
 
+/// <summary>The outcome of a pickup change on the call (pickup-change).</summary>
+public abstract record PickupChangeResult
+{
+    /// <param name="Unchanged">The caller asked for the time the order already had: nothing was saved or sent.</param>
+    public sealed record Changed(PlacedOrder Order, bool Unchanged) : PickupChangeResult;
+
+    /// <summary>Not changed; <see cref="Reason"/> is a short code, <see cref="Say"/> what to tell the caller.</summary>
+    public sealed record Refused(string Reason, string Say) : PickupChangeResult;
+}
+
 public abstract record OrderStep
 {
     /// <summary>The order changed (or was read back); its lines and totals now.</summary>
@@ -151,7 +161,8 @@ public sealed class OrderingService(
 
         var localNow = TimeZoneInfo.ConvertTime(time.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById(profile.TimeZone));
         var soldOut = await menus.GetSoldOutAsync(DateOnly.FromDateTime(localNow.DateTime), cancellationToken);
-        return new CallMenu(published.Menu, published.Version, soldOut, profile, localNow);
+        // category-choices: during a call a dish has its category's choices too.
+        return new CallMenu(published.Menu.WithCategoryChoices(), published.Version, soldOut, profile, localNow);
     }
 
     public async Task<OrderSession> CurrentAsync(string conversationId, CancellationToken cancellationToken = default) =>
@@ -355,13 +366,7 @@ public sealed class OrderingService(
         if (PickupTime(menu, pickup) is not { } pickupLocal)
         {
             // call-quality: a real time to offer, never just "as soon as possible" (a real call ended without an order).
-            // pickup-times: the earliest and the latest, so the assistant never has to guess a limit (a real call heard
-            // "latest 6 PM", "8:45 PM" and "5:50 or earlier", none from the app), and any new time goes back to the app.
-            var earliest = PickupTime(menu, "asap");
-            var lastPickup = LatestPickup(menu);
-            return Refuse("too_late", earliest is { } at
-                ? $"That pickup time is not possible. Say pickup today is possible from {Clock(at)}{(lastPickup is { } last ? $" until {Clock(last)}" : "")}, and ask what time they would like. When they name a time, call place_order again with it: only place_order decides. Never name any other limit."
-                : "That pickup time is not possible today. Say so, and offer transfer_to_person.");
+            return PickupRefusal(menu, "place_order");
         }
 
         // One order per call. The session is claimed with an order id once; a claimed session is never claimed again,
@@ -616,6 +621,75 @@ public sealed class OrderingService(
     }
 
     private static string Clock(DateTimeOffset at) => at.ToString("h:mm tt", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// A pickup time that does not work (pickup-times): the earliest and the latest, so the assistant never has to guess
+    /// a limit (a real call heard "latest 6 PM", "8:45 PM" and "5:50 or earlier", none from the app), and any new time
+    /// goes back to <paramref name="tool"/>.
+    /// </summary>
+    private static PlaceResult.Refused PickupRefusal(CallMenu menu, string tool)
+    {
+        var earliest = PickupTime(menu, "asap");
+        var lastPickup = LatestPickup(menu);
+        return Refuse("too_late", earliest is { } at
+            ? $"That pickup time is not possible. Say pickup today is possible from {Clock(at)}{(lastPickup is { } last ? $" until {Clock(last)}" : "")}, and ask what time they would like. When they name a time, call {tool} again with it: only {tool} decides. Never name any other limit."
+            : "That pickup time is not possible today. Say so, and offer transfer_to_person.");
+    }
+
+    /// <summary>
+    /// Changes the pickup time of the order placed on this call (pickup-change): only while the kitchen has not started
+    /// it (New), only once per call, and only to a time that passes the same checks as a new order. The old time is
+    /// kept for the kitchen's notice. Every refusal offers the kitchen callback, which can do what this cannot.
+    /// </summary>
+    public async Task<PickupChangeResult> ChangePickupAsync(Conversation conversation, string? pickup, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(conversation);
+        if (await MenuForCallAsync(conversation, cancellationToken) is not { } menu)
+        {
+            return new PickupChangeResult.Refused("not_taking_orders", "The pickup time cannot be changed by phone right now. Offer request_callback so the kitchen can call about it.");
+        }
+
+        if ((await sessions.GetAsync(conversation.Id, cancellationToken))?.Session.PlacedOrderId is not { } orderId
+            || await orders.GetAsync(orderId, cancellationToken) is not { } order
+            || order.ConversationId != conversation.Id)
+        {
+            return new PickupChangeResult.Refused("no_order", "No order was placed on this call. For an order from an earlier call, offer request_callback so the kitchen can call about it.");
+        }
+
+        if (order.Status != OrderStatuses.Placed)
+        {
+            return new PickupChangeResult.Refused("started", "The kitchen has already started this order, so the time cannot be changed here. Offer request_callback so the kitchen can call about it.");
+        }
+
+        if (order.PickupChangedAtUtc is not null)
+        {
+            return new PickupChangeResult.Refused("changed_once", "The pickup time was already changed on this call. Offer request_callback so the kitchen can call about another change.");
+        }
+
+        if (string.IsNullOrWhiteSpace(pickup))
+        {
+            return new PickupChangeResult.Refused("missing_answers", "Ask the caller what time they would like instead, then call change_pickup with it.");
+        }
+
+        if (PickupTime(menu, pickup) is not { } newPickup)
+        {
+            var refusal = PickupRefusal(menu, "change_pickup");
+            return new PickupChangeResult.Refused(refusal.Reason, refusal.Say);
+        }
+
+        if (newPickup == order.PickupLocal)
+        {
+            return new PickupChangeResult.Changed(order, Unchanged: true);
+        }
+
+        var changed = order with { PickupLocal = newPickup, PickupChangedFrom = order.PickupLocal, PickupChangedAtUtc = time.GetUtcNow() };
+        if (await orders.UpdateAsync(changed, order.Version, cancellationToken) is not { } saved)
+        {
+            return new PickupChangeResult.Refused("busy", "The kitchen updated the order at the same moment. Offer request_callback so the kitchen can call about the time.");
+        }
+
+        return new PickupChangeResult.Changed(saved, Unchanged: false);
+    }
 
     /// <summary>The questions the caller has not answered, in the order to ask them (order-call-steps S2).</summary>
     public static IReadOnlyList<string> MissingAnswers(PlaceRequest request)

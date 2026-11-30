@@ -131,6 +131,11 @@ It is plain GSM-7 within 2 text segments. A very long restaurant name is shorten
     order number. The assistant says the kitchen will call back and never says the change is made.
   - One task per call and reason; **Done** names the version the screen showed, so two tablets cannot both mark it.
     Kept 30 days.
+- **"Can I change my pickup time?"** (pickup-change) On the same call, the assistant's `change_pickup` moves the order
+  placed on that call to a new time, once, while the order is New, after the same checks as a new pickup. The kitchen
+  gets a "Pickup time changed: order C-101 now 7:00 PM (was 6:20 PM)" email, the order card shows "Time changed (was
+  6:20 PM)", and a caller who agreed to texts gets "<restaurant> via Calldeck AI: order C-101 pickup is now 7:00 PM."
+  Anything else (a second change, an accepted order, an order from another call) goes to `request_callback`.
 - **"Is my order ready?"** The assistant's `order_status` gives today's orders placed from or for the calling number
   only: number, status (received, being prepared, ready, picked up, cancelled) and pickup time.
 

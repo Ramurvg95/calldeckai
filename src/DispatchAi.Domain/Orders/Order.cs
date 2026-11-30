@@ -85,6 +85,12 @@ public sealed record PlacedOrder(
 
     /// <summary>One of <see cref="OrderStatuses.CancelReasons"/> when cancelled.</summary>
     public string? CancelReason { get; init; }
+
+    /// <summary>The pickup time before the caller changed it on the call (pickup-change), in the restaurant's time zone.</summary>
+    public DateTimeOffset? PickupChangedFrom { get; init; }
+
+    /// <summary>When the caller changed the pickup time; set once per order (pickup-change).</summary>
+    public DateTimeOffset? PickupChangedAtUtc { get; init; }
 }
 
 /// <summary>Confirmation numbers (design P5): a letter that changes every day and a count from 101.</summary>

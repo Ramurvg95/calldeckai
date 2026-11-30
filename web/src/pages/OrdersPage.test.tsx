@@ -135,6 +135,15 @@ describe('orders page', () => {
     expect(screen.getByText(/Cancelled \(caller cancelled\)/)).toBeInTheDocument()
   })
 
+  it('marks a pickup time the caller changed on the call, with the old time', async () => {
+    ordersApi(() => board([order({ pickupChangedFrom: '2026-11-30T18:30:00-06:00' }), order({ id: 'ord-2', number: 'C-102' })]))
+    renderApp('/orders', signedIn)
+
+    const changed = within(await screen.findByRole('article', { name: /C-101/ }))
+    expect(changed.getByText('Time changed (was 6:30 PM)')).toBeInTheDocument()
+    expect(within(screen.getByRole('article', { name: /C-102/ })).queryByText(/Time changed/)).not.toBeInTheDocument()
+  })
+
   it('accepts an order with its version, and moves the card', async () => {
     const api = ordersApi(() => board([order()]))
     renderApp('/orders', signedIn)

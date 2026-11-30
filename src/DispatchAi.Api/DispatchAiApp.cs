@@ -72,6 +72,7 @@ public static class DispatchAiApp
         builder.Services.AddScoped<IVapiTool, PlaceOrderTool>();
         builder.Services.AddScoped<IVapiTool, RequestCallbackTool>();
         builder.Services.AddScoped<IVapiTool, OrderStatusTool>();
+        builder.Services.AddScoped<IVapiTool, ChangePickupTool>();
         builder.Services.AddScoped<IVapiMessageHandler<VapiAssistantRequest>, VapiAssistantRequestHandler>();
         builder.Services.AddScoped<IVapiMessageHandler<VapiToolCalls>, VapiToolCallsHandler>();
         builder.Services.AddScoped<IVapiMessageHandler<VapiEndOfCallReport>, VapiEndOfCallReportHandler>();

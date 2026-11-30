@@ -343,3 +343,46 @@ public sealed class OrderStatusTool(OrderingService ordering) : IVapiTool
         }.ToJsonString());
     }
 }
+
+/// <summary>
+/// pickup-change: the caller changes the pickup time of the order placed on this call. A change sends the kitchen's
+/// notice and, with consent, the caller's text, each once.
+/// </summary>
+public sealed class ChangePickupTool(OrderingService ordering, CallAlertTrigger alerts) : IVapiTool
+{
+    public string Name => AssistantTools.ChangePickup;
+
+    public string Fallback => "The pickup time could not be changed. Apologise, say it was not changed, and offer request_callback.";
+
+    public bool ChangesState => true;
+
+    public async Task<ToolOutcome> ExecuteAsync(JsonElement arguments, ToolCallContext context, CancellationToken cancellationToken)
+    {
+        var result = await ordering.ChangePickupAsync(context.Conversation, OrderArguments.Text(arguments, "pickup", 20), cancellationToken);
+        if (result is PickupChangeResult.Changed { Unchanged: false })
+        {
+            await alerts.NotifyAsync(context.Conversation.Id, context.CallerNumber, cancellationToken);
+        }
+
+        return ToolOutcome.Ok((result switch
+        {
+            PickupChangeResult.Changed changed => new JsonObject
+            {
+                ["action"] = "changed",
+                ["number"] = changed.Order.Number,
+                ["pickup"] = changed.Order.PickupLocal.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture),
+                ["say"] = $"Tell the caller order {OrderNumbers.Spoken(changed.Order.Number)} will now be ready at "
+                    + $"{changed.Order.PickupLocal.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture)} (say this time exactly)"
+                    + (changed.Unchanged ? ", as it already was." : ", and that the kitchen has been told.")
+                    + " Then ask if there is anything else.",
+            },
+            PickupChangeResult.Refused refused => new JsonObject
+            {
+                ["action"] = "not_changed",
+                ["reason"] = refused.Reason,
+                ["say"] = refused.Say,
+            },
+            _ => throw new InvalidOperationException("Unknown pickup change result."),
+        }).ToJsonString());
+    }
+}

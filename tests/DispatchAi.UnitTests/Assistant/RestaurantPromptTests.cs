@@ -186,6 +186,21 @@ public sealed class RestaurantPromptTests
         Assert.Matches(@"\(set\s+`callbackConfirmed`\s+to\s+true\s+if\s+yes,\s+or\s+pass\s+the\s+number\s+they\s+give\s+as\s+`phone`\)", prompt);
         Assert.Matches(@"`textConfirmation`\s+true\s+for\s+yes,\s+false\s+for\s+no\)\.\s+Never\s+assume\s+an\s+answer", prompt);
 
+        // category-choices: a shared choice is asked once, offered again for the next dish, and taken from the caller's words.
+        Assert.Matches(@"offer\s+their\s+earlier\s+answer\s+instead\s+of\s+the\s+whole\s+list\s+\(""Medium\s+again\s+for\s+the\s+chicken\s+65\?""\)", prompt);
+        Assert.Matches(@"If\s+the\s+caller\s+says\s+a\s+choice\s+with\s+the\s+dish\s+\(""a\s+medium\s+chicken\s+biryani""\),\s+pass\s+it\s+without\s+asking\s+again", prompt);
+        Assert.Matches(@"If\s+their\s+words\s+only\s+come\s+close\s+\(""spicy"",\s+""not\s+too\s+hot""\),\s+ask\s+which\s+option\s+they\s+mean", prompt);
+
+        // pickup-change: the time of the order placed on the call is changed with change_pickup; anything else by callback.
+        Assert.Matches(@"To\s+change\s+the\s+pickup\s+time\s+of\s+the\s+order\s+placed\s+on\s+this\s+call,\s+call\s+`change_pickup`", prompt);
+        Assert.Matches(@"Never\s+say\s+the\s+time\s+changed\s+unless\s+it\s+answered\s+`changed`", prompt);
+        Assert.Matches(@"To\s+change\s+the\s+items\s+or\s+cancel\s+an\s+order\s+already\s+placed,\s+for\s+an\s+order\s+from\s+an\s+earlier\s+call", prompt);
+
+        // pickup-change: a new caller's name is spelled back (a real call took "Manju" as "Pancho"), and the line never
+        // goes silent (it did after a callback answer).
+        Assert.Matches(@"if\s+the\s+caller\s+has\s+no\s+saved\s+name,\s+spell\s+it\s+back\s+once,\s+letter\s+by\s+letter", prompt);
+        Assert.Matches(@"Never\s+leave\s+the\s+caller\s+in\s+silence:\s+until\s+they\s+are\s+done,\s+end\s+every\s+answer\s+with\s+a\s+question", prompt);
+
         // pickup-times: after a refusal the assistant asks the tool again for every new time and never invents a limit.
         Assert.Matches(@"Whenever\s+the\s+caller\s+names\s+another\s+time,\s+call\s+`place_order`\s+again\s+with\s+it", prompt);
         Assert.Matches(@"Never\s+tell\s+the\s+caller\s+an\s+earliest,\s+latest\s+or\s+closing\s+time\s+that\s+a\s+tool\s+did\s+not\s+just\s+give\s+you", prompt);

@@ -25,6 +25,9 @@ public static class AssistantTools
     // kitchen-callbacks.
     public const string RequestCallback = "request_callback";
     public const string OrderStatus = "order_status";
+
+    // pickup-change.
+    public const string ChangePickup = "change_pickup";
 }
 
 /// <summary>
@@ -185,6 +188,7 @@ public sealed class RestaurantPack(
         AssistantTools.RemoveItem,
         AssistantTools.ReviewOrder,
         AssistantTools.PlaceOrder,
+        AssistantTools.ChangePickup,
         AssistantTools.TransferToPerson,
         AssistantTools.RequestCallback,
         AssistantTools.OrderStatus,
@@ -207,8 +211,9 @@ public sealed class RestaurantPack(
         var returning = customers is not null && Common.PhoneNumberNormalizer.ToE164(callerNumber) is { } caller
             ? (await customers.GetAsync(caller, cancellationToken))?.Name
             : null;
+        var menu = live.Menu.WithCategoryChoices(); // category-choices: the prompt lists each dish's full choices
         return new PlannedAssistant(
-            RestaurantPromptBuilder.BuildOrdering(templates.Ordering, profile, live.Menu, soldOut, limits, now, returning), Tools, live.Version,
-            MenuKeyTerms.From(profile.BusinessName, live.Menu));
+            RestaurantPromptBuilder.BuildOrdering(templates.Ordering, profile, menu, soldOut, limits, now, returning), Tools, live.Version,
+            MenuKeyTerms.From(profile.BusinessName, menu));
     }
 }

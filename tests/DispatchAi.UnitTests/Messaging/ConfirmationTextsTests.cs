@@ -179,4 +179,25 @@ public sealed class ConfirmationTextsTests
             Assert.True(ConfirmationTexts.IsGsm7(text));
         }
     }
+
+    // pickup-change: the new time, the order number, the brand and the opt-out; nothing else.
+    [Fact]
+    public void Pickup_changed_names_the_order_and_its_new_time()
+    {
+        var text = ConfirmationTexts.PickupChanged("Hyderabadi House", "W-101", new DateTimeOffset(2026, 11, 30, 19, 0, 0, TimeSpan.FromHours(-6)), "+14016846065");
+
+        Assert.Equal("Hyderabadi House via Calldeck AI: order W-101 pickup is now 7:00 PM. Questions? Call +1 401 684 6065. Reply STOP to opt out.", text);
+        Assert.Equal(1, ConfirmationTexts.Segments(text));
+        Assert.DoesNotContain("$", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Pickup_changed_keeps_two_segments_with_a_very_long_name()
+    {
+        var text = ConfirmationTexts.PickupChanged("Café “Saffron” 🍛 " + new string('x', 300), "W-101", new DateTimeOffset(2026, 11, 30, 19, 0, 0, TimeSpan.FromHours(-6)), "+14016846065");
+
+        Assert.True(ConfirmationTexts.Segments(text) <= ConfirmationTexts.MaxSegments, text);
+        Assert.Contains("... via Calldeck AI: order W-101 pickup is now 7:00 PM.", text, StringComparison.Ordinal);
+        Assert.True(ConfirmationTexts.IsGsm7(text));
+    }
 }

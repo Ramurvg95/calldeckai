@@ -30,13 +30,19 @@ public sealed record KitchenOrder(
     bool TextConsent,
     string ConversationId)
 {
+    /// <summary>The pickup time before the caller changed it on the call (pickup-change); null if never changed.</summary>
+    public DateTimeOffset? PickupChangedFrom { get; init; }
+
     public static KitchenOrder From(PlacedOrder o)
     {
         ArgumentNullException.ThrowIfNull(o);
         return new(o.OrderId, o.Number, o.Status, o.Version, o.PlacedAtUtc, o.PickupLocal, o.AcceptedAtUtc, o.ReadyAtUtc, o.PickedUpAtUtc,
             o.CancelledAtUtc, o.CancelReason,
             [.. o.Lines.Select(l => new LinkedOrderLine(l.ItemName, l.Quantity, [.. l.Choices.Select(c => c.OptionName)], l.Note, CallAlerts.NamesAllergy(l.Note), l.LineTotalCents))],
-            o.Totals.SubtotalCents, o.Totals.TaxCents, o.Totals.TotalCents, o.CustomerName, o.CustomerPhone, o.TextConsent, o.ConversationId);
+            o.Totals.SubtotalCents, o.Totals.TaxCents, o.Totals.TotalCents, o.CustomerName, o.CustomerPhone, o.TextConsent, o.ConversationId)
+        {
+            PickupChangedFrom = o.PickupChangedFrom,
+        };
     }
 }
 

@@ -68,6 +68,11 @@ public static class CallAlerts
             { Status: OrderStatuses.Ready or OrderStatuses.PickedUp } => [NotificationKind.OrderPlaced, NotificationKind.OrderConfirmation, NotificationKind.OrderReady],
             _ => [NotificationKind.OrderPlaced, NotificationKind.OrderConfirmation],
         };
+        if (facts.Order is { PickupChangedAtUtc: not null })
+        {
+            // pickup-change: the kitchen must hear of the new time; the caller's text says it too, with consent.
+            order = [.. order, NotificationKind.OrderPickupChanged, NotificationKind.OrderPickupChangedText];
+        }
         if (facts.Summary.EscalatedRuleId is not null)
         {
             return [NotificationKind.Safety, .. order];
@@ -114,6 +119,11 @@ public static class CallAlerts
         if (kind == NotificationKind.OrderPlaced)
         {
             return ComposeOrder(facts, settings);
+        }
+
+        if (kind == NotificationKind.OrderPickupChanged)
+        {
+            return ComposePickupChanged(facts, settings);
         }
 
         var business = facts.Profile.BusinessName;
@@ -221,6 +231,31 @@ public static class CallAlerts
         return new EmailMessage(facts.Profile.NotificationEmails, subject, body.ToString());
     }
 
+    /// <summary>pickup-change: the kitchen's notice of a new pickup time, with the old one, so nobody cooks for the wrong time.</summary>
+    private static EmailMessage ComposePickupChanged(CallAlertFacts facts, NotificationSettings settings)
+    {
+        var order = facts.Order ?? throw new ArgumentException("A pickup change needs the order.", nameof(facts));
+        var now = order.PickupLocal.ToString("h:mm tt", CultureInfo.InvariantCulture);
+        var was = order.PickupChangedFrom?.ToString("h:mm tt", CultureInfo.InvariantCulture) ?? "the earlier time";
+        var body = new StringBuilder();
+        body.AppendLine(CultureInfo.InvariantCulture, $"The caller changed the pickup time of order {order.Number} on the call.");
+        body.AppendLine();
+        body.AppendLine(CultureInfo.InvariantCulture, $"New pickup: {now} ({order.PickupLocal.ToString("ddd MMM d", CultureInfo.InvariantCulture)})");
+        body.AppendLine(CultureInfo.InvariantCulture, $"Was: {was}");
+        body.AppendLine();
+        foreach (var line in order.Lines)
+        {
+            var choices = line.Choices.Count == 0 ? "" : $" ({string.Join(", ", line.Choices.Select(c => c.OptionName))})";
+            body.AppendLine(CultureInfo.InvariantCulture, $"{line.Quantity} x {line.ItemName}{choices}");
+        }
+
+        body.AppendLine();
+        body.AppendLine(CultureInfo.InvariantCulture, $"Name: {order.CustomerName}");
+        body.AppendLine(CultureInfo.InvariantCulture, $"Callback number: {order.CustomerPhone}");
+        CallLink(body, facts, settings);
+        return new EmailMessage(facts.Profile.NotificationEmails, $"Pickup time changed: order {order.Number} now {now} (was {was})", body.ToString());
+    }
+
     private static readonly HashSet<string> AllergyWords = new(StringComparer.Ordinal)
     {
         "peanut", "nut", "gluten", "dairy", "egg", "shellfish", "sesame", "soy",
@@ -240,13 +275,14 @@ public static class CallAlerts
     }
 
     public static bool IsText(NotificationKind kind) =>
-        kind is NotificationKind.BookingConfirmation or NotificationKind.CallbackConfirmation or NotificationKind.OrderConfirmation or NotificationKind.OrderReady;
+        kind is NotificationKind.BookingConfirmation or NotificationKind.CallbackConfirmation or NotificationKind.OrderConfirmation or NotificationKind.OrderReady
+            or NotificationKind.OrderPickupChangedText;
 
     public static bool HasTextConsent(NotificationKind kind, CallAlertFacts facts) => kind switch
     {
         NotificationKind.BookingConfirmation => facts.BookingTextConsent,
         NotificationKind.CallbackConfirmation => facts.CallbackTextConsent,
-        NotificationKind.OrderConfirmation or NotificationKind.OrderReady => facts.Order?.TextConsent ?? false,
+        NotificationKind.OrderConfirmation or NotificationKind.OrderReady or NotificationKind.OrderPickupChangedText => facts.Order?.TextConsent ?? false,
         _ => false,
     };
 
@@ -255,7 +291,7 @@ public static class CallAlerts
     {
         NotificationKind.BookingConfirmation => facts.Appointment?.CustomerPhone,
         NotificationKind.CallbackConfirmation => facts.Lead?.Phone,
-        NotificationKind.OrderConfirmation or NotificationKind.OrderReady => facts.Order?.CustomerPhone,
+        NotificationKind.OrderConfirmation or NotificationKind.OrderReady or NotificationKind.OrderPickupChangedText => facts.Order?.CustomerPhone,
         _ => null,
     };
 
@@ -278,6 +314,8 @@ public static class CallAlerts
                 order.CustomerPhone, ConfirmationTexts.Order(business, order.Number, order.Totals.TotalCents, order.PickupLocal, facts.BusinessNumber)),
             NotificationKind.OrderReady when facts.Order is { } ready => new TextMessage(
                 ready.CustomerPhone, ConfirmationTexts.OrderReady(business, ready.Number, facts.BusinessNumber)),
+            NotificationKind.OrderPickupChangedText when facts.Order is { } moved => new TextMessage(
+                moved.CustomerPhone, ConfirmationTexts.PickupChanged(business, moved.Number, moved.PickupLocal, facts.BusinessNumber)),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
     }

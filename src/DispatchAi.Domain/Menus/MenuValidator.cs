@@ -39,9 +39,25 @@ public static class MenuValidator
             Name(errors, $"{path}.name", category.Name, limits, "A category needs a name.");
             var items = category.Items ?? [];
             Duplicates(errors, path, items.Select(i => i.Name), $"item in {Label(category.Name)}");
+
+            // category-choices: checked like a dish's groups; with them, no dish may go over the group limit.
+            var shared = category.ChoiceGroups ?? [];
+            var label = $"the {Label(category.Name)} category";
+            Duplicates(errors, $"{path}.choiceGroups", shared.Select(g => g.Name), $"choice group on {label}");
+            for (var g = 0; g < shared.Count; g++)
+            {
+                Group(errors, ids, $"{path}.choiceGroups[{g}]", shared[g], label, limits);
+            }
+
             for (var i = 0; i < items.Count; i++)
             {
                 Item(errors, ids, $"{path}.items[{i}]", items[i], limits);
+                var own = items[i].ChoiceGroups ?? [];
+                var merged = items[i].SkipCategoryChoices ? own.Count : own.Count + shared.Count(s => !own.Any(o => string.Equals(o.Name?.Trim(), s.Name?.Trim(), StringComparison.OrdinalIgnoreCase)));
+                if (merged > limits.GroupsPerItem && own.Count <= limits.GroupsPerItem)
+                {
+                    errors.Add(new($"{path}.items[{i}].choiceGroups", $"With the choices of {label}, {Label(items[i].Name)} would have {merged} choice groups; at most {limits.GroupsPerItem} are allowed."));
+                }
             }
         }
 

@@ -49,6 +49,7 @@ public sealed class VapiAssistantOptions
         [VapiAssistantBuilder.RemoveItem] = new() { Start = "", Delayed = "Just a moment." },
         [VapiAssistantBuilder.ReviewOrder] = new() { Start = "", Delayed = "Just a moment." },
         [VapiAssistantBuilder.PlaceOrder] = new() { Start = "Let me place that order." },
+        [VapiAssistantBuilder.ChangePickup] = new() { Start = "Let me change that.", Delayed = "Just a moment." },
         [VapiAssistantBuilder.RequestCallback] = new() { Start = "", Delayed = "Just a moment." },
         [VapiAssistantBuilder.OrderStatus] = new() { Start = "Let me look that up.", Delayed = "Just a moment." },
     };
@@ -295,13 +296,14 @@ public static class VapiAssistantBuilder
     public const string PlaceOrder = AssistantTools.PlaceOrder;
     public const string RequestCallback = AssistantTools.RequestCallback;
     public const string OrderStatus = AssistantTools.OrderStatus;
+    public const string ChangePickup = AssistantTools.ChangePickup;
 
     /// <summary>The webhook's default per-tool budget (<c>VapiWebhookOptions.ToolBudgetMilliseconds</c>).</summary>
     public const int DefaultToolBudgetMilliseconds = 4000;
 
     /// <summary>The function tools, in the order they are sent.</summary>
     public static readonly IReadOnlyList<string> FunctionTools =
-        [IntakeUpdate, CheckAvailability, BookAppointment, CaptureLead, TransferToPerson, SearchMenu, AddItem, ChangeItem, RemoveItem, ReviewOrder, PlaceOrder, RequestCallback, OrderStatus];
+        [IntakeUpdate, CheckAvailability, BookAppointment, CaptureLead, TransferToPerson, SearchMenu, AddItem, ChangeItem, RemoveItem, ReviewOrder, PlaceOrder, RequestCallback, OrderStatus, ChangePickup];
 
     /// <summary>
     /// The only server messages the assistant subscribes to (design D2: Vapi honours the list; without it every turn
@@ -487,6 +489,14 @@ public static class VapiAssistantBuilder
                     Tool(OrderStatus,
                         "Returns today's orders placed from or for the number the caller is calling from: number, status and pickup time.",
                         new JsonObject()),
+                    // pickup-change: the caller changes the time of the order placed on this call.
+                    Tool(ChangePickup,
+                        "Changes the pickup time of the order placed on this call, if the kitchen has not started it. The time changes only if this answers 'changed'.",
+                        new JsonObject
+                        {
+                            ["pickup"] = Text("The new time the caller asked for: 'asap', minutes from now such as 'in 30 minutes', or a time today such as '7 PM'."),
+                        },
+                        "pickup"),
                     new JsonObject { ["type"] = "endCall" })),
             },
             ["serverMessages"] = new JsonArray([.. ServerMessages.Select(m => (JsonNode)m)]),

@@ -8,7 +8,7 @@ import { Icon } from '../components/Icon.tsx'
 import { Skeleton } from '../components/Skeleton.tsx'
 import { StatusPill } from '../components/StatusPill.tsx'
 import { formatLocalDateTime } from '../format.ts'
-import { emptyGroup, emptyItem, fileKind, groupRule, itemCount, itemsOf, menuTags, money, newId, parsePrice, placeMenuErrors, priceText, sameMenu } from './menu.ts'
+import { emptyGroup, emptyItem, fileKind, groupRule, itemCount, itemsOf, menuTags, money, newId, parsePrice, placeMenuErrors, priceText, sameMenu, spiceGroup } from './menu.ts'
 
 type Tab = 'live' | 'edit'
 
@@ -154,6 +154,11 @@ function LiveView({ live, api, items, onChanged }: { live: LiveMenu; api: MenuAp
       )}
       {live.menu.categories.map((category) => (
         <Card key={category.id} title={category.name} padded={false}>
+          {(category.choiceGroups ?? []).length > 0 && (
+            <p className="border-b border-slate-100 bg-slate-50/60 px-5 py-2 text-xs text-slate-600">
+              Asked for every dish: {(category.choiceGroups ?? []).map((g) => `${g.name} (${g.options.map((o) => o.name).join(', ')})`).join('; ')}
+            </p>
+          )}
           <ul className="divide-y divide-slate-100">
             {category.items.map((item) => {
               const out = soldOut.has(item.id)
@@ -410,6 +415,10 @@ function DraftEditor({ api, timeZone, onPublished }: { api: MenuApi; timeZone: s
             editCategory(category.id, (c) => ({ ...c, items: [...c.items, item] }))
             setEditing(item.id)
           }}>Add item</Button>}>
+            <CategoryChoices
+              category={category}
+              onChange={(groups) => editCategory(category.id, (c) => ({ ...c, choiceGroups: groups }))}
+            />
             {category.items.length === 0 ? (
               <p className="px-5 py-6 text-sm text-slate-600">No items in this category yet.</p>
             ) : (
@@ -419,6 +428,7 @@ function DraftEditor({ api, timeZone, onPublished }: { api: MenuApi; timeZone: s
                     {editing === item.id ? (
                       <ItemEditor
                         item={item}
+                        categoryChoices={(category.choiceGroups ?? []).map((g) => g.name || 'unnamed choice')}
                         errors={errors?.byItem.get(item.id)}
                         onChange={(next) => editCategory(category.id, (c) => ({ ...c, items: c.items.map((i) => (i.id === item.id ? next : i)) }))}
                         onDone={() => setEditing(null)}
@@ -598,7 +608,44 @@ function ItemRow({ item, problems, first, last, onEdit, onMove, onRemove }: { it
   )
 }
 
-function ItemEditor({ item, errors, onChange, onDone }: { item: MenuItem; errors: string[] | undefined; onChange: (item: MenuItem) => void; onDone: () => void }) {
+/**
+ * category-choices: choices asked for every dish in the category, such as a spice level; dishes added later get them
+ * too. Desserts and drinks simply have none.
+ */
+function CategoryChoices({ category, onChange }: { category: MenuCategory; onChange: (groups: ChoiceGroup[]) => void }) {
+  const groups = category.choiceGroups ?? []
+  const name = category.name || 'this category'
+  const hasSpice = groups.some((g) => g.name.trim().toLowerCase() === 'spice level')
+  return (
+    <section aria-label={`Choices for every dish in ${name}`} className="space-y-3 border-b border-slate-100 bg-slate-50/60 px-5 py-4">
+      <div>
+        <p className="text-sm font-medium text-slate-800">Choices for every dish in this category</p>
+        <p className="text-xs text-slate-600">
+          {groups.length === 0
+            ? 'None: callers are not asked anything extra for these dishes.'
+            : 'The assistant asks these for each dish here, including dishes you add later. A dish can opt out in its own settings.'}
+        </p>
+      </div>
+      {groups.map((group) => (
+        <GroupEditor
+          key={group.id}
+          item={`every dish in ${name}`}
+          group={group}
+          onChange={(change) => onChange(groups.map((g) => (g.id === group.id ? change(g) : g)))}
+          onRemove={() => onChange(groups.filter((g) => g.id !== group.id))}
+        />
+      ))}
+      <div className="flex flex-wrap gap-2">
+        {!hasSpice && <Button onClick={() => onChange([...groups, spiceGroup()])}>Add spice level</Button>}
+        <Button variant="ghost" onClick={() => onChange([...groups, emptyGroup()])}>
+          Add another choice
+        </Button>
+      </div>
+    </section>
+  )
+}
+
+function ItemEditor({ item, categoryChoices, errors, onChange, onDone }: { item: MenuItem; categoryChoices: string[]; errors: string[] | undefined; onChange: (item: MenuItem) => void; onDone: () => void }) {
   const ids = { name: useId(), description: useId(), price: useId() }
   const [price, setPrice] = useState(priceText(item.priceCents))
   const priceValid = parsePrice(price) !== null
@@ -675,6 +722,17 @@ function ItemEditor({ item, errors, onChange, onDone }: { item: MenuItem; errors
         <input type="checkbox" checked={item.available} onChange={(e) => onChange({ ...item, available: e.target.checked })} className="h-4 w-4 rounded border-slate-300" />
         Offered (untick to hide it from callers until further notice)
       </label>
+      {categoryChoices.length > 0 && (
+        <label className="flex items-center gap-2 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            checked={!item.skipCategoryChoices}
+            onChange={(e) => onChange({ ...item, skipCategoryChoices: !e.target.checked })}
+            className="h-4 w-4 rounded border-slate-300"
+          />
+          Ask the category's choices ({categoryChoices.join(', ')})
+        </label>
+      )}
 
       <div className="space-y-3">
         <p className="text-sm font-medium text-slate-800">Choices</p>

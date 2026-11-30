@@ -14,6 +14,22 @@ only from this menu, at its prices; ordering comes in `phone-ordering`.
 The assistant will never call a dish "safe" for an allergy: tags are what the restaurant states, and allergies go to
 staff.
 
+## Choices for every dish in a category (category-choices)
+
+A category can carry choices that every dish in it gets on calls, for example **Spice level: Mild, Medium, Hot,
+Extra hot** (required) on Biryani, Appetizers and the entrées, and nothing on Desserts or Beverages.
+
+- **Editor:** each category has "Choices for every dish in this category", with a one-click **Add spice level**.
+  Dishes added to the category later get them too. A dish can untick "Ask the category's choices" (a naturally mild
+  dish). A dish's own group with the same name is used instead of the category's.
+- **On calls:** the assistant sees each dish with its own choices, then its category's. It asks a shared choice for
+  the first dish and offers the same answer for the next ("Medium again for the chicken 65?"); a choice said with the
+  dish is used without asking.
+- **Orders and the kitchen:** the chosen option is stored on the order line like any choice: "Chicken biryani
+  (Single, Medium)" in the email and on the Orders screen.
+- **Limits:** a category's groups are checked like a dish's; with them, a dish may still have at most 10 groups.
+  Publishing lists a category's dishes as changed when its choices change. Spreadsheet import does not set them.
+
 ## Draft, publish, versions
 
 - **Edits go to the draft.** The live menu, which calls use, changes only when someone publishes. The Menu page shows

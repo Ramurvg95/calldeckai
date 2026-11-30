@@ -149,6 +149,8 @@ public sealed class DynamoNotificationStore(TenantScopedTable table, TenantKeys 
         NotificationKind.OrderPlaced => "order_placed",
         NotificationKind.OrderConfirmation => "order_confirmation",
         NotificationKind.OrderReady => "order_ready",
+        NotificationKind.OrderPickupChanged => "order_pickup_changed",
+        NotificationKind.OrderPickupChangedText => "order_pickup_changed_text",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -163,6 +165,8 @@ public sealed class DynamoNotificationStore(TenantScopedTable table, TenantKeys 
         "order_placed" => NotificationKind.OrderPlaced,
         "order_confirmation" => NotificationKind.OrderConfirmation,
         "order_ready" => NotificationKind.OrderReady,
+        "order_pickup_changed" => NotificationKind.OrderPickupChanged,
+        "order_pickup_changed_text" => NotificationKind.OrderPickupChangedText,
         _ => throw new InvalidOperationException($"Unknown notification kind '{name}'."),
     };
 

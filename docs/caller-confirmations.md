@@ -99,7 +99,8 @@ LLC, https://calldeckai.com). Keep the campaign form in step with them:
 - **Opt-in (verbal):** the assistant asks, in fixed words, "Would you like a text confirmation? Message and data rates
   may apply, and you can reply STOP anytime." The SMS Terms page (https://calldeckai.com/sms-terms) quotes it.
 - **Embedded phone number: yes** (texts may say "Questions? Call +1 ..."). **Embedded links: no.**
-- **Samples:** use the website's, with "[Restaurant name]" for the business.
+- **Samples:** use the website's, with "[Restaurant name]" for the business: order confirmed, pickup time changed
+  (pickup-change) and order ready.
 
 ## 4. Owner: Twilio and A2P 10DLC (task 4.3)
 

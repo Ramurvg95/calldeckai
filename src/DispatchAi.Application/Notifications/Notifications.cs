@@ -4,7 +4,8 @@ namespace DispatchAi.Application.Notifications;
 /// What a call sends (design N3). Alerts to the business: <c>safety</c>, <c>urgent_booking</c>, <c>urgent_callback</c>,
 /// <c>transfer_requested</c> (live-transfer design X3), <c>order_placed</c> (phone-ordering P6). Texts to the caller:
 /// <c>booking_confirmation</c> and <c>callback_confirmation</c> (caller-confirmations), <c>order_confirmation</c>,
-/// <c>order_ready</c> (kitchen-orders).
+/// <c>order_ready</c> (kitchen-orders). A pickup changed on the call (pickup-change): <c>order_pickup_changed</c> to the
+/// business, <c>order_pickup_changed_text</c> to the caller.
 /// </summary>
 public enum NotificationKind
 {
@@ -23,6 +24,12 @@ public enum NotificationKind
 
     /// <summary>The caller's "ready for pickup" text, with consent, when the kitchen marks the order ready (kitchen-orders K4).</summary>
     OrderReady,
+
+    /// <summary>The caller changed the pickup time on the call: emailed to the restaurant (pickup-change).</summary>
+    OrderPickupChanged,
+
+    /// <summary>The caller's text with the new pickup time, with consent (pickup-change).</summary>
+    OrderPickupChangedText,
 }
 
 public enum NotificationStatus

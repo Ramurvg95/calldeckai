@@ -980,7 +980,7 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
 
         var (tools, prompt) = await AssistantAsync(number);
 
-        Assert.Equal(["transfer_to_person", "search_menu", "add_item", "change_item", "remove_item", "review_order", "place_order", "request_callback", "order_status", "endCall"], tools);
+        Assert.Equal(["transfer_to_person", "search_menu", "add_item", "change_item", "remove_item", "review_order", "place_order", "request_callback", "order_status", "change_pickup", "endCall"], tools);
         Assert.Contains("You are the phone assistant for Hyderabadi House, a restaurant.", prompt, StringComparison.Ordinal);
         Assert.Contains("- Chicken biryani $14.00 [halal, spicy] (Portion: Single | Family +$12.00, required; Spice level: Mild | Medium | Hot, required)", prompt, StringComparison.Ordinal);
         Assert.Contains("- Double ka meetha $6.00 (sold out today)", prompt, StringComparison.Ordinal);
@@ -1197,6 +1197,204 @@ public sealed class OrderingToolTests(OrderingToolTests.Host host) : IClassFixtu
 
         Assert.Single(await TasksOf(tenant));
         Assert.Empty(await TasksOf(other));
+    }
+
+    // ---------- category-choices: spice level set once on a category ----------
+
+    private static Menu SpiceMenu() => new(
+    [
+        new MenuCategory("ct_biryanisss", "Biryani",
+        [
+            new MenuItem("it_chickensss", "Chicken biryani", null, 1400, [], true, null,
+                [new ChoiceGroup("cg_portionsss", "Portion", 1, 1, [O("op_singlessss", "Single"), O("op_familyssss", "Family", 1200)])]),
+            new MenuItem("it_kormassss2", "Paneer korma", null, 1300, [], true, null, []) { SkipCategoryChoices = true },
+        ])
+        {
+            ChoiceGroups = [new ChoiceGroup("cg_spicessss2", "Spice level", 1, 1, [O("op_mildsssss2", "Mild"), O("op_mediumsss2", "Medium"), O("op_hotssssss2", "Hot"), O("op_xhotsssss2", "Extra hot")])],
+        },
+        new MenuCategory("ct_dessertsss", "Desserts", [new MenuItem("it_jamunsssss", "Gulab jamun", null, 500, [], true, null, [])]),
+    ]);
+
+    // spec "Biryani asks, dessert does not" and "A dish opts out"
+    [Fact]
+    public async Task A_category_choice_is_asked_for_its_dishes_and_not_for_desserts_or_an_opted_out_dish()
+    {
+        var (_, number, call) = await RestaurantCallAsync(menu: SpiceMenu());
+
+        var biryani = await ToolAsync(number, call, "add_item", new { item = "chicken biryani", choices = new[] { "single" } });
+        var dessert = await ToolAsync(number, call, "add_item", new { item = "gulab jamun" });
+        var korma = await ToolAsync(number, call, "add_item", new { item = "paneer korma" });
+
+        Assert.Equal("ask", Action(biryani));
+        Assert.StartsWith("Spice level is required for Chicken biryani: Mild, Medium, Hot, Extra hot.", Say(biryani), StringComparison.Ordinal);
+        Assert.Equal(("updated", "updated"), (Action(dessert), Action(korma)));
+    }
+
+    // spec "Kitchen sees it"
+    [Fact]
+    public async Task The_chosen_category_option_is_on_the_order_and_the_kitchen_email()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync(menu: SpiceMenu());
+
+        Assert.Equal("updated", Action(await ToolAsync(number, call, "add_item", new { item = "chicken biryani", choices = new[] { "single", "medium" } })));
+        await ToolAsync(number, call, "review_order");
+        Assert.Equal("placed", Action(await ToolAsync(number, call, "place_order", Place())));
+
+        Assert.Equal(["Single", "Medium"], (await OrderOfAsync(tenant, call))!.Lines.Single().Choices.Select(c => c.OptionName));
+        Assert.Contains("1 x Chicken biryani (Single, Medium)", Assert.Single(EmailsOf(tenant)).Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_prompt_lists_the_category_choice_with_each_dish_it_applies_to()
+    {
+        var (_, number, _) = await RestaurantCallAsync(menu: SpiceMenu());
+
+        var (_, prompt) = await AssistantAsync(number);
+
+        Assert.Contains("- Chicken biryani $14.00 (Portion: Single | Family +$12.00, required; Spice level: Mild | Medium | Hot | Extra hot, required)", prompt, StringComparison.Ordinal);
+        Assert.Contains("- Paneer korma $13.00\n", prompt.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.Contains("- Gulab jamun $5.00\n", prompt.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+    }
+
+    // ---------- pickup-change: a real call asked "Can I change my pickup time?" right after placing the order ----------
+
+    private async Task AcceptAsync(string tenantId, string callId)
+    {
+        using var scope = host.Services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<ITenantContext>().Set(tenantId);
+        var order = (await OrderOfAsync(tenantId, callId))!;
+        var store = scope.ServiceProvider.GetRequiredService<Application.Ordering.IOrderStore>();
+        Assert.NotNull(await store.UpdateAsync(order with { Status = Domain.Orders.OrderStatuses.Accepted }, order.Version, Ct));
+    }
+
+    private static string Action(JsonNode answer) => answer["action"]!.GetValue<string>();
+
+    // spec "Changed" and "Notices": it is 6:00 PM; placed for asap (6:20 PM), changed to 7 PM.
+    [Fact]
+    public async Task The_caller_changes_the_pickup_time_and_the_kitchen_and_caller_are_told_once()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        var phone = UniquePhone();
+        await ReadyAsync(number, call);
+        await ToolAsync(number, call, "place_order", Place(phone: phone));
+
+        var answer = await ToolAsync(number, call, "change_pickup", new { pickup = "7 PM" });
+
+        Assert.Equal(("changed", "C-101", "7:00 PM"), (Action(answer), answer["number"]!.GetValue<string>(), answer["pickup"]!.GetValue<string>()));
+        Assert.Contains("will now be ready at 7:00 PM (say this time exactly), and that the kitchen has been told. Then ask if there is anything else.", Say(answer), StringComparison.Ordinal);
+        var order = (await OrderOfAsync(tenant, call))!;
+        Assert.Equal((new TimeSpan(19, 0, 0), new TimeSpan(18, 20, 0)), (order.PickupLocal.TimeOfDay, order.PickupChangedFrom!.Value.TimeOfDay));
+        Assert.Equal(Domain.Orders.OrderStatuses.Placed, order.Status);
+
+        var emails = EmailsOf(tenant);
+        Assert.Equal(2, emails.Count); // the order, then the change
+        var change = Assert.Single(emails, e => e.Subject.StartsWith("Pickup time changed", StringComparison.Ordinal));
+        Assert.Equal("Pickup time changed: order C-101 now 7:00 PM (was 6:20 PM)", change.Subject);
+        Assert.Contains("New pickup: 7:00 PM (Tue Nov 10)\nWas: 6:20 PM\n", change.Body.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.Contains("2 x Chicken biryani (Family, Hot)\n", change.Body.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+
+        var texts = host.Texts.Sent.Where(t => t.To == phone).Select(t => t.Body).ToList();
+        Assert.Equal(2, texts.Count);
+        Assert.StartsWith("Hyderabadi House via Calldeck AI: order C-101 pickup is now 7:00 PM. Questions? Call +1 217 ", texts[1], StringComparison.Ordinal);
+        Assert.EndsWith(" Reply STOP to opt out.", texts[1], StringComparison.Ordinal);
+        Assert.Equal(Application.Notifications.NotificationStatus.Sent, (await RecordAsync(tenant, call, Application.Notifications.NotificationKind.OrderPickupChanged)).Status);
+    }
+
+    // spec "Second change"
+    [Fact]
+    public async Task A_second_change_on_the_call_is_refused_and_offers_the_callback()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+        await ToolAsync(number, call, "place_order", Place());
+        await ToolAsync(number, call, "change_pickup", new { pickup = "7 PM" });
+
+        var again = await ToolAsync(number, call, "change_pickup", new { pickup = "7:30 PM" });
+
+        Assert.Equal(("not_changed", "changed_once"), (Action(again), again["reason"]!.GetValue<string>()));
+        Assert.Contains("request_callback", Say(again), StringComparison.Ordinal);
+        Assert.Equal(new TimeSpan(19, 0, 0), (await OrderOfAsync(tenant, call))!.PickupLocal.TimeOfDay);
+        Assert.Equal(2, EmailsOf(tenant).Count);
+    }
+
+    // spec "Kitchen already started"
+    [Fact]
+    public async Task Once_the_kitchen_started_the_order_the_time_is_not_changed()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+        await ToolAsync(number, call, "place_order", Place());
+        await AcceptAsync(tenant, call);
+
+        var answer = await ToolAsync(number, call, "change_pickup", new { pickup = "7 PM" });
+
+        Assert.Equal(("not_changed", "started"), (Action(answer), answer["reason"]!.GetValue<string>()));
+        Assert.Contains("request_callback", Say(answer), StringComparison.Ordinal);
+        Assert.Equal(new TimeSpan(18, 20, 0), (await OrderOfAsync(tenant, call))!.PickupLocal.TimeOfDay);
+        Assert.Single(EmailsOf(tenant));
+    }
+
+    // spec "Impossible time": both limits from the app, and the next time goes back to change_pickup.
+    [Theory]
+    [InlineData("6:05 PM")] // before the earliest (6:20 PM)
+    [InlineData("tomorrow")]
+    public async Task An_impossible_time_is_refused_with_both_limits(string pickup)
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+        await ToolAsync(number, call, "place_order", Place());
+
+        var answer = await ToolAsync(number, call, "change_pickup", new { pickup });
+
+        Assert.Equal(("not_changed", "too_late"), (Action(answer), answer["reason"]!.GetValue<string>()));
+        Assert.Contains("possible from 6:20 PM until 11:55 PM", Say(answer), StringComparison.Ordinal);
+        Assert.Contains("call change_pickup again with it", Say(answer), StringComparison.Ordinal);
+        Assert.Null((await OrderOfAsync(tenant, call))!.PickupChangedAtUtc);
+        Assert.Single(EmailsOf(tenant));
+    }
+
+    [Fact]
+    public async Task Without_an_order_on_this_call_nothing_changes_and_the_callback_is_offered()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+
+        var answer = await ToolAsync(number, call, "change_pickup", new { pickup = "7 PM" });
+
+        Assert.Equal(("not_changed", "no_order"), (Action(answer), answer["reason"]!.GetValue<string>()));
+        Assert.Contains("request_callback", Say(answer), StringComparison.Ordinal);
+        Assert.Empty(EmailsOf(tenant));
+    }
+
+    [Fact]
+    public async Task The_same_time_again_changes_and_sends_nothing()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        await ReadyAsync(number, call);
+        await ToolAsync(number, call, "place_order", Place(pickup: "7 PM"));
+
+        var answer = await ToolAsync(number, call, "change_pickup", new { pickup = "7:00 PM" });
+
+        Assert.Equal("changed", Action(answer));
+        Assert.Contains("as it already was", Say(answer), StringComparison.Ordinal);
+        Assert.Null((await OrderOfAsync(tenant, call))!.PickupChangedAtUtc);
+        Assert.Single(EmailsOf(tenant));
+    }
+
+    [Fact]
+    public async Task A_caller_who_declined_texts_gets_no_change_text_and_the_kitchen_is_still_emailed()
+    {
+        var (tenant, number, call) = await RestaurantCallAsync();
+        var phone = UniquePhone();
+        await ReadyAsync(number, call);
+        await ToolAsync(number, call, "place_order", Place(phone: phone, consent: false));
+
+        await ToolAsync(number, call, "change_pickup", new { pickup = "7 PM" });
+
+        Assert.DoesNotContain(host.Texts.Sent, t => t.To == phone);
+        var record = await RecordAsync(tenant, call, Application.Notifications.NotificationKind.OrderPickupChangedText);
+        Assert.Equal((Application.Notifications.NotificationStatus.Skipped, Application.Notifications.NotificationService.NoConsent), (record.Status, record.Reason));
+        Assert.Equal(2, EmailsOf(tenant).Count);
     }
 
     private static string Kitchen(string tenantId) => $"kitchen-{tenantId}@example.com";

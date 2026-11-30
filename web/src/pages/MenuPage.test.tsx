@@ -165,6 +165,43 @@ describe('menu page', () => {
     expect(screen.getByText('1 unpublished change.', { exact: false })).toBeInTheDocument()
   })
 
+  // category-choices: a spice level set once on a category, a dish opting out, and nothing on desserts.
+  it('adds a spice level to every dish in a category, and lets one dish opt out', async () => {
+    const api = menuApi()
+    const pizzas = await openEditor()
+
+    const shared = within(pizzas.getByRole('region', { name: 'Choices for every dish in Pizzas' }))
+    expect(shared.getByText(/None: callers are not asked anything extra/)).toBeInTheDocument()
+    await userEvent.click(shared.getByRole('button', { name: 'Add spice level' }))
+    expect(shared.queryByRole('button', { name: 'Add spice level' })).not.toBeInTheDocument()
+    expect(within(shared.getByRole('group', { name: 'Choice Spice level on every dish in Pizzas' })).getByText('Required: Pick exactly 1.')).toBeInTheDocument()
+
+    await userEvent.click(pizzas.getByRole('button', { name: 'Edit Calzone' }))
+    const calzone = within(screen.getByRole('group', { name: 'Editing Calzone' }))
+    const ask = calzone.getByRole('checkbox', { name: "Ask the category's choices (Spice level)" })
+    expect(ask).toBeChecked()
+    await userEvent.click(ask)
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+
+    await screen.findByText(/Draft saved\. Publish it when it is ready/)
+    const saved = (api.bodies[0] as { menu: Menu }).menu
+    expect(saved.categories[0]!.choiceGroups).toMatchObject([
+      { name: 'Spice level', min: 1, max: 1, options: [{ name: 'Mild' }, { name: 'Medium' }, { name: 'Hot' }, { name: 'Extra hot' }] },
+    ])
+    expect(saved.categories[0]!.items[1]).toMatchObject({ name: 'Calzone', skipCategoryChoices: true })
+    expect(saved.categories[0]!.items[0]!.skipCategoryChoices).toBeUndefined()
+    expect(saved.categories[1]!.choiceGroups).toBeUndefined()
+  })
+
+  it('shows on the live menu which question a category asks', async () => {
+    const spicy: Menu = { categories: [{ ...menu.categories[0]!, choiceGroups: [{ id: 'cg_ssssssssss', name: 'Spice level', min: 1, max: 1, options: [{ id: 'op_ssssssssss', name: 'Mild', priceDeltaCents: 0 }, { id: 'op_tttttttttt', name: 'Hot', priceDeltaCents: 0 }] }] }, menu.categories[1]!] }
+    menuApi({ live: live({ menu: spicy }) })
+    renderApp('/menu', signedIn)
+
+    expect(await screen.findByText('Asked for every dish: Spice level (Mild, Hot)')).toBeInTheDocument()
+    expect(screen.getAllByText(/Asked for every dish/)).toHaveLength(1)
+  })
+
   it("shows the server's problems on the right item", async () => {
     menuApi({
       save: () =>

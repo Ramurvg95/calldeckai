@@ -249,6 +249,9 @@ function OrderCard({
         </h3>
         <p className="text-right text-sm">
           <span className="block font-semibold">Pickup {formatLocalClock(order.pickupLocal)}</span>
+          {order.pickupChangedFrom && (
+            <span className="block text-xs font-semibold text-brand-700">Time changed (was {formatLocalClock(order.pickupChangedFrom)})</span>
+          )}
           <span className={untilPickup < 0 ? 'font-semibold text-safety-fg' : 'text-slate-600'}>
             {untilPickup < 0 ? `late ${-untilPickup} min` : `in ${untilPickup} min`}
           </span>

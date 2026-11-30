@@ -163,6 +163,8 @@ export type NotificationKind =
   | 'order_placed'
   | 'order_confirmation'
   | 'order_ready'
+  | 'order_pickup_changed'
+  | 'order_pickup_changed_text'
 
 /** An alert email to the business, or a confirmation text to the caller, for this call. */
 export interface ConversationNotification {
@@ -410,12 +412,16 @@ export interface MenuItem {
   available: boolean
   availableHours: { day: Weekday; opens: string; closes: string }[] | null
   choiceGroups: ChoiceGroup[]
+  /** True: this dish does not get its category's choices (category-choices). */
+  skipCategoryChoices?: boolean
 }
 
 export interface MenuCategory {
   id: string
   name: string
   items: MenuItem[]
+  /** Choices for every dish in the category, such as a spice level (category-choices). */
+  choiceGroups?: ChoiceGroup[]
 }
 
 export interface Menu {
@@ -514,6 +520,8 @@ export interface KitchenOrder {
   /** The caller agreed to texts: marking it ready texts them. */
   textConsent: boolean
   conversationId: string
+  /** The pickup time before the caller changed it on the call; null if never changed. */
+  pickupChangedFrom?: string | null
 }
 
 /** A local day's orders, newest first, and what was sold (cancelled left out). */

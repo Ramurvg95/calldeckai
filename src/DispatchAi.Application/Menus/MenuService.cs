@@ -222,8 +222,9 @@ public sealed partial class MenuService(
     /// <summary>Items added, changed and removed, by id. Two items are the same when their JSON is.</summary>
     public static MenuChanges Compare(Menu live, Menu draft)
     {
-        var before = live.Items.ToDictionary(i => i.Id, i => JsonSerializer.Serialize(i, Json), StringComparer.Ordinal);
-        var after = draft.Items.ToDictionary(i => i.Id, i => JsonSerializer.Serialize(i, Json), StringComparer.Ordinal);
+        // category-choices: compared as calls see them, so a category's new choices list its dishes as changed.
+        var before = live.WithCategoryChoices().Items.ToDictionary(i => i.Id, i => JsonSerializer.Serialize(i, Json), StringComparer.Ordinal);
+        var after = draft.WithCategoryChoices().Items.ToDictionary(i => i.Id, i => JsonSerializer.Serialize(i, Json), StringComparer.Ordinal);
         return new MenuChanges(
             [.. after.Keys.Where(id => !before.ContainsKey(id))],
             [.. after.Where(a => before.TryGetValue(a.Key, out var b) && b != a.Value).Select(a => a.Key)],
@@ -236,6 +237,7 @@ public sealed partial class MenuService(
         .. (menu.Categories ?? []).Select(c => c with
         {
             Name = c.Name?.Trim() ?? "",
+            ChoiceGroups = [.. (c.ChoiceGroups ?? []).Select(CleanGroup)],
             Items =
             [
                 .. (c.Items ?? []).Select(i => i with
@@ -243,18 +245,17 @@ public sealed partial class MenuService(
                     Name = i.Name?.Trim() ?? "",
                     Description = string.IsNullOrWhiteSpace(i.Description) ? null : i.Description.Trim(),
                     Tags = i.Tags ?? [],
-                    ChoiceGroups =
-                    [
-                        .. (i.ChoiceGroups ?? []).Select(g => g with
-                        {
-                            Name = g.Name?.Trim() ?? "",
-                            Options = [.. (g.Options ?? []).Select(o => o with { Name = o.Name?.Trim() ?? "" })],
-                        }),
-                    ],
+                    ChoiceGroups = [.. (i.ChoiceGroups ?? []).Select(CleanGroup)],
                 }),
             ],
         }),
     ]);
+
+    private static ChoiceGroup CleanGroup(ChoiceGroup g) => g with
+    {
+        Name = g.Name?.Trim() ?? "",
+        Options = [.. (g.Options ?? []).Select(o => o with { Name = o.Name?.Trim() ?? "" })],
+    };
 
     private async Task<BusinessProfile?> RestaurantAsync(CancellationToken cancellationToken) =>
         await profiles.GetAsync(cancellationToken) is { BusinessType: BusinessType.Restaurant } profile ? profile : null;
