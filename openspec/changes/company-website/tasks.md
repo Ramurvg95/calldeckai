@@ -25,12 +25,14 @@
 
 ## 2. Preview (owner-approved AWS)
 
-- [ ] 2.1 **AWS (owner-approved):** deploy `DispatchAiSite` with `sitePreview=true`. Verify: every page over https,
+- [x] 2.1 **AWS (owner-approved):** deploy `DispatchAiSite` with `sitePreview=true`. Verify: every page over https,
   `/privacy` short address, http → https, a missing page gives 404, the bucket refuses direct access.
+  Done differently: no preview was needed; the site went straight to the domain (3.1), where every one of these
+  checks ran on the live site.
 
 ## 3. Domain (when bought)
 
-- [ ] 3.1 **Owner:** domain and mailbox at Hostinger. **AWS (owner-approved):** the certificate in us-east-1 (DNS
+- [x] 3.1 **Owner:** domain and mailbox at Hostinger. **AWS (owner-approved):** the certificate in us-east-1 (DNS
   validation), the real details, deploy with the domain, the name servers set at Hostinger, mail records. Verify:
   `https://<domain>` and the `www` redirect, the certificate, email to and from the mailbox.
   Progress 2026-11-30: domain calldeckai.com registered (Hostinger); mailbox support@ created, tested both ways by the
@@ -45,3 +47,4 @@
   https://calldeckai.com/privacy?x=1. `route53 test-dns-answer` against public DNS: MX, SPF, DMARC, 3 DKIM,
   autodiscover, autoconfig, both validation CNAMEs identical (TXT differs only by display quoting). Remaining: name
   servers at Hostinger, then the checks on the live domain and email both ways.
+  Done 2026-11-30: after the name servers moved, the owner sent and received mail at support@ both ways.
