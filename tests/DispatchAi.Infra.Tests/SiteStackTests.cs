@@ -333,11 +333,28 @@ public sealed class SiteStackTests
             ["Properties"] = Match.ObjectLike(new Dictionary<string, object> { ["Name"] = "example.com." }),
         });
         var records = Resources(template, "AWS::Route53::RecordSet").Select(r => r.GetProperty("Properties"))
+            .Where(p => p.GetProperty("Name").ValueKind == JsonValueKind.String) // the DKIM records are named by SES at deploy time
             .Select(p => (p.GetProperty("Name").GetString(), p.GetProperty("Type").GetString(), p.GetProperty("AliasTarget").GetRawText().Contains("Cdn", StringComparison.Ordinal)))
             .Order().ToList();
         Assert.Equal([("example.com.", "A", true), ("example.com.", "AAAA", true), ("www.example.com.", "A", true), ("www.example.com.", "AAAA", true)], records);
         template.HasOutput("NameServers", Match.AnyValue());
         Assert.Equal("https://example.com", Json(template).GetProperty("Outputs").GetProperty("SiteUrl").GetProperty("Value").GetString());
+    }
+
+    // domain-email spec "Domain identity": SES signs mail from the domain; its three DKIM records are in the zone.
+    [Fact]
+    public void With_a_domain_ses_verifies_it_with_dkim_records_in_its_zone()
+    {
+        var template = WithDomain.Value;
+
+        var identity = Resources(template, "AWS::SES::EmailIdentity").Single().GetProperty("Properties");
+        Assert.Equal("example.com", identity.GetProperty("EmailIdentity").GetString());
+        var dkim = Resources(template, "AWS::Route53::RecordSet").Select(r => r.GetProperty("Properties"))
+            .Where(p => p.GetProperty("Name").ValueKind != JsonValueKind.String).ToList();
+        Assert.Equal(3, dkim.Count);
+        Assert.All(dkim, p => Assert.Equal("CNAME", p.GetProperty("Type").GetString()));
+        Assert.All(dkim, p => Assert.Contains("DkimDNSTokenName", p.GetProperty("Name").GetRawText(), StringComparison.Ordinal));
+        Assert.Empty(Resources(NoDomain.Value, "AWS::SES::EmailIdentity")); // no domain, no identity
     }
 
     [Theory]
@@ -376,6 +393,7 @@ public sealed class SiteStackTests
     public void The_mailbox_and_certificate_records_move_into_route_53_with_the_domain()
     {
         var records = Resources(WithRecords.Value, "AWS::Route53::RecordSet").Select(r => r.GetProperty("Properties"))
+            .Where(p => p.GetProperty("Name").ValueKind == JsonValueKind.String) // the DKIM records are tested on their own
             .GroupBy(p => (p.GetProperty("Name").GetString()!, p.GetProperty("Type").GetString()!))
             .ToDictionary(g => g.Key, g => g.Single());
 

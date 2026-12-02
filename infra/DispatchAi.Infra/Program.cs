@@ -7,7 +7,9 @@ var app = new App();
 var apiAsset = app.Node.TryGetContext("apiAsset") as string ?? "artifacts/api";
 var webAsset = app.Node.TryGetContext("webAsset") as string ?? "../web/dist";
 var env = new Amazon.CDK.Environment { Region = PilotStack.PilotRegion };
-_ = new PilotStack(app, PilotStack.Name, new PilotSettings(apiAsset, webAsset), new StackProps
+// domain-email: -c senderOnVerifiedDomain=true once the sender's domain is verified by the website stack.
+var senderOnDomain = app.Node.TryGetContext("senderOnVerifiedDomain") as string == "true";
+_ = new PilotStack(app, PilotStack.Name, new PilotSettings(apiAsset, webAsset, senderOnDomain), new StackProps
 {
     Env = env,
     Description = "Dispatch AI pilot (deploy-aws-pilot): API, data, sign-in and dashboard.",

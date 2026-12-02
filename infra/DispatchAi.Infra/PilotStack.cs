@@ -26,7 +26,9 @@ namespace DispatchAi.Infra;
 /// <summary>What the stack needs from outside: the published API (design H2) and the web build (H4).</summary>
 /// <param name="ApiAssetPath">The folder of <c>dotnet publish</c> for linux-arm64 (cdk.json's build step writes it).</param>
 /// <param name="WebAssetPath">The folder of <c>npm run build</c> (web/dist).</param>
-public sealed record PilotSettings(string ApiAssetPath, string WebAssetPath);
+/// <param name="SenderOnVerifiedDomain">The sender is on a domain verified in SES elsewhere (domain-email: the website stack
+/// verifies calldeckai.com), so no address identity is made here.</param>
+public sealed record PilotSettings(string ApiAssetPath, string WebAssetPath, bool SenderOnVerifiedDomain = false);
 
 /// <summary>
 /// The pilot (deploy-aws-pilot): the data table, kept when the stack is removed (H1), the API on one function behind an
@@ -57,7 +59,7 @@ public sealed class PilotStack : Stack
         Client = client;
         WebFiles(settings, webBucket, signInPage);
         ProtectApi();
-        Email();
+        Email(settings.SenderOnVerifiedDomain);
         CostAlarm();
     }
 
@@ -338,7 +340,7 @@ public sealed class PilotStack : Stack
     /// Email (design H5): one sender identity, verified by the link SES sends it. The function may send only from that
     /// address; in the SES sandbox recipients are identities too, hence identity/* with the From condition.
     /// </summary>
-    private void Email()
+    private void Email(bool senderOnVerifiedDomain)
     {
         var sender = new CfnParameter(this, "SenderEmail", new CfnParameterProps
         {
@@ -346,7 +348,11 @@ public sealed class PilotStack : Stack
             Description = "The address kitchen emails and invitations are sent from (SES verifies it).",
             AllowedPattern = @"^[^@\s]+@[^@\s]+\.[^@\s]+$",
         });
-        _ = new EmailIdentity(this, "Sender", new EmailIdentityProps { Identity = Identity.Email(sender.ValueAsString) });
+        if (!senderOnVerifiedDomain)
+        {
+            // A single address, verified by the link SES sends it; with a verified domain (domain-email) none is needed.
+            _ = new EmailIdentity(this, "Sender", new EmailIdentityProps { Identity = Identity.Email(sender.ValueAsString) });
+        }
 
         Function.AddToRolePolicy(new PolicyStatement(new PolicyStatementProps
         {

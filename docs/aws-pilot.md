@@ -259,3 +259,29 @@ show the not-found page with status 404.
 **Cost:** a few cents a month for the bucket and CloudFront at this traffic; the hosted zone is $0.50 a month.
 **Remove:** `npx --no-install cdk destroy DispatchAiSite --profile dispatch-pilot` (the hosted zone stays).
 
+
+## Email from the company domain (domain-email)
+
+SES starts in its sandbox: mail reaches only verified addresses, 200 a day. To send to every restaurant's inbox, send
+from the verified company domain and request production access.
+
+1. **Verify the domain.** Deploy the website stack with the domain (see [Company website](#company-website)): it
+   creates the SES identity `calldeckai.com` with Easy DKIM and its three DKIM records in the Route 53 zone. Wait until
+   `aws sesv2 get-email-identity --email-identity calldeckai.com --region us-east-2` shows `VerifiedForSendingStatus:
+   true` (minutes to a few hours).
+2. **Switch the sender.** Deploy the pilot with the address on the domain and the flag that skips the address identity:
+   `npx --no-install cdk deploy DispatchAiPilot --profile dispatch-pilot -c senderOnVerifiedDomain=true --parameters
+   SenderEmail=notifications@<domain>`. This removes the old single-address identity. Nobody needs to receive
+   mail at notifications@: replies are not expected (a Hostinger alias can forward it to support@ if wanted).
+3. **Request production access** (owner, console): SES in us-east-2, Account dashboard, Request production access.
+   Mail type **Transactional**; website **https://calldeckai.com**; use case, for example:
+
+   > Calldeck AI (Celestial AI LLC) is an AI phone receptionist for restaurants and local businesses. We send
+   > transactional email only, from notifications@<domain>: new-order and changed-order alerts to the
+   > restaurant's own staff inbox, callback requests from their callers, and invitations for staff to join their
+   > business's dashboard. Recipients are the business's staff addresses, entered by the business owner in our
+   > dashboard. No marketing, no purchased lists. Volume is low: about 20 to 300 emails a day per business. We use
+   > SES's account-level suppression list for bounces and complaints, and a business can change or remove its alert
+   > addresses at any time in its settings.
+
+   AWS usually answers within a day. Until then, the sandbox limits stay.

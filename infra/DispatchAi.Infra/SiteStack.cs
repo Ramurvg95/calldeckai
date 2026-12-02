@@ -7,6 +7,7 @@ using Amazon.CDK.AWS.Route53;
 using Amazon.CDK.AWS.Route53.Targets;
 using Amazon.CDK.AWS.S3;
 using Amazon.CDK.AWS.S3.Deployment;
+using Amazon.CDK.AWS.SES;
 using Constructs;
 using Distribution = Amazon.CDK.AWS.CloudFront.Distribution;
 
@@ -196,6 +197,10 @@ public sealed class SiteStack : Stack
                 Ttl = Duration.Minutes(5),
             });
         }
+
+        // domain-email: the domain as an SES identity with Easy DKIM; its three DKIM records go into this zone, so mail
+        // from any address on the domain (notifications@) is signed and trusted, and SES production access can be asked.
+        _ = new EmailIdentity(this, "MailDomain", new EmailIdentityProps { Identity = Identity.PublicHostedZone(zone) });
 
         _ = new CfnOutput(this, "NameServers", new CfnOutputProps
         {

@@ -283,6 +283,28 @@ public sealed class PilotStackTests
         Assert.Equal("{\"Ref\":\"SenderEmail\"}", statement.GetProperty("Condition").GetProperty("StringEquals").GetProperty("ses:FromAddress").GetRawText());
     }
 
+    // domain-email spec "Sender on the domain": no address identity; still only the configured sender may be used.
+    [Fact]
+    public void A_sender_on_a_verified_domain_needs_no_identity_and_keeps_the_from_condition()
+    {
+        var api = Directory.CreateTempSubdirectory("pilot-api-").FullName;
+        File.WriteAllText(Path.Combine(api, "DispatchAi.Api.dll"), "stand-in");
+        var web = Directory.CreateTempSubdirectory("pilot-web-").FullName;
+        File.WriteAllText(Path.Combine(web, "index.html"), "<!doctype html>");
+        var template = Template.FromStack(new PilotStack(new App(), PilotStack.Name, new PilotSettings(api, web, SenderOnVerifiedDomain: true),
+            new StackProps { Env = new Amazon.CDK.Environment { Region = PilotStack.PilotRegion } }));
+
+        template.ResourceCountIs("AWS::SES::EmailIdentity", 0);
+        template.HasParameter("SenderEmail", Match.ObjectLike(new Dictionary<string, object> { ["Type"] = "String" }));
+        var json = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(template.ToJSON())).RootElement;
+        var statement = json.GetProperty("Resources").EnumerateObject().Select(r => r.Value)
+            .Where(r => r.GetProperty("Type").GetString() == "AWS::IAM::Policy")
+            .SelectMany(p => p.GetProperty("Properties").GetProperty("PolicyDocument").GetProperty("Statement").EnumerateArray())
+            .Single(st => st.GetRawText().Contains("ses:SendEmail", StringComparison.Ordinal));
+        Assert.Equal("{\"Ref\":\"SenderEmail\"}", statement.GetProperty("Condition").GetProperty("StringEquals").GetProperty("ses:FromAddress").GetRawText());
+        Synth().ResourceCountIs("AWS::SES::EmailIdentity", 1); // the default keeps the single-address identity
+    }
+
     // spec "Looking at the template": /config.json holds public sign-in values only.
     [Fact]
     public void The_dashboard_config_has_only_public_sign_in_values()
